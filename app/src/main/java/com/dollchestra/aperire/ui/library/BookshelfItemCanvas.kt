@@ -128,7 +128,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffoldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyGridFastScrollState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
@@ -381,10 +380,6 @@ internal fun BookshelfGroupDetailLayer(
                 onGroupClick = onGroupClick,
                 allowGroupSelection = allowGroupSelection,
                 modifier = Modifier.nestedScroll(dismissKeyboardOnScroll),
-                scrollContainerModifier = Modifier.aperireTopEdgeFade(
-                    scrollOffsetPxProvider = scrollStates.featherScrollOffsetProvider,
-                    headerHeightPxProvider = topBarHeightPxProvider,
-                )
             )
         }
     }
@@ -398,6 +393,7 @@ internal fun BookshelfCategoryPage(
     listColumns: Int,
     isCurrentPage: Boolean,
     isMasterActive: Boolean,
+    isAmbientActive: Boolean,
     isMasterRevealActive: Boolean,
     isInitialDataLoaded: Boolean,
     isSearchFiltering: Boolean,
@@ -431,6 +427,8 @@ internal fun BookshelfCategoryPage(
     onRoamDockHiddenChange: (Boolean) -> Unit = {},
 ) {
     val pageSettings = pageData.settings
+    val isSelectionPage = isMasterActive && isCurrentPage
+    val isPageActive = isSelectionPage && isAmbientActive
     val sharedCoverTextMeasurer = rememberTextMeasurer(cacheSize = 48)
     val roamFieldCache = remember { RoamSpatialFieldCache() }
     val pageColumnCount = if (pageSettings.gridColumns in 2..8) {
@@ -462,7 +460,7 @@ internal fun BookshelfCategoryPage(
         viewMode = pageSettings.viewMode,
         listColumns = listColumns,
         isInitialDataLoaded = isInitialDataLoaded,
-        scrollToTopEnabled = isMasterActive && isCurrentPage,
+        scrollToTopEnabled = isPageActive,
         listTopAnchorHeightPx = listTopAnchorHeightPx,
         scrollToTopController = scrollToTopController,
     )
@@ -536,7 +534,7 @@ internal fun BookshelfCategoryPage(
                     roamFieldCache = roamFieldCache,
                     readingProgressMap = readingProgressMap,
                     roamState = roamState,
-                    isActive = isMasterActive && isCurrentPage && !isMasterRevealActive,
+                    isActive = isPageActive && !isMasterRevealActive,
                     isCurrentPage = isCurrentPage,
                     isSearchFiltering = isSearchFiltering,
                     trimmedSearchQuery = trimmedSearchQuery,
@@ -572,8 +570,9 @@ internal fun BookshelfCategoryPage(
                                 groupBy = pageSettings.groupBy,
                             )
                         },
-                        isPageActive = isMasterActive && isCurrentPage,
-                        fastScrollerEnabled = !isMasterRevealActive && !isPageEmpty && isCurrentPage && isMasterActive,
+                        isPageActive = isPageActive,
+                        isSelectionPage = isSelectionPage,
+                        fastScrollerEnabled = !isMasterRevealActive && !isPageEmpty && isPageActive,
                         readingProgressMap = readingProgressMap,
                         uploadingBookProgressMap = uploadingBookProgressMap,
                         unreadUpdateBookUuids = unreadUpdateBookUuids,
@@ -586,11 +585,6 @@ internal fun BookshelfCategoryPage(
                         allowGroupSelection = true,
                         onBeforeSelectionMutation = onBeforeSelectionMutation,
                         modifier = Modifier.nestedScroll(dismissKeyboardOnScroll),
-                        scrollContainerModifier = Modifier.aperireTopEdgeFade(
-                            scrollOffsetPxProvider = scrollStates.featherScrollOffsetProvider,
-                            headerHeightPxProvider = headerHeightPxProvider,
-                            topBarHeightPxProvider = topBarHeightPxProvider,
-                        )
                     )
 
                     AnimatedVisibility(
@@ -896,6 +890,7 @@ private fun BookshelfItemCanvas(
     modifier: Modifier = Modifier,
     scrollContainerModifier: Modifier = Modifier,
     isPageActive: Boolean = true,
+    isSelectionPage: Boolean = isPageActive,
     listColumns: Int = 1,
     onGroupClick: ((BookGroup) -> Unit)? = null,
     allowGroupSelection: Boolean = true,
@@ -1184,7 +1179,7 @@ private fun BookshelfItemCanvas(
                             cardStyle = cardStyle,
                             coverTargetSizePx = activeCoverTargetSizePx,
                             sectionHorizontalPadding = sectionHorizontalPadding,
-                            isPageActive = isPageActive,
+                            isSelectionPage = isSelectionPage,
                             readingProgressMap = readingProgressMap,
                             uploadingBookProgressMap = uploadingBookProgressMap,
                             unreadUpdateBookUuids = unreadUpdateBookUuids,
@@ -1215,7 +1210,7 @@ private fun BookshelfItemCanvas(
                             cardStyle = cardStyle,
                             coverTargetSizePx = activeCoverTargetSizePx,
                             sectionHorizontalPadding = sectionHorizontalPadding,
-                            isPageActive = isPageActive,
+                            isSelectionPage = isSelectionPage,
                             readingProgressMap = readingProgressMap,
                             uploadingBookProgressMap = uploadingBookProgressMap,
                             unreadUpdateBookUuids = unreadUpdateBookUuids,
@@ -1262,7 +1257,7 @@ private fun BookshelfDisplayItemCell(
     cardStyle: BookCardStyle,
     coverTargetSizePx: IntSize,
     sectionHorizontalPadding: Dp,
-    isPageActive: Boolean,
+    isSelectionPage: Boolean,
     readingProgressMap: Map<Long, ReadingProgress>,
     uploadingBookProgressMap: Map<Long, Float?>,
     unreadUpdateBookUuids: Set<String>,
@@ -1274,7 +1269,7 @@ private fun BookshelfDisplayItemCell(
             BookshelfSectionHeader(
                 header = item,
                 isFirstSection = index == 0,
-                isPageActive = isPageActive,
+                isSelectionPage = isSelectionPage,
                 callbacks = callbacks,
                 horizontalPadding = sectionHorizontalPadding,
                 modifier = modifier,
@@ -1299,7 +1294,7 @@ private fun BookshelfDisplayItemCell(
                 uploadProgress = if (isUploading) uploadingBookProgressMap[book.id] else null,
                 hasRemoteUpdate = unreadUpdateBookUuids.isNotEmpty() && book.bookUuid in unreadUpdateBookUuids,
                 isPinned = item.isPinned,
-                isPageActive = isPageActive,
+                isSelectionPage = isSelectionPage,
                 callbacks = callbacks,
                 modifier = modifier,
             )
@@ -1333,7 +1328,7 @@ private fun BookshelfDisplayItemCell(
                 viewMode = viewMode,
                 cardStyle = cardStyle,
                 coverTargetSizePx = coverTargetSizePx,
-                isPageActive = isPageActive,
+                isSelectionPage = isSelectionPage,
                 overlayState = groupOverlayState,
                 callbacks = callbacks,
                 modifier = modifier,
@@ -1359,16 +1354,16 @@ private fun BookshelfSingleBookCell(
     uploadProgress: Float?,
     hasRemoteUpdate: Boolean,
     isPinned: Boolean,
-    isPageActive: Boolean,
+    isSelectionPage: Boolean,
     callbacks: BookshelfCellCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val selection = callbacks.selection
-    val isSelected by remember(book.id, selection, isPageActive) {
-        derivedStateOf { isPageActive && book.id in selection.selectedBookIds }
+    val isSelected by remember(book.id, selection, isSelectionPage) {
+        derivedStateOf { isSelectionPage && book.id in selection.selectedBookIds }
     }
-    val isInSelectionMode by remember(selection, isPageActive) {
-        derivedStateOf { isPageActive && selection.isInSelectionMode }
+    val isInSelectionMode by remember(selection, isSelectionPage) {
+        derivedStateOf { isSelectionPage && selection.isInSelectionMode }
     }
     val itemOnClick = remember(book, lastChapter, isOpeningAsCover, callbacks) {
         { callbacks.onBookClick(book, lastChapter, isOpeningAsCover) }
@@ -1403,20 +1398,20 @@ private fun BookshelfGroupCell(
     viewMode: BookshelfViewMode,
     cardStyle: BookCardStyle,
     coverTargetSizePx: IntSize,
-    isPageActive: Boolean,
+    isSelectionPage: Boolean,
     overlayState: BookGroupOverlayState,
     callbacks: BookshelfCellCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val selection = callbacks.selection
-    val groupSelection by remember(group, selection, isPageActive) {
+    val groupSelection by remember(group, selection, isSelectionPage) {
         derivedStateOf {
-            if (!isPageActive) BookGroupSelection.None
+            if (!isSelectionPage) BookGroupSelection.None
             else BookGroupSelection.resolve(group, selection.selectedBookIds)
         }
     }
-    val isInSelectionMode by remember(selection, isPageActive) {
-        derivedStateOf { isPageActive && selection.isInSelectionMode }
+    val isInSelectionMode by remember(selection, isSelectionPage) {
+        derivedStateOf { isSelectionPage && selection.isInSelectionMode }
     }
     val soloBook = group.books.singleOrNull()
     val itemOnClick = remember(group, soloBook, callbacks) {
@@ -1508,7 +1503,7 @@ private fun sectionHeaderIcon(subGroupType: BookshelfGroupBy) = when (subGroupTy
 private fun BookshelfSectionHeader(
     header: BookshelfDisplayItem.SectionHeader,
     isFirstSection: Boolean,
-    isPageActive: Boolean,
+    isSelectionPage: Boolean,
     callbacks: BookshelfCellCallbacks,
     horizontalPadding: Dp,
     modifier: Modifier = Modifier
@@ -1517,12 +1512,12 @@ private fun BookshelfSectionHeader(
     val sectionGroup = header.group
     val selection = callbacks.selection
     val onToggleGroupSelection = callbacks.onGroupSelectToggle
-    val isInSelectionMode by remember(selection, isPageActive) {
-        derivedStateOf { isPageActive && selection.isInSelectionMode }
+    val isInSelectionMode by remember(selection, isSelectionPage) {
+        derivedStateOf { isSelectionPage && selection.isInSelectionMode }
     }
-    val isAllSelected by remember(sectionGroup, selection, isPageActive) {
+    val isAllSelected by remember(sectionGroup, selection, isSelectionPage) {
         derivedStateOf {
-            isPageActive && sectionGroup != null &&
+            isSelectionPage && sectionGroup != null &&
                 sectionGroup.books.isNotEmpty() &&
                 sectionGroup.books.all { it.id in selection.selectedBookIds }
         }

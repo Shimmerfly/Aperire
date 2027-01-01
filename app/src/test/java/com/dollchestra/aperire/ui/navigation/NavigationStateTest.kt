@@ -6,10 +6,14 @@ import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigationevent.NavigationEvent
+import com.dollchestra.aperire.domain.book.Book
+import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.ui.reader.ReaderUiState
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
@@ -150,30 +154,67 @@ class NavigationStateTest {
         state.openReader(ReaderRoute(bookId = 2L, initialChapterIndex = 0, isOpeningAsCover = true), defaultContext)
         val route = state.activeRoute!!
 
+        val content = ReaderStageState.Cover(route, CoverFlightPhase.Active, CoverFlightStyle.BookOpen3D)
         state.onCoverChapterChanged(false)
-        assertEquals(ReaderStageState.Content(route), state.readerStageState)
-        assertFalse(state.isCoverPresentation)
+        assertEquals(content, state.readerStageState)
+        assertEquals(CoverTransitionController.Mode.IdleOpen, state.coverController.mode)
 
         state.onCoverChapterChanged(true)
         assertEquals(ReaderStageState.Cover(route, CoverFlightPhase.Active), state.readerStageState)
-        assertTrue(state.isCoverPresentation)
 
         state.onCoverChapterChanged(false)
-        assertEquals(ReaderStageState.Content(route), state.readerStageState)
-        assertFalse(state.isCoverPresentation)
-
         drainStageFramesOnly()
-        assertEquals(ReaderStageState.Content(route), state.readerStageState)
+        assertEquals(content, state.readerStageState)
         assertEquals(route, state.activeRoute)
-        assertFalse(state.isCoverPresentation)
         assertTrue(state.visibleRegularRoutes.isEmpty())
 
         state.onCoverChapterChanged(true)
         idleMainLooper()
         assertEquals(ReaderStageState.Cover(route, CoverFlightPhase.Active), state.readerStageState)
-        assertTrue(state.isCoverPresentation)
         assertTrue(state.visibleRegularRoutes.isEmpty())
         assertEquals(listOf(BookshelfRoute), state.mountedRegularRoutes)
+    }
+
+    @Test
+    fun `reading past the cover closes at the actual depth and reopening retains it until pagination`() {
+        val state = createHarness().state
+        val source = Rect(40f, 200f, 340f, 640f)
+        val route = ReaderRoute(bookId = 7L, initialChapterIndex = 0, isOpeningAsCover = true)
+        val page = ReaderUiState(
+            book = Book(id = 7L, title = "Test", coverPath = "cover.jpg"),
+            chapters = listOf(Chapter(7L, 0, "Cover"), Chapter(7L, 1, "One"), Chapter(7L, 2, "Two")),
+        )
+        state.openReader(route, defaultContext, source)
+        drainStageFramesOnly()
+        state.onReaderPageChanged(page) { null }
+        assertEquals(0, state.bookOpenSheetCount(7L, null))
+
+        val first = page.copy(currentChapterIndex = 1, currentPage = 1, totalPages = 2)
+        state.onReaderPageChanged(first) { null }
+        assertTrue(state.isBookOpen3DFlight)
+        assertEquals(1, state.bookOpenSheetCount(7L, null))
+        state.onReaderPageChanged(first.copy(currentPage = 2)) { null }
+        assertEquals(2, state.bookOpenSheetCount(7L, null))
+
+        val next = page.copy(currentChapterIndex = 2, currentPage = 2, totalPages = 8)
+        state.onReaderPageChanged(next) { if (it == 1) 2 else null }
+        assertEquals(4, state.bookOpenSheetCount(7L, null))
+        state.closeReaderByClick(defaultContext)
+        assertTrue(state.isBookOpen3DFlight)
+        assertFalse(state.stageController.isActive)
+        drainStageFramesOnly()
+        assertFalse(state.isReaderOpen)
+
+        state.openReader(route.copy(initialChapterIndex = 2, isOpeningAsCover = false), defaultContext, source)
+        state.onReaderPageChanged(next.copy(currentPage = 1, totalPages = 0, currentChapterProgress = 0.2f)) { null }
+        assertEquals(4, state.bookOpenSheetCount(7L, 2))
+        drainStageFramesOnly()
+        state.onReaderPageChanged(next) { null }
+        assertEquals(4, state.bookOpenSheetCount(7L, null))
+        state.onReaderPageChanged(next.copy(currentPage = 7)) { null }
+        assertEquals(BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS, state.bookOpenSheetCount(7L, null))
+        state.onReaderPageChanged(page) { null }
+        assertTrue(state.isCoverPagePresentation)
     }
 
     @Test
@@ -323,6 +364,7 @@ class NavigationStateTest {
         state.openReader(ReaderRoute(bookId = 21L, initialChapterIndex = 1, isOpeningAsCover = false), defaultContext)
         drainStageAnimations(state)
         val contentRoute = state.activeRoute!!
+        assertTrue(contentRoute.openedFromBookDetail)
 
         state.suspendReaderAndNavigate(CustomCssEditorRoute, defaultContext)
         drainStageAnimations(state)
@@ -598,6 +640,53 @@ class NavigationStateTest {
         assertEquals(ReaderStageState.Closed, state.readerStageState)
         assertEquals(listOf<NavKey>(openedRoute), state.readerBackStack.toList())
         assertEquals(listOf<NavKey>(BookshelfRoute), state.regularBackStack.toList())
+    }
+
+    @Test
+    fun `openReader with source rect uses BookOpen3D style, stays across chapter changes, and supports predictive back`() {
+        val state = createHarness().state
+        val sourceRect = Rect(left = 40f, top = 200f, right = 340f, bottom = 640f)
+        state.openReader(
+            route = ReaderRoute(bookId = 77L, initialChapterIndex = 5, isOpeningAsCover = false),
+            context = defaultContext,
+            coverSourceRect = sourceRect,
+        )
+
+        val openingState = state.readerStageState as ReaderStageState.Cover
+        assertEquals(CoverFlightPhase.Opening, openingState.phase)
+        assertEquals(CoverFlightStyle.BookOpen3D, openingState.flightStyle)
+        assertFalse(openingState.route.openedFromBookDetail)
+        assertTrue(state.isBookOpen3DFlight)
+        assertFalse(state.isCoverPagePresentation)
+        assertEquals(sourceRect, state.activeCoverSourceRectSnapshot)
+
+        drainStageFramesOnly()
+        val activeState = state.readerStageState as ReaderStageState.Cover
+        assertEquals(CoverFlightPhase.Active, activeState.phase)
+        assertEquals(CoverFlightStyle.BookOpen3D, activeState.flightStyle)
+
+        // Chapter changes do not drop BookOpen3D host so closing still flips the cover shut back to shelf.
+        state.onCoverChapterChanged(false)
+        assertEquals(activeState, state.readerStageState)
+
+        // Predictive back drives CoverFlightPhase.PredictiveBack -> Closing -> Closed.
+        val session = state.beginReaderPredictiveBack(
+            size = IntSize(1080, 2400),
+            density = 3f,
+            isRtl = false,
+            cornerRadius = 0f,
+            darkTheme = false,
+        )
+        assertTrue(session != null)
+        session!!.onProgress(backEvent(0.4f))
+        assertEquals(
+            ReaderStageState.Cover(activeState.route, CoverFlightPhase.PredictiveBack, CoverFlightStyle.BookOpen3D),
+            state.readerStageState,
+        )
+        session.onCommit()
+        drainStageFramesOnly()
+        assertEquals(ReaderStageState.Closed, state.readerStageState)
+        assertTrue(state.readerBackStack.isEmpty())
     }
 }
 

@@ -7,7 +7,7 @@ export type ReadingProgression = 'ltr' | 'rtl';
 export type PageTurnAnimationType = 'slide' | 'cover' | 'fade' | 'curl' | 'none';
 
 export function isNativePageTurnAnimation(anim: PageTurnAnimationType): boolean {
-    return anim === 'cover' || anim === 'fade' || anim === 'curl';
+    return anim === 'slide' || anim === 'cover' || anim === 'fade' || anim === 'curl';
 }
 export type PagedColumnMode = 'auto' | 'single' | 'double';
 export type ChapterTurnMode = 'damped_pull' | 'seamless';

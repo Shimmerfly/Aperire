@@ -24,12 +24,8 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -76,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -86,9 +82,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -124,7 +119,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
-import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
+import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
+import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -160,19 +156,27 @@ internal fun BookshelfTopBarNavigationIcon(
     isInSelectionMode: Boolean,
     activeGroup: BookGroup?,
     drillDownGestureProgressProvider: () -> Float,
-    selectionBackProgressProvider: () -> Float,
+    selectionBackProgressState: PredictiveBackProgressState?,
     onCloseSelection: () -> Unit,
     onBackFromGroup: () -> Unit,
 ) {
+    val isIconVisible = isInSelectionMode || activeGroup != null
+    // 外层退场期间维持最后一次图标模式，避免退出多选回首页时关闭按钮闪切换为返回箭头。
+    val lastNavInSelection = remember { booleanArrayOf(isInSelectionMode) }
+    if (isIconVisible) {
+        lastNavInSelection[0] = isInSelectionMode
+    }
+    val navIconTarget = if (isIconVisible) isInSelectionMode else lastNavInSelection[0]
+
     AnimatedVisibility(
-        visible = isInSelectionMode || activeGroup != null,
+        visible = isIconVisible,
         enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
             expandHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
         exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
             shrinkHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMedium)),
     ) {
         AnimatedContent(
-            targetState = isInSelectionMode,
+            targetState = navIconTarget,
             transitionSpec = {
                 (fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                     scaleIn(
@@ -192,11 +196,25 @@ internal fun BookshelfTopBarNavigationIcon(
             },
             label = "bookshelf_nav_icon_mode",
         ) { inSelection ->
-            val progressProvider = if (inSelection) selectionBackProgressProvider else drillDownGestureProgressProvider
+            val selectionBackProgress = if (inSelection) {
+                rememberLatchedBackProgress(
+                    progressState = selectionBackProgressState,
+                    visible = isInSelectionMode,
+                )
+            } else {
+                null
+            }
+            val latchedDrillDownProgress = remember { floatArrayOf(0f) }
             IconButton(
                 onClick = if (inSelection) onCloseSelection else onBackFromGroup,
                 modifier = Modifier.graphicsLayer {
-                    val p = progressProvider()
+                    val p = if (inSelection) {
+                        selectionBackProgress?.invoke() ?: 0f
+                    } else if (activeGroup != null) {
+                        drillDownGestureProgressProvider().coerceIn(0f, 1f).also { latchedDrillDownProgress[0] = it }
+                    } else {
+                        latchedDrillDownProgress[0]
+                    }
                     if (p > 0f) {
                         val s = 1f - p * 0.25f
                         scaleX = s
@@ -224,8 +242,8 @@ internal fun BookshelfTopBarTitle(
     cachedGroup: BookGroup?,
     parentGroupName: String?,
     cachedParentGroupName: String?,
-    drillDownGestureProgressProvider: () -> Float,
-    selectionBackProgressProvider: () -> Float,
+    drillDownProgressProvider: (isSecondary: Boolean) -> Float,
+    selectionBackProgressState: PredictiveBackProgressState?,
     isCategoryBarHidden: Boolean = false,
     categories: List<BookshelfCategory> = emptyList(),
     selectedCategory: BookshelfCategory = BookshelfCategory.All,
@@ -236,7 +254,10 @@ internal fun BookshelfTopBarTitle(
 ) {
     val targetState = when {
         isInSelectionMode -> "selection"
-        activeGroup != null -> "group:${activeGroup.type.name}:${activeGroup.key}:${parentGroupName.orEmpty()}"
+        activeGroup != null -> {
+            val depth = if (!parentGroupName.isNullOrBlank()) 2 else 1
+            "group:$depth:${activeGroup.type.name}:${activeGroup.key}:${parentGroupName.orEmpty()}"
+        }
         isCategoryBarHidden && categories.size > 1 -> "category_switcher"
         else -> "home"
     }
@@ -252,13 +273,17 @@ internal fun BookshelfTopBarTitle(
     ) { mode ->
         when {
             mode == "selection" -> {
+                val selectionBackProgress = rememberLatchedBackProgress(
+                    progressState = selectionBackProgressState,
+                    visible = isInSelectionMode,
+                )
                 AperireTickerText(
                     text = pluralStringResource(R.plurals.bookshelf_selection_count, selectedCount, selectedCount),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     label = "bookshelf_selection_count_ticker",
                     modifier = Modifier.graphicsLayer {
-                        val p = selectionBackProgressProvider()
+                        val p = selectionBackProgress()
                         if (p > 0f) {
                             alpha = (1f - p * 0.75f).coerceIn(0f, 1f)
                             translationX = -p * 16.dp.toPx()
@@ -267,40 +292,13 @@ internal fun BookshelfTopBarTitle(
                 )
             }
             mode.startsWith("group:") -> {
-                val displayGroup = activeGroup ?: cachedGroup
-                val displayParentName = if (activeGroup != null) parentGroupName else cachedParentGroupName
-                displayGroup?.let { grp ->
-                    val countText = pluralStringResource(R.plurals.bookshelf_group_book_count, grp.bookCount, grp.bookCount)
-                    val subtitleText = if (!displayParentName.isNullOrBlank()) {
-                        stringResource(R.string.bookshelf_subgroup_header_subtitle, displayParentName, countText)
-                    } else {
-                        countText
-                    }
-                    Column(
-                        modifier = Modifier.graphicsLayer {
-                            val p = drillDownGestureProgressProvider()
-                            if (p > 0f) {
-                                alpha = (1f - p * 0.75f).coerceIn(0f, 1f)
-                                translationX = -p * 16.dp.toPx()
-                            }
-                        }
-                    ) {
-                        Text(
-                            text = grp.resolveDisplayName(),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitleText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                BookshelfGroupTopBarTitle(
+                    displayGroup = activeGroup ?: cachedGroup,
+                    displayParentName = if (activeGroup != null) parentGroupName else cachedParentGroupName,
+                    isCurrentMode = mode == targetState,
+                    isSecondaryMode = mode.startsWith("group:2:"),
+                    drillDownProgressProvider = drillDownProgressProvider,
+                )
             }
             mode == "category_switcher" -> {
                 BookshelfCategoryTitleDropdown(
@@ -342,6 +340,54 @@ internal fun BookshelfTopBarTitle(
 }
 
 @Composable
+private fun BookshelfGroupTopBarTitle(
+    displayGroup: BookGroup?,
+    displayParentName: String?,
+    isCurrentMode: Boolean,
+    isSecondaryMode: Boolean,
+    drillDownProgressProvider: (isSecondary: Boolean) -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val latchedGroupBackProgress = remember { floatArrayOf(0f) }
+    val grp = displayGroup ?: return
+    val countText = pluralStringResource(R.plurals.bookshelf_group_book_count, grp.bookCount, grp.bookCount)
+    val subtitleText = if (!displayParentName.isNullOrBlank()) {
+        stringResource(R.string.bookshelf_subgroup_header_subtitle, displayParentName, countText)
+    } else {
+        countText
+    }
+    Column(
+        modifier = modifier.graphicsLayer {
+            val p = if (isCurrentMode) {
+                drillDownProgressProvider(isSecondaryMode).coerceIn(0f, 1f)
+                    .also { latchedGroupBackProgress[0] = it }
+            } else {
+                latchedGroupBackProgress[0]
+            }
+            if (p > 0f) {
+                alpha = (1f - p * 0.75f).coerceIn(0f, 1f)
+                translationX = -p * 16.dp.toPx()
+            }
+        }
+    ) {
+        Text(
+            text = grp.resolveDisplayName(),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subtitleText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun BookshelfCategoryTitleDropdown(
     categories: List<BookshelfCategory>,
     selectedCategory: BookshelfCategory,
@@ -361,29 +407,18 @@ private fun BookshelfCategoryTitleDropdown(
         animationSpec = MotionTokens.SmoothPlacementFloat,
         label = "bookshelf_category_arrow_rotation",
     )
-    val rowInteractionSource = remember { MutableInteractionSource() }
-    var badgePositionInRow by remember { mutableStateOf(Offset.Zero) }
-    var badgeSize by remember { mutableStateOf(IntSize.Zero) }
-    val badgeInteractionSource = rememberMappedBadgeInteractionSource(
-        source = rowInteractionSource,
-        badgePositionProvider = { badgePositionInRow },
-        badgeSizeProvider = { badgeSize },
-    )
 
     Box {
         Row(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .clickable(
-                    interactionSource = rowInteractionSource,
-                    indication = null,
-                    role = Role.Button,
-                ) {
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) {
                     haptics.click()
                     onExpandedChange(!expanded)
                 }
-                .padding(vertical = 2.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
             AnimatedContent(
                 targetState = titleText,
@@ -409,13 +444,7 @@ private fun BookshelfCategoryTitleDropdown(
                 isFilteredCategory = selectedCategory is BookshelfCategory.Custom,
                 expanded = expanded,
                 arrowRotation = arrowRotation,
-                interactionSource = badgeInteractionSource,
-                modifier = Modifier
-                    .onPlaced { coordinates ->
-                        badgePositionInRow = coordinates.positionInParent()
-                        badgeSize = coordinates.size
-                    }
-                    .padding(bottom = TITLE_BADGE_BOTTOM_OFFSET),
+                modifier = Modifier.padding(bottom = TITLE_BADGE_BOTTOM_OFFSET),
             )
         }
 
@@ -450,49 +479,6 @@ private fun BookshelfCategoryTitleDropdown(
 }
 
 @Composable
-private fun rememberMappedBadgeInteractionSource(
-    source: MutableInteractionSource,
-    badgePositionProvider: () -> Offset,
-    badgeSizeProvider: () -> IntSize,
-): MutableInteractionSource {
-    val target = remember { MutableInteractionSource() }
-    val latestPositionProvider by rememberUpdatedState(badgePositionProvider)
-    val latestSizeProvider by rememberUpdatedState(badgeSizeProvider)
-
-    LaunchedEffect(source, target) {
-        val mappedPresses = HashMap<PressInteraction.Press, PressInteraction.Press>()
-        source.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    val badgePos = latestPositionProvider()
-                    val badgeSize = latestSizeProvider()
-                    val localPos = Offset(
-                        x = (interaction.pressPosition.x - badgePos.x)
-                            .coerceIn(0f, badgeSize.width.toFloat()),
-                        y = (interaction.pressPosition.y - badgePos.y)
-                            .coerceIn(0f, badgeSize.height.toFloat()),
-                    )
-                    val mapped = PressInteraction.Press(localPos)
-                    mappedPresses[interaction] = mapped
-                    target.emit(mapped)
-                }
-                is PressInteraction.Release -> {
-                    mappedPresses.remove(interaction.press)?.let {
-                        target.emit(PressInteraction.Release(it))
-                    }
-                }
-                is PressInteraction.Cancel -> {
-                    mappedPresses.remove(interaction.press)?.let {
-                        target.emit(PressInteraction.Cancel(it))
-                    }
-                }
-            }
-        }
-    }
-    return target
-}
-
-@Composable
 private fun BookshelfCategoryTitleBadge(
     count: Int?,
     showChevron: Boolean,
@@ -500,7 +486,6 @@ private fun BookshelfCategoryTitleBadge(
     expanded: Boolean,
     arrowRotation: Float,
     modifier: Modifier = Modifier,
-    interactionSource: MutableInteractionSource? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val targetContainerColor = when {
@@ -528,7 +513,6 @@ private fun BookshelfCategoryTitleBadge(
         fontFeatureSettings = "tnum",
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
-    val rippleIndication = LocalIndication.current
 
     Surface(
         shape = PillShape,
@@ -537,20 +521,12 @@ private fun BookshelfCategoryTitleBadge(
             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         ),
     ) {
-        val badgeIndicationModifier = if (interactionSource != null) {
-            Modifier.indication(
-                interactionSource = interactionSource,
-                indication = rippleIndication,
-            )
-        } else {
-            Modifier
-        }
         when {
             count != null && showChevron -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(1.dp),
-                    modifier = badgeIndicationModifier
+                    modifier = Modifier
                         .height(TITLE_BADGE_HEIGHT)
                         .padding(start = 7.dp, end = 3.dp),
                 ) {
@@ -573,7 +549,7 @@ private fun BookshelfCategoryTitleBadge(
             showChevron -> {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = badgeIndicationModifier.size(TITLE_BADGE_HEIGHT),
+                    modifier = Modifier.size(TITLE_BADGE_HEIGHT),
                 ) {
                     Icon(
                         imageVector = AperireIcons.KeyboardArrowDown,
@@ -588,7 +564,7 @@ private fun BookshelfCategoryTitleBadge(
             count != null -> {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = badgeIndicationModifier
+                    modifier = Modifier
                         .height(TITLE_BADGE_HEIGHT)
                         .padding(horizontal = 7.dp),
                 ) {
@@ -609,7 +585,7 @@ private fun BookshelfCategoryTitleBadge(
 internal fun BookshelfTopBarActions(
     isInSelectionMode: Boolean,
     selectedBookIds: Set<Long>,
-    selectionBackProgressProvider: () -> Float,
+    selectionBackProgressState: PredictiveBackProgressState?,
     targetSelectableBooks: List<Book>,
     onSelectAllToggle: (targetBooks: List<Book>) -> Unit,
     onOpenViewOptions: () -> Unit,
@@ -645,11 +621,19 @@ internal fun BookshelfTopBarActions(
         },
         label = "bookshelf_top_bar_actions"
     ) { inSelection ->
+        val selectionBackProgress = if (inSelection) {
+            rememberLatchedBackProgress(
+                progressState = selectionBackProgressState,
+                visible = isInSelectionMode,
+            )
+        } else {
+            null
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = if (inSelection) {
                 Modifier.graphicsLayer {
-                    val p = selectionBackProgressProvider()
+                    val p = selectionBackProgress?.invoke() ?: 0f
                     if (p > 0f) {
                         val s = 1f - p * 0.15f
                         scaleX = s
@@ -711,7 +695,7 @@ private fun BookshelfOverflowMenuButton(
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
             tooltip = {
-                PlainTooltip(caretShape = TooltipDefaults.caretShape()) {
+                PlainTooltip {
                     Text(moreLabel)
                 }
             },
@@ -777,7 +761,7 @@ private fun BookshelfTooltipIconButton(
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = {
-            PlainTooltip(caretShape = TooltipDefaults.caretShape()) {
+            PlainTooltip {
                 Text(label)
             }
         },
@@ -800,7 +784,7 @@ internal fun BookshelfSelectionDock(
     singleSelectedBookId: Long?,
     canMergeGroups: Boolean,
     canUploadToCloud: Boolean,
-    selectionBackProgressProvider: () -> Float,
+    selectionBackProgressState: PredictiveBackProgressState?,
     onOpenCategoryAssignment: () -> Unit,
     onOpenUploadToCloud: () -> Unit,
     onOpenMergeGroups: () -> Unit,
@@ -818,12 +802,11 @@ internal fun BookshelfSelectionDock(
     val colors = MaterialTheme.colorScheme
     val shadowLevel = AperireShadowLevel.Floating
 
-    // 退场过渡帧保留最后一次有效的单选 ID 与预测返回进度，避免按钮收缩或松手提交瞬间闪回跳变。
-    val cachedSingleBookIdRef = remember { LastNonNullRef<Long>() }
+    // 退场过渡帧保留最后一次有效的单选 ID，避免按钮收缩跳变。
+    val cachedSingleBookIdRef = remember { Ref<Long>() }
     if (singleSelectedBookId != null) {
         cachedSingleBookIdRef.value = singleSelectedBookId
     }
-    val latchedBackProgress = remember { floatArrayOf(0f) }
 
     AnimatedVisibility(
         visible = visible,
@@ -869,15 +852,15 @@ internal fun BookshelfSelectionDock(
                 end = (AperireDockMetrics.HorizontalMargin - shadowLevel.bleedHorizontal).coerceAtLeast(0.dp),
             ),
     ) {
+        val backProgress = rememberLatchedBackProgress(
+            progressState = selectionBackProgressState,
+            visible = visible,
+        )
         // 离屏层（alpha < 1）外包阴影安全留白，防止预测返回与进出场淡变裁切 2D 双层软阴影。
         Box(
             modifier = Modifier
                 .graphicsLayer {
-                    val p = if (visible) {
-                        selectionBackProgressProvider().coerceIn(0f, 1f).also { latchedBackProgress[0] = it }
-                    } else {
-                        latchedBackProgress[0]
-                    }
+                    val p = backProgress()
                     if (p > 0f) {
                         val scale = 1f - p * 0.08f
                         scaleX = scale
@@ -944,7 +927,7 @@ internal fun BookshelfSelectionDock(
                             SelectionDockActionButton(
                                 icon = AperireIcons.Info,
                                 label = stringResource(R.string.bookshelf_action_detail),
-                                tint = colors.onSurfaceVariant,
+                                tint = colors.primary,
                                 onClick = {
                                     val targetId = singleSelectedBookId ?: cachedSingleBookIdRef.value
                                     if (targetId != null) {
@@ -960,7 +943,7 @@ internal fun BookshelfSelectionDock(
                 TooltipBox(
                     positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
                     tooltip = {
-                        PlainTooltip(caretShape = TooltipDefaults.caretShape()) {
+                        PlainTooltip {
                             Text(deleteLabel)
                         }
                     },
@@ -977,10 +960,9 @@ internal fun BookshelfSelectionDock(
                                 .fillMaxSize()
                                 .clip(CircleShape)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = rememberPressStateIndication(color = colors.onErrorContainer),
+                                    interactionSource = null,
+                                    indication = ripple(color = colors.onErrorContainer),
                                     role = Role.Button,
-                                    onClickLabel = deleteLabel,
                                 ) {
                                     haptics.click()
                                     onOpenDeleteConfirm()
@@ -1031,7 +1013,7 @@ private fun SelectionDockActionButton(
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
-            PlainTooltip(caretShape = TooltipDefaults.caretShape()) {
+            PlainTooltip {
                 Text(label)
             }
         },
@@ -1044,10 +1026,9 @@ private fun SelectionDockActionButton(
                 .clip(PillShape)
                 .background(containerColor)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = rememberPressStateIndication(color = tint),
+                    interactionSource = null,
+                    indication = ripple(color = tint),
                     role = Role.Button,
-                    onClickLabel = label,
                 ) {
                     haptics.click()
                     onClick()

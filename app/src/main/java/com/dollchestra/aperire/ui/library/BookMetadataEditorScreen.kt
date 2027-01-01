@@ -2,7 +2,6 @@
 
 package com.dollchestra.aperire.ui.library
 
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -11,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,8 +38,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +60,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.readTextFromClipboard
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookCreator
@@ -109,13 +105,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
@@ -754,7 +750,7 @@ private fun MetadataEditorFormBody(
     showMoreFields: Boolean,
     onToggleMoreFields: () -> Unit,
     contentPadding: PaddingValues,
-) = AperireSettingsStyle {
+) {
     MaterialTheme(typography = remember { androidx.compose.material3.Typography() }) {
         Column(
             verticalArrangement = Arrangement.spacedBy(SECTION_SPACING),
@@ -1216,7 +1212,6 @@ private fun SegmentedFieldRow(
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
-    val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
 
     val labelColor by animateColorAsState(
@@ -1244,7 +1239,7 @@ private fun SegmentedFieldRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = clickInteraction,
+                interactionSource = null,
                 indication = null,
                 onClick = { focusRequester.requestFocus() },
             ),
@@ -1321,8 +1316,6 @@ private fun SegmentedSeriesPairRow(
     val containerColor = defaultListContainerColor()
     val seriesFocusRequester = remember { FocusRequester() }
     val posFocusRequester = remember { FocusRequester() }
-    val seriesInteraction = remember { MutableInteractionSource() }
-    val posInteraction = remember { MutableInteractionSource() }
     var seriesFocused by remember { mutableStateOf(false) }
     var posFocused by remember { mutableStateOf(false) }
     val posEnabled = series.isNotBlank()
@@ -1351,7 +1344,7 @@ private fun SegmentedSeriesPairRow(
                         modifier = Modifier
                             .weight(1f)
                             .clickable(
-                                interactionSource = seriesInteraction,
+                                interactionSource = null,
                                 indication = null,
                                 onClick = { seriesFocusRequester.requestFocus() },
                             ),
@@ -1412,7 +1405,7 @@ private fun SegmentedSeriesPairRow(
                             .width(SERIES_POSITION_WIDTH)
                             .clickable(
                                 enabled = posEnabled,
-                                interactionSource = posInteraction,
+                                interactionSource = null,
                                 indication = null,
                                 onClick = { posFocusRequester.requestFocus() },
                             )
@@ -1480,7 +1473,6 @@ private fun SegmentedCreatorRow(
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
-    val clickInteraction = remember { MutableInteractionSource() }
     val latestOnConsumeAutoFocus by rememberUpdatedState(onConsumeAutoFocus)
     var isFocused by remember { mutableStateOf(false) }
     var roleMenuExpanded by remember { mutableStateOf(false) }
@@ -1505,7 +1497,7 @@ private fun SegmentedCreatorRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = clickInteraction,
+                interactionSource = null,
                 indication = null,
                 onClick = { focusRequester.requestFocus() },
             ),
@@ -1655,7 +1647,6 @@ private fun SegmentedTagFieldRow(
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
-    val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
 
     val borderColor by animateColorAsState(
@@ -1682,7 +1673,7 @@ private fun SegmentedTagFieldRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = clickInteraction,
+                interactionSource = null,
                 indication = null,
                 onClick = { focusRequester.requestFocus() },
             ),
@@ -1787,7 +1778,6 @@ private fun SegmentedSourceUrlRow(
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
-    val clickInteraction = remember { MutableInteractionSource() }
     val latestOnConsumeAutoFocus by rememberUpdatedState(onConsumeAutoFocus)
     var isFocused by remember { mutableStateOf(false) }
 
@@ -1811,7 +1801,7 @@ private fun SegmentedSourceUrlRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = clickInteraction,
+                interactionSource = null,
                 indication = null,
                 onClick = { focusRequester.requestFocus() },
             ),
@@ -1909,7 +1899,6 @@ private fun SegmentedLanguageFieldRow(
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
     val focusRequester = remember { FocusRequester() }
-    val clickInteraction = remember { MutableInteractionSource() }
     var isFocused by remember { mutableStateOf(false) }
 
     val borderColor by animateColorAsState(
@@ -1925,7 +1914,7 @@ private fun SegmentedLanguageFieldRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = clickInteraction,
+                interactionSource = null,
                 indication = null,
                 onClick = { focusRequester.requestFocus() },
             ),
@@ -2004,7 +1993,6 @@ private fun CompactRowIconAction(
             .clip(CircleShape)
             .clickable(
                 role = Role.Button,
-                onClickLabel = contentDescription,
                 onClick = onClick,
             ),
     ) {
@@ -2073,23 +2061,10 @@ private fun InlineBorderlessInput(
     onKeyboardAction: KeyboardActionHandler? = null,
     inputTransformation: InputTransformation? = null,
 ) {
-    val textFieldState = rememberTextFieldState(initialText = value)
-    val latestValue by rememberUpdatedState(value)
-    val latestOnValueChange by rememberUpdatedState(onValueChange)
-
-    LaunchedEffect(value) {
-        if (textFieldState.text.toString() != value) {
-            textFieldState.setTextAndPlaceCursorAtEnd(value)
-        }
-    }
-
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }.collect { current ->
-            if (current != latestValue) {
-                latestOnValueChange(current)
-            }
-        }
-    }
+    val textFieldState = rememberSyncedTextFieldState(
+        value = value,
+        onValueChange = onValueChange,
+    )
 
     val textColor = if (enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
@@ -2197,11 +2172,6 @@ private fun FocusFilteredSuggestionRow(
     }
 }
 
-private fun readClipboardText(context: Context): String? {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
-    val clip = clipboard.primaryClip ?: return null
-    if (clip.itemCount <= 0) return null
-    return clip.getItemAt(0).coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-}
+private fun readClipboardText(context: Context): String? = context.readTextFromClipboard()
 
 // endregion

@@ -67,7 +67,6 @@ import com.dollchestra.aperire.domain.extension.ExtensionRepositorySnapshot
 import com.dollchestra.aperire.domain.extension.SUPPORTED_EXTENSION_API_VERSION
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
@@ -616,7 +615,7 @@ fun ExtensionManagementContent(
     onRequestUpdate: (ExtensionManagementItem) -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-) = AperireSettingsStyle {
+) {
     val isSelectionMode = state.isSelectionMode
     val allSelected = state.installedItems.isNotEmpty() &&
         state.selectedExtensionIds.size >= state.installedItems.size

@@ -71,6 +71,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
@@ -343,12 +344,12 @@ private fun CoverGalleryPage(
             onRestoreOriginalCover = onRestoreOriginalCover,
         )
 
-        RemoteLookupSearchBar(
+        AperireSearchField(
             query = session.searchQuery,
+            onQueryChange = { session.searchQuery = it },
             placeholder = stringResource(R.string.reader_cover_search_placeholder),
             clearContentDescription = stringResource(R.string.reader_search_clear),
             enabled = !isApplyingCover,
-            onQueryChange = { session.searchQuery = it },
             onSubmit = {
                 keyboardController?.hide()
                 session.triggerSearch(session.searchQuery, session.selectedSource, forceRefresh = true)

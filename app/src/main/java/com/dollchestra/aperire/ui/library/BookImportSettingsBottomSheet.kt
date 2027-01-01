@@ -42,7 +42,6 @@ import com.dollchestra.aperire.ui.components.cloud.formatFileSizeLabel
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
@@ -106,7 +105,7 @@ fun BookImportSettingsBottomSheet(
     onRequestAddExcludedDirectory: () -> Unit,
     onRemoveExcludedDirectory: (String) -> Unit,
     onDismissRequest: () -> Unit
-) = AperireSettingsStyle {
+) {
     var routeStack by remember(initialPage) {
         mutableStateOf<List<BookImportSettingsSheetRoute>>(
             listOf(

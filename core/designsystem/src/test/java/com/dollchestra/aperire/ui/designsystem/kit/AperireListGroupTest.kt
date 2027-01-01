@@ -11,8 +11,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,7 +89,7 @@ class AperireListGroupTest {
     }
 
     @Test
-    fun testMorphingCornerShapeTracksDynamicCornerSizeAcrossCacheReads() {
+    fun testMorphingCornerShapeTracksDynamicCornerSize() {
         val density = Density(density = 1f)
         val size = Size(width = 300f, height = 80f)
         val restBottomDp = mutableStateOf(16.dp)
@@ -123,28 +121,18 @@ class AperireListGroupTest {
             end = dynamicPressedShape,
             progressProvider = { progress.floatValue },
         )
-        val cache = LuminousRippleOutlineCache()
-        var rebuildCount = 0
 
-        val outline1 = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ } as Outline.Rounded
+        val outline1 = morphShape.createOutline(size, LayoutDirection.Ltr, density) as Outline.Rounded
         assertEquals(16f, outline1.roundRect.bottomLeftCornerRadius.x, 0.01f)
-        assertEquals(1, rebuildCount)
-
-        val outline1Cached = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ }
-        assertSame(outline1, outline1Cached)
-        assertEquals(1, rebuildCount)
 
         restBottomDp.value = 4.dp
-        val expandedOutline = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ } as Outline.Rounded
-        assertNotSame(outline1, expandedOutline)
+        val expandedOutline = morphShape.createOutline(size, LayoutDirection.Ltr, density) as Outline.Rounded
         assertEquals(4f, expandedOutline.roundRect.bottomLeftCornerRadius.x, 0.01f)
-        assertEquals(2, rebuildCount)
 
         pressedBottomDp.value = 12.dp
         progress.floatValue = 0.5f
-        val midOutline = cache.resolve(morphShape, size, LayoutDirection.Ltr, density) { rebuildCount++ } as Outline.Rounded
+        val midOutline = morphShape.createOutline(size, LayoutDirection.Ltr, density) as Outline.Rounded
         assertEquals(8f, midOutline.roundRect.bottomLeftCornerRadius.x, 0.01f)
-        assertEquals(3, rebuildCount)
     }
 
     @Test

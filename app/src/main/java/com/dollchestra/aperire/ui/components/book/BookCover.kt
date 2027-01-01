@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -119,12 +121,12 @@ internal class CoverTransitionVisualState(
 @Composable
 internal fun rememberCoverTransitionVisualState(
     bookId: Long?,
-    isOpeningAsCover: Boolean,
+    isOpeningAsCover: Boolean = true,
 ): CoverTransitionVisualState {
-    if (!isOpeningAsCover || bookId == null) return CoverTransitionVisualState.Inactive
+    if (bookId == null) return CoverTransitionVisualState.Inactive
     val activeTransition = LocalActiveCoverTransition.current
     return if (activeTransition?.bookId == bookId) {
-        remember(activeTransition) {
+        remember(activeTransition, isOpeningAsCover) {
             CoverTransitionVisualState(
                 baseAlphaProvider = activeTransition.baseAlphaProvider,
                 hideSourceFaceProvider = activeTransition.hideSourceFaceProvider,
@@ -147,14 +149,11 @@ fun BookCover(
     border: BorderStroke? = null,
     targetSizePx: IntSize? = null,
     crossfadeMillis: Int = DEFAULT_COVER_CROSSFADE_MILLIS,
+    registerCoverAnchor: Boolean = true,
 ) {
     val shape = bookCoverShape(skeuomorphic)
     val transitionState = rememberCoverTransitionVisualState(book.id, isOpeningAsCover)
-    val anchorModifier = if (isOpeningAsCover) {
-        Modifier.coverAnchor(book.id)
-    } else {
-        Modifier
-    }
+    val anchorModifier = if (registerCoverAnchor) Modifier.coverAnchor(book.id, hasPageBlock = skeuomorphic) else Modifier
 
     BookCoverStage(
         skeuomorphic = skeuomorphic,
@@ -302,6 +301,7 @@ fun BookCoverArtwork(
     targetSizePx: IntSize? = null,
     enforceAspectRatio: Boolean = true,
     crossfadeMillis: Int = DEFAULT_COVER_CROSSFADE_MILLIS,
+    drawLighting: Boolean = true,
 ) {
     val context = LocalContext.current
     var decodeFailed by remember(bookId, coverPath) { mutableStateOf(false) }
@@ -309,7 +309,7 @@ fun BookCoverArtwork(
         if (decodeFailed) null else resolveCoverFileHandle(context, coverPath)
     }
     val isDark = MaterialTheme.colorScheme.isDark
-    val cutEdgeColor = coverCutEdgeColor(isDark)
+    val lighting = if (drawLighting) Modifier.coverLighting(shape, coverCutEdgeColor(isDark), showSpineLine) else Modifier
     val ratioModifier = if (enforceAspectRatio) modifier.aspectRatio(BUNKOBON_ASPECT_RATIO) else modifier
 
     if (coverFile != null) {
@@ -327,7 +327,7 @@ fun BookCoverArtwork(
             modifier = ratioModifier
                 .clip(shape)
                 .background(placeholderColor)
-                .coverLighting(shape, cutEdgeColor, showSpineLine)
+                .then(lighting)
         )
     } else {
         val unknownTitle = stringResource(R.string.bookshelf_unknown_book)
@@ -348,7 +348,7 @@ fun BookCoverArtwork(
                         textMeasurer = textMeasurer,
                     )
                 }
-                .coverLighting(shape, cutEdgeColor, showSpineLine)
+                .then(lighting)
         )
     }
 }
@@ -575,7 +575,7 @@ private data class PagePalette(
     val pageLine: Color
 )
 
-private fun coverCutEdgeColor(isDark: Boolean): Color =
+internal fun coverCutEdgeColor(isDark: Boolean): Color =
     if (isDark) DARK_COVER_CUT_EDGE else LIGHT_COVER_CUT_EDGE
 
 /**
@@ -596,9 +596,8 @@ private fun BookCoverStage(
         .aspectRatio(BUNKOBON_ASPECT_RATIO)
         .then(
             if (skeuomorphic) {
-                val palette = if (MaterialTheme.colorScheme.isDark) DarkPaperPalette else LightPaperPalette
                 Modifier.pageBlock(
-                    palette = palette,
+                    isDark = MaterialTheme.colorScheme.isDark,
                     alphaProvider = if (transitionState.isActive) transitionState.baseAlphaProvider else null
                 )
             } else {
@@ -633,13 +632,13 @@ private fun BookCoverStage(
  * 绘制纸叠书芯截面、纸页纹理线与接触暗角（AO）。
  * 静态画笔与路径仅在尺寸或明暗切换时构建一次，转场透明度在 Draw 阶段延迟读取。
  */
-private fun Modifier.pageBlock(
-    palette: PagePalette,
-    alphaProvider: (() -> Float)?,
-    contactShadowColor: Color = Color.Black
+internal fun Modifier.pageBlock(
+    isDark: Boolean,
+    alphaProvider: (() -> Float)? = null,
 ): Modifier = this
     .clip(PageBlockShape)
     .drawWithCache {
+        val palette = if (isDark) DarkPaperPalette else LightPaperPalette
         val depth = PageBlockDepth.toPx()
         val hair = 0.5.dp.toPx()
         val layers = 3
@@ -652,7 +651,7 @@ private fun Modifier.pageBlock(
         )
         val blockOutline = PageBlockShape.createOutline(size, layoutDirection, this)
         val rimStroke = Stroke(width = 1.dp.toPx())
-        val rimColor = contactShadowColor.copy(alpha = 0.08f)
+        val rimColor = Color.Black.copy(alpha = 0.08f)
 
         val widthMinusDepth = size.width - depth
         val heightMinusDepth = size.height - depth
@@ -727,7 +726,8 @@ private val COVER_SPINE_STOPS = arrayOf(
 internal fun Modifier.coverLighting(
     coverShape: Shape,
     cutEdgeColor: Color,
-    showSpineLine: Boolean = true
+    showSpineLine: Boolean = true,
+    turnProgress: (() -> Float)? = null,
 ): Modifier = this.drawWithCache {
     val highlightBrush = if (showSpineLine) {
         Brush.linearGradient(
@@ -737,6 +737,15 @@ internal fun Modifier.coverLighting(
         )
     } else null
 
+    val reflection = if (showSpineLine && turnProgress != null) {
+        Brush.linearGradient(
+            0f to Color.Transparent,
+            0.5f to Color.White.copy(alpha = 0.16f),
+            1f to Color.Transparent,
+            start = Offset.Zero,
+            end = Offset(size.width * 0.52f, size.width * 0.12f),
+        )
+    } else null
     val hingeWidth = size.width * 0.10f
     val spineBrush = if (showSpineLine) {
         Brush.horizontalGradient(
@@ -752,17 +761,24 @@ internal fun Modifier.coverLighting(
 
     onDrawWithContent {
         drawContent()
-        if (highlightBrush != null) {
-            drawRect(brush = highlightBrush)
+        val turn = turnProgress?.invoke()?.coerceIn(0f, 1f) ?: 0f
+        val facing = 1f - turn
+        if (highlightBrush != null && spineBrush != null) {
+            drawRect(brush = highlightBrush, alpha = facing)
+            scale(1f + turn * 0.45f, 1f, Offset.Zero) {
+                drawRect(brush = spineBrush, size = spineSize, alpha = 1f - turn * turn)
+            }
         }
-
-        if (showSpineLine && spineBrush != null) {
-            drawRect(brush = spineBrush, size = spineSize)
+        if (reflection != null && turn > 0f && turn < 1f) {
+            val shift = size.width * (1f - 1.6f * turn)
+            translate(left = shift) {
+                drawRect(brush = reflection, topLeft = Offset(-shift, 0f), size = size, alpha = 4f * turn * facing)
+            }
         }
-
         drawOutline(
             outline = outline,
             color = cutEdgeColor,
+            alpha = facing,
             style = strokeStyle
         )
     }

@@ -25,9 +25,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,57 +78,6 @@ fun AperireToggleIconButton(
         animationSpec = MotionTokens.SnappyNoBounceFloat,
         label = "expressive_toggle_icon_press",
     )
-    val latestIcon by rememberUpdatedState(icon)
-    val latestDescription by rememberUpdatedState(contentDescription)
-    val latestOnClick by rememberUpdatedState(onClick)
-    val latestEnabled by rememberUpdatedState(enabled)
-
-    val buttonContent = remember(interactionSource, pressScaleState) {
-        movableContentOf<Modifier> { buttonModifier ->
-            IconButton(
-                onClick = {
-                    haptics.click()
-                    latestOnClick()
-                },
-                enabled = latestEnabled,
-                interactionSource = interactionSource,
-                modifier = buttonModifier,
-            ) {
-                AnimatedContent(
-                    targetState = latestIcon,
-                    transitionSpec = { ToggleIconTransitionSpec },
-                    label = "expressive_toggle_icon",
-                ) { targetIcon ->
-                    val rotationState = transition.animateFloat(
-                        transitionSpec = {
-                            if (EnterExitState.Visible isTransitioningTo EnterExitState.PostExit) {
-                                ToggleIconExitTween
-                            } else {
-                                MotionTokens.IconPlayfulFloat
-                            }
-                        },
-                        label = "expressive_toggle_icon_rotation",
-                    ) { enterExit ->
-                        when (enterExit) {
-                            EnterExitState.PreEnter -> -TOGGLE_ICON_SWAP_ROTATION_DEG
-                            EnterExitState.Visible -> 0f
-                            EnterExitState.PostExit -> TOGGLE_ICON_SWAP_ROTATION_DEG
-                        }
-                    }
-                    Icon(
-                        imageVector = targetIcon,
-                        contentDescription = if (targetIcon == latestIcon) latestDescription else null,
-                        modifier = Modifier.graphicsLayer {
-                            val scale = pressScaleState.value
-                            scaleX = scale
-                            scaleY = scale
-                            rotationZ = rotationState.value
-                        },
-                    )
-                }
-            }
-        }
-    }
 
     if (!tooltip.isNullOrEmpty()) {
         TooltipBox(
@@ -143,10 +90,82 @@ fun AperireToggleIconButton(
             state = rememberTooltipState(),
             modifier = modifier,
         ) {
-            buttonContent(Modifier)
+            ToggleIconButtonCore(
+                icon = icon,
+                contentDescription = contentDescription,
+                enabled = enabled,
+                interactionSource = interactionSource,
+                pressScaleProvider = { pressScaleState.value },
+                onClick = {
+                    haptics.click()
+                    onClick()
+                },
+            )
         }
     } else {
-        buttonContent(modifier)
+        ToggleIconButtonCore(
+            icon = icon,
+            contentDescription = contentDescription,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            pressScaleProvider = { pressScaleState.value },
+            onClick = {
+                haptics.click()
+                onClick()
+            },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun ToggleIconButtonCore(
+    icon: ImageVector,
+    contentDescription: String?,
+    enabled: Boolean,
+    interactionSource: MutableInteractionSource,
+    pressScaleProvider: () -> Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = modifier,
+    ) {
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = { ToggleIconTransitionSpec },
+            label = "expressive_toggle_icon",
+        ) { targetIcon ->
+            val rotationState = transition.animateFloat(
+                transitionSpec = {
+                    if (EnterExitState.Visible isTransitioningTo EnterExitState.PostExit) {
+                        ToggleIconExitTween
+                    } else {
+                        MotionTokens.IconPlayfulFloat
+                    }
+                },
+                label = "expressive_toggle_icon_rotation",
+            ) { enterExit ->
+                when (enterExit) {
+                    EnterExitState.PreEnter -> -TOGGLE_ICON_SWAP_ROTATION_DEG
+                    EnterExitState.Visible -> 0f
+                    EnterExitState.PostExit -> TOGGLE_ICON_SWAP_ROTATION_DEG
+                }
+            }
+            Icon(
+                imageVector = targetIcon,
+                contentDescription = if (targetIcon == icon) contentDescription else null,
+                modifier = Modifier.graphicsLayer {
+                    val scale = pressScaleProvider()
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = rotationState.value
+                },
+            )
+        }
     }
 }
 

@@ -51,7 +51,9 @@ import com.dollchestra.aperire.ui.reader.resolveColors
 import com.dollchestra.aperire.ui.settings.applyCompatSplashIconOverlay
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackEnabled
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.dollchestra.aperire.ui.designsystem.theme.LocalHapticFeedbackEnabled
+import com.dollchestra.aperire.ui.designsystem.theme.gatedHapticFeedback
 import com.dollchestra.aperire.ui.designsystem.theme.LocalThemeRevealController
 import com.dollchestra.aperire.ui.designsystem.theme.ThemeRevealHost
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -235,6 +237,7 @@ class MainActivity : ComponentActivity() {
 
                         CompositionLocalProvider(
                             LocalHapticFeedbackEnabled provides hapticFeedbackEnabled,
+                            LocalHapticFeedback provides gatedHapticFeedback(hapticFeedbackEnabled),
                             LocalPredictiveBackEnabled provides predictiveBackEnabled,
                             LocalVolumeKeyDispatcher provides volumeKeyManager,
                             LocalReaderKeyDispatcher provides hardwareKeyManager,

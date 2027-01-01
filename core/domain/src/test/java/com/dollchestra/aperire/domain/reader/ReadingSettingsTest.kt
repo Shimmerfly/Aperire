@@ -160,7 +160,7 @@ class ReadingSettingsTest {
             ),
             PageTurnAnimation.entries
         )
-        assertFalse(PageTurnAnimation.Slide.usesNativeSnapshot)
+        assertTrue(PageTurnAnimation.Slide.usesNativeSnapshot)
         assertTrue(PageTurnAnimation.Cover.usesNativeSnapshot)
         assertTrue(PageTurnAnimation.Fade.usesNativeSnapshot)
         assertTrue(PageTurnAnimation.Curl.usesNativeSnapshot)

@@ -18,15 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,8 +50,8 @@ import com.dollchestra.aperire.domain.library.GroupAliasIndex
 import com.dollchestra.aperire.domain.library.matchesBookshelfQuery
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
 import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
@@ -63,7 +59,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlin.math.roundToInt
 
 private const val PICKER_SHEET_MAX_HEIGHT_FRACTION = 0.85f
-private val PickerSearchFieldShape = RoundedCornerShape(14.dp)
 private val PickerCoverHeight = 48.dp
 
 @Composable
@@ -149,39 +144,11 @@ fun CategoryBooksPickerSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.bookshelf_category_pick_books_search_hint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = AperireIcons.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(
-                                imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.bookshelf_category_clear_input),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                shape = PickerSearchFieldShape,
-                modifier = Modifier.fillMaxWidth(),
+            AperireSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.bookshelf_category_pick_books_search_hint),
+                clearContentDescription = stringResource(R.string.bookshelf_category_clear_input),
             )
 
             Spacer(modifier = Modifier.height(12.dp))

@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -204,6 +205,32 @@ class BookshelfCategorySwipeUiTest {
         swipePagerRight()
         assertEquals(listOf(catLiterature, catLightNovel), selectedHistory)
         composeRule.onNodeWithText("轻小说专属卷").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectionBadgesStillReplacePinsWhileAnotherRouteCoversTheShelf() {
+        val book = testBook(1L, "Pinned")
+        val items = listOf(BookshelfDisplayItem.SingleBook(book, isPinned = true))
+        val initial = buildUiState(listOf(catAll), catAll, mapOf(catAll.key to listOf(book)))
+        val uiState = initial.copy(
+            displayItems = items,
+            categoryPages = initial.categoryPages.mapValues { it.value.copy(displayItems = items) },
+        )
+        var foreground by mutableStateOf(true)
+        val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.bookshelf_pinned_badge_cd)
+        composeRule.setContent {
+            AperireTheme {
+                BookshelfContent(uiState = uiState, onAction = {}, isAmbientActive = foreground)
+            }
+        }
+        val pin = composeRule.onNodeWithContentDescription(label)
+        pin.assertExists()
+        composeRule.onNodeWithText(book.title).performTouchInput { longClick() }
+        pin.assertDoesNotExist()
+        composeRule.runOnIdle { foreground = false }
+        pin.assertDoesNotExist()
+        composeRule.runOnIdle { foreground = true }
+        pin.assertDoesNotExist()
     }
 
     @Test

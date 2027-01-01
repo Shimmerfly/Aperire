@@ -1,13 +1,8 @@
 package com.dollchestra.aperire.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Build
-import android.util.Log
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -76,6 +71,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
+import com.dollchestra.aperire.ui.components.showToast
 import com.dollchestra.aperire.data.repository.AppUpdateRepository
 import com.dollchestra.aperire.data.repository.RemoteRelease
 import com.dollchestra.aperire.data.repository.UpdateCheckState
@@ -92,7 +89,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemSubtitle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemTitle
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -249,20 +245,16 @@ internal fun openExternalBrowser(context: Context, url: String) {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     if (runCatching { context.startActivity(intent) }.isFailure) {
-        Toast.makeText(context, R.string.about_error_open_browser, Toast.LENGTH_SHORT).show()
+        context.showToast(R.string.about_error_open_browser)
     }
 }
 
 private fun copyVersionToClipboard(context: Context, label: String, fullVersionText: String) {
-    runCatching {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(ClipData.newPlainText(label, fullVersionText))
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(context, R.string.about_version_copied, Toast.LENGTH_SHORT).show()
-        }
-    }.onFailure { e ->
-        Log.w(AboutSettingsDefaults.TAG, "Failed to copy version info", e)
-    }
+    context.copyTextToClipboard(
+        label = label,
+        text = fullVersionText,
+        toastRes = R.string.about_version_copied,
+    )
 }
 
 @Composable
@@ -271,7 +263,7 @@ fun AboutSettingsContent(
     fullVersionText: String,
     onAction: (AboutAction) -> Unit,
     modifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     val listState = rememberLazyListState()
     val scrollOffsetPxProvider = remember(listState) {
         {
@@ -591,14 +583,10 @@ private fun AboutBrandHeroCard(
                         modifier = Modifier
                             .size(AboutSettingsDefaults.EmblemBoxSize)
                             .clip(emblemShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(),
-                                onClick = {
-                                    haptics.click()
-                                    emblemTapSteps++
-                                },
-                            ),
+                            .clickable {
+                                haptics.click()
+                                emblemTapSteps++
+                            },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             AperireBrandFlowerEmblem(
@@ -670,7 +658,6 @@ private fun AboutVersionCopyPill(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 role = Role.Button,
-                onClickLabel = stringResource(R.string.about_version_label),
                 onClick = {
                     haptics.confirm()
                     onCopyVersion()
@@ -843,7 +830,9 @@ private fun AboutUpdateLeadingIcon(visual: UpdateLeadingVisual) {
         transitionSpec = {
             (fadeIn() + scaleIn(initialScale = 0.82f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.82f))
         },
+        contentAlignment = Alignment.Center,
         label = "about_update_leading_icon",
+        modifier = Modifier.size(AboutSettingsDefaults.LeadingIconSize),
     ) { state ->
         when (state) {
             UpdateLeadingVisual.Busy -> {

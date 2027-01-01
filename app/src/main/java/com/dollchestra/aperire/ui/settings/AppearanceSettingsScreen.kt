@@ -71,9 +71,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroupScope
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.DefaultSeedColorPresets
@@ -220,7 +218,7 @@ fun AppearanceSettingsContent(
     autoHolidayIcon: Boolean = true,
     hapticFeedbackEnabled: Boolean = true,
     predictiveBackEnabled: Boolean = true,
-) = AperireSettingsStyle {
+) {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
     var showTertiaryColorDialog by remember { mutableStateOf(false) }
@@ -257,14 +255,13 @@ fun AppearanceSettingsContent(
     }
 
     val hasCustomAppearance = normalizedSettings != AppearanceSettings.DEFAULT
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     AperireScaffold(
         title = stringResource(R.string.appearance_title),
         collapsingTitle = true,
         onBack = { onAction(AppearanceAction.NavigateBack) },
         scrollBehavior = scrollBehavior,
-        featherEnabled = false,
         actions = {
             IconButton(
                 onClick = { showResetDialog = true },
@@ -281,11 +278,7 @@ fun AppearanceSettingsContent(
         LazyColumn(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.Top,
-            modifier = Modifier
-                .fillMaxSize()
-                .aperireTopEdgeFade(
-                    scrollOffsetPxProvider = { -scrollBehavior.state.contentOffset },
-                ),
+            modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "phone_mockup_hero") {
                 Box(

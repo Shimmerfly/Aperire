@@ -1325,6 +1325,31 @@ class ReaderViewModel(
         viewModelScope.launch { settingsStore.updateThemeMode(settings.value.themeMode.next()) }
     }
 
+    fun selectTheme(themeId: String) {
+        viewModelScope.launch { settingsStore.updateSelectedThemeId(themeId) }
+    }
+
+    fun updateFontSizeSp(fontSizeSp: Float) {
+        val current = settings.value
+        val clamped = fontSizeSp.coerceIn(ReadingSettings.MIN_FONT_SIZE_SP, ReadingSettings.MAX_FONT_SIZE_SP)
+        viewModelScope.launch {
+            settingsStore.updateTypographySliderSettings(
+                fontSizeSp = clamped,
+                fontWeight = current.fontWeight,
+                lineHeightMultiplier = current.lineHeightMultiplier,
+                paragraphSpacingDp = current.paragraphSpacingDp,
+                letterSpacingSp = current.letterSpacingSp,
+                wordSpacingSp = current.wordSpacingSp,
+                indentChars = current.indentChars,
+            )
+        }
+    }
+
+    fun cycleQuickFontPreset() {
+        val nextPreset = if (settings.value.fontPreset == "serif") "system" else "serif"
+        viewModelScope.launch { settingsStore.updateFontPreset(nextPreset) }
+    }
+
     fun updateDockActionOrder(order: List<ReaderDockAction>) {
         viewModelScope.launch { settingsStore.updateDockActionOrder(order) }
     }

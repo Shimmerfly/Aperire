@@ -1,6 +1,5 @@
 package com.dollchestra.aperire.ui.settings
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -19,11 +18,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -64,7 +69,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
@@ -134,7 +138,7 @@ fun ReaderFontSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ReaderSettingsViewModel = viewModel()
-) = AperireSettingsStyle {
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     var fontToDelete by remember { mutableStateOf<CustomFontItem?>(null) }
@@ -149,7 +153,11 @@ fun ReaderFontSettingsScreen(
         }
     }
 
-    FontImportToastEffect(events = viewModel.fontImportEvent)
+    val snackbarHostState = remember { SnackbarHostState() }
+    FontImportSnackbarEffect(
+        events = viewModel.fontImportEvent,
+        snackbarHostState = snackbarHostState,
+    )
 
     val activeFontFamily = rememberAsyncReaderFontFamily(settings = settings)
     val indexedFallbacks = remember(settings.fallbackFontPresets) {
@@ -174,6 +182,7 @@ fun ReaderFontSettingsScreen(
         title = stringResource(R.string.reader_settings_font_family),
         collapsingTitle = true,
         onBack = onBack,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { contentPadding ->
         LazyColumn(
@@ -244,12 +253,14 @@ fun ReaderFontSettingsScreen(
 }
 
 @Composable
-private fun FontImportToastEffect(events: Flow<FontImportEvent>) {
-    val context = LocalContext.current
+private fun FontImportSnackbarEffect(
+    events: Flow<FontImportEvent>,
+    snackbarHostState: SnackbarHostState,
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentResources by rememberUpdatedState(LocalResources.current)
 
-    LaunchedEffect(events, lifecycleOwner) {
+    LaunchedEffect(events, lifecycleOwner, snackbarHostState) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             events.collect { event ->
                 val message = when (event) {
@@ -258,7 +269,8 @@ private fun FontImportToastEffect(events: Flow<FontImportEvent>) {
                     FontImportEvent.Failed ->
                         currentResources.getString(R.string.reader_font_settings_import_failed)
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
             }
         }
     }
@@ -809,22 +821,30 @@ private fun FontSpecimenCard(
     modifier: Modifier = Modifier
 ) {
     val defaultSpecimen = stringResource(R.string.reader_font_settings_specimen_default)
-    var textValue by rememberSaveable {
-        mutableStateOf(customSpecimenText.ifEmpty { defaultSpecimen })
-    }
+    val textFieldState = rememberTextFieldState(initialText = customSpecimenText.ifEmpty { defaultSpecimen })
     var hasLocalEdit by remember { mutableStateOf(false) }
 
-    val latestTextValue by rememberUpdatedState(textValue)
     val latestDefaultSpecimen by rememberUpdatedState(defaultSpecimen)
     val latestPersistedText by rememberUpdatedState(customSpecimenText)
     val latestOnUpdate by rememberUpdatedState(onUpdateSpecimenText)
 
     LaunchedEffect(customSpecimenText, defaultSpecimen) {
-        if (!hasLocalEdit) {
-            textValue = customSpecimenText.ifEmpty { defaultSpecimen }
+        val external = customSpecimenText.ifEmpty { defaultSpecimen }
+        if (!hasLocalEdit && textFieldState.text.toString() != external) {
+            textFieldState.setTextAndPlaceCursorAtEnd(external)
         }
     }
 
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { current ->
+            val persisted = latestPersistedText.ifEmpty { latestDefaultSpecimen }
+            if (current != persisted) {
+                hasLocalEdit = true
+            }
+        }
+    }
+
+    val textValue = textFieldState.text.toString()
     LaunchedEffect(textValue, hasLocalEdit) {
         if (!hasLocalEdit) return@LaunchedEffect
         val targetToSave = if (textValue == latestDefaultSpecimen) "" else textValue
@@ -840,7 +860,8 @@ private fun FontSpecimenCard(
     DisposableEffect(Unit) {
         onDispose {
             if (hasLocalEdit) {
-                val targetToSave = if (latestTextValue == latestDefaultSpecimen) "" else latestTextValue
+                val currentText = textFieldState.text.toString()
+                val targetToSave = if (currentText == latestDefaultSpecimen) "" else currentText
                 if (targetToSave != latestPersistedText) {
                     latestOnUpdate(targetToSave)
                 }
@@ -871,11 +892,7 @@ private fun FontSpecimenCard(
             )).sp
 
             BasicTextField(
-                value = textValue,
-                onValueChange = {
-                    textValue = it
-                    hasLocalEdit = true
-                },
+                state = textFieldState,
                 textStyle = TextStyle(
                     fontFamily = activeFontFamily,
                     fontWeight = FontWeight(fontWeight),
@@ -887,7 +904,7 @@ private fun FontSpecimenCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(end = if (isCustomized) ReaderFontSettingsDefaults.SpecimenResetTrailingSpace else 0.dp),
-                decorationBox = { innerTextField ->
+                decorator = { innerTextField ->
                     if (textValue.isEmpty()) {
                         Text(
                             text = stringResource(R.string.reader_font_settings_specimen_placeholder),
@@ -908,7 +925,7 @@ private fun FontSpecimenCard(
                 IconButton(
                     onClick = {
                         hasLocalEdit = false
-                        textValue = defaultSpecimen
+                        textFieldState.setTextAndPlaceCursorAtEnd(defaultSpecimen)
                         onResetSpecimenText()
                     },
                     modifier = Modifier

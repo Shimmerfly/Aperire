@@ -4,10 +4,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.RoundedCorner
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.AnimationUtils
 import android.view.animation.PathInterpolator
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TargetBasedAnimation
@@ -31,9 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -42,7 +38,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -51,12 +46,14 @@ import com.dollchestra.aperire.ui.designsystem.kit.LocalPredictiveBackEnabled
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.max
+import kotlin.math.exp
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 // region 1. Contracts & Defaults
 
@@ -65,23 +62,23 @@ internal const val ACTIVITY_OFFSET_DP = 96f
 internal const val FIRST_FRAME_STEP_NANOS = 8_333_333L
 
 private object StageTransitionDefaults {
-    const val PARALLAX_RATIO = 0.25f
-    const val PUSH_SCRIM_LIGHT_ALPHA = 0.12f
-    const val PUSH_SCRIM_DARK_ALPHA = 0.28f
+    const val BOUNCE_STIFFNESS = 200f
+    const val BOUNCE_DAMPING = 0.75f
+    const val BOUNCE_MAX_KICK = 1000f
+    const val BOUNCE_MIN_KICK = 120f
+    const val CLASSIC_FADE_DURATION = 83f
+    const val OPEN_FADE_OFFSET = 50f
+    const val CLOSE_FADE_OFFSET = 35f
     const val PREDICTIVE_SCRIM_LIGHT_ALPHA = 0.2f
     const val PREDICTIVE_SCRIM_DARK_ALPHA = 0.8f
     const val PREDICTIVE_MARGIN_DP = 8f
     const val PREDICTIVE_TARGET_SCALE = 0.9f
     const val PREDICTIVE_CLOSING_ALPHA_RATE = 5f
+    const val PREDICTIVE_CANCEL_STIFFNESS = 1500f
     const val PREDICTIVE_SPRING_VISIBILITY_THRESHOLD = 0.0075f
     const val PREDICTIVE_MIN_COMMIT_PROGRESS = 0.1f
-    const val PREDICTIVE_DEFAULT_FLING_VELOCITY = -1.2f
-    const val PREDICTIVE_MAX_FLING_VELOCITY = -10f
     const val DEFAULT_WINDOW_CORNER_RADIUS_DP = 28f
     const val CORNER_CLIP_EPSILON_PX = 0.5f
-
-    fun pushScrimAlpha(darkTheme: Boolean): Float =
-        if (darkTheme) PUSH_SCRIM_DARK_ALPHA else PUSH_SCRIM_LIGHT_ALPHA
 
     fun predictiveScrimAlpha(darkTheme: Boolean): Float =
         if (darkTheme) PREDICTIVE_SCRIM_DARK_ALPHA else PREDICTIVE_SCRIM_LIGHT_ALPHA
@@ -92,6 +89,7 @@ internal data class StageTransitionContext(
     val widthPx: Float,
     val darkTheme: Boolean,
     val isRtl: Boolean,
+    val density: Float = 3f,
 )
 
 @Stable
@@ -172,13 +170,8 @@ internal class AospStageTransitionController(
     private var rawProgress = 0f
     private var velocity = 0f
     private var lastEventTime = 0L
-    private var gestureProgress = 0f
 
-    private var currentClosingRect = Rect.Zero
-    private var currentEnteringRect = Rect.Zero
-
-    private val gestureInterpolator = createAospGestureInterpolator()
-    private val animatorInterpolator = AccelerateDecelerateInterpolator()
+    private val backGestureEasing = AospBackGestureEasing
 
     val isActive: Boolean
         get() = mode != Mode.Idle
@@ -225,11 +218,8 @@ internal class AospStageTransitionController(
     ) {
         completePendingCloseNow()
         animationJob?.cancel()
-        val width = context.widthPx.coerceAtLeast(1f)
         val dir = if (context.isRtl) -1f else 1f
-        val enterShift = width * dir
-        val parallaxShift = width * StageTransitionDefaults.PARALLAX_RATIO * dir
-        val targetScrim = StageTransitionDefaults.pushScrimAlpha(context.darkTheme)
+        val driftPx = ACTIVITY_OFFSET_DP * context.density * dir
 
         bottomKey = exitingBottomKey
         topKey = enteringTopKey
@@ -237,26 +227,29 @@ internal class AospStageTransitionController(
         mode = Mode.ForwardOpen
 
         bottomTransform = PageLayerTransform(translationX = 0f, alpha = 1f)
-        topTransform = PageLayerTransform(translationX = enterShift, alpha = 1f)
+        topTransform = PageLayerTransform(translationX = driftPx, alpha = 0f)
 
         animationJob = scope.launch {
-            // 等待新压栈页在屏外完成首次组合与布局，避免首帧重计算吃掉前置加速曲线造成瞬移跳帧。
             if (needsComposeSettle) {
                 withFrameNanos { }
             }
             runStageSlideAnimation(
                 easing = emphasizedEasing,
                 durationMillis = ACTIVITY_TRANSITION_MILLIS,
-            ) { slideFraction ->
+            ) { slideFraction, elapsedMillis ->
+                val openAlpha = (
+                    (elapsedMillis - StageTransitionDefaults.OPEN_FADE_OFFSET) /
+                        StageTransitionDefaults.CLASSIC_FADE_DURATION
+                    ).coerceIn(0f, 1f)
                 bottomTransform = PageLayerTransform(
-                    translationX = -parallaxShift * slideFraction,
+                    translationX = -slideFraction * driftPx,
                     alpha = 1f,
                 )
                 topTransform = PageLayerTransform(
-                    translationX = enterShift * (1f - slideFraction),
-                    alpha = 1f,
+                    translationX = (1f - slideFraction) * driftPx,
+                    alpha = openAlpha,
                 )
-                scrimAlpha = targetScrim * slideFraction
+                scrimAlpha = 0f
             }
             reset()
         }
@@ -271,38 +264,39 @@ internal class AospStageTransitionController(
         completePendingCloseNow()
         animationJob?.cancel()
         pendingCloseFinish = onFinished
-        val width = context.widthPx.coerceAtLeast(1f)
         val dir = if (context.isRtl) -1f else 1f
-        val exitShift = width * dir
-        val parallaxShift = width * StageTransitionDefaults.PARALLAX_RATIO * dir
-        val startScrim = StageTransitionDefaults.pushScrimAlpha(context.darkTheme)
+        val driftPx = ACTIVITY_OFFSET_DP * context.density * dir
 
         bottomKey = enteringBottomKey
         topKey = exitingTopKey
-        scrimAlpha = startScrim
+        scrimAlpha = 0f
         mode = Mode.BackwardClose
 
-        bottomTransform = PageLayerTransform(translationX = -parallaxShift, alpha = 1f)
+        bottomTransform = PageLayerTransform(translationX = -driftPx, alpha = 1f)
         topTransform = PageLayerTransform(translationX = 0f, alpha = 1f)
 
         animationJob = scope.launch {
             runStageSlideAnimation(
                 easing = emphasizedEasing,
                 durationMillis = ACTIVITY_TRANSITION_MILLIS,
-            ) { slideFraction ->
+            ) { slideFraction, elapsedMillis ->
+                val closeAlpha = (
+                    1f - (elapsedMillis - StageTransitionDefaults.CLOSE_FADE_OFFSET) /
+                        StageTransitionDefaults.CLASSIC_FADE_DURATION
+                    ).coerceIn(0f, 1f)
                 bottomTransform = PageLayerTransform(
-                    translationX = -parallaxShift * (1f - slideFraction),
+                    translationX = -(1f - slideFraction) * driftPx,
                     alpha = 1f,
                 )
                 topTransform = PageLayerTransform(
-                    translationX = exitShift * slideFraction,
-                    alpha = 1f,
+                    translationX = slideFraction * driftPx,
+                    alpha = closeAlpha,
                 )
-                scrimAlpha = startScrim * (1f - slideFraction)
+                scrimAlpha = 0f
             }
             topTransform = PageLayerTransform(
-                translationX = exitShift,
-                alpha = 1f,
+                translationX = driftPx,
+                alpha = 0f,
             )
             bottomTransform = PageLayerTransform.Identity
             scrimAlpha = 0f
@@ -368,64 +362,70 @@ internal class AospStageTransitionController(
         }
         mode = Mode.PredictiveCommit
         pendingCloseFinish = onCommitted
-        val startClosing = currentClosingRect
-        val startEntering = currentEnteringRect
-        val targetShiftX = if (swipeEdge == NavigationEvent.EDGE_RIGHT) -offsetPx else offsetPx
-        val targetClosing = bounds.translate(Offset(startClosing.left + targetShiftX, 0f))
-        val startVelocity = if (gestureProgress < StageTransitionDefaults.PREDICTIVE_MIN_COMMIT_PROGRESS) {
-            StageTransitionDefaults.PREDICTIVE_DEFAULT_FLING_VELOCITY
-        } else {
-            (-velocity).coerceIn(StageTransitionDefaults.PREDICTIVE_MAX_FLING_VELOCITY, 0f)
-        }
+        val widthPx = bounds.width
+        val heightPx = bounds.height
+        val driftPx = offsetPx
+        val releaseRawProgress = rawProgress.coerceIn(0f, 1f)
+        val releaseVelocity = velocity
+        val hasEdge = swipeEdge != NavigationEvent.EDGE_NONE
+        val hugs = swipeEdge != NavigationEvent.EDGE_RIGHT
+        val hugMax = (widthPx * (1f - StageTransitionDefaults.PREDICTIVE_TARGET_SCALE) / 2f - marginPx)
+            .coerceAtLeast(0f)
+        val releaseEasedProgress = 1f - backGestureEasing.transform(releaseRawProgress)
+        val committedScale = StageTransitionDefaults.PREDICTIVE_TARGET_SCALE +
+            (1f - StageTransitionDefaults.PREDICTIVE_TARGET_SCALE) * releaseEasedProgress
+        val finalTx = (if (hugs) (1f - releaseEasedProgress) * hugMax else 0f) + driftPx
 
         animationJob = scope.launch {
-            coroutineScope {
-                val fling = Animatable(1f)
-                val flingJob = launch {
-                    fling.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessLow,
-                            visibilityThreshold = StageTransitionDefaults.PREDICTIVE_SPRING_VISIBILITY_THRESHOLD,
-                        ),
-                        initialVelocity = startVelocity,
-                    )
-                }
+            runStageSlideAnimation(
+                easing = emphasizedEasing,
+                durationMillis = ACTIVITY_TRANSITION_MILLIS,
+            ) { post, elapsedMillis ->
+                val bounce = computeAospBounceScale(
+                    elapsedMillis = elapsedMillis,
+                    releaseVelocity = releaseVelocity,
+                    releaseProgress = releaseRawProgress,
+                    hasEdge = hasEdge,
+                )
+                val grown = committedScale + (1f - committedScale) * post
+                val snappedScale = snapScaleToPixelExtent(grown * bounce, widthPx)
 
-                animate(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = ACTIVITY_TRANSITION_MILLIS,
-                        easing = { animatorInterpolator.getInterpolation(it) },
-                    ),
-                ) { fraction, _ ->
-                    val spatialProgress = emphasizedEasing.transform(fraction)
-                    val flingScale = min(fling.value, 1f)
-                    val closingRect = lerp(startClosing, targetClosing, spatialProgress).scaleCentered(flingScale)
-                    val enteringRect = lerp(startEntering, bounds, spatialProgress).scaleCentered(flingScale)
-                    val closingAlpha = max(1f - fraction * StageTransitionDefaults.PREDICTIVE_CLOSING_ALPHA_RATE, 0f)
-                    val activeRadius = cornerRadiusPx * (1f - spatialProgress)
+                val topRawTx = (if (hugs) (1f - releaseEasedProgress) * hugMax else 0f) + post * driftPx
+                val topYShift = computeAospVerticalShift(
+                    touchY = touchY,
+                    startY = startY,
+                    containerHeight = heightPx,
+                    maxShiftPx = ((heightPx - heightPx * snappedScale) / 2f - marginPx).coerceAtLeast(0f),
+                )
+                val closingAlpha = (
+                    1f - StageTransitionDefaults.PREDICTIVE_CLOSING_ALPHA_RATE *
+                        (elapsedMillis / ACTIVITY_TRANSITION_MILLIS.toFloat())
+                    ).coerceAtLeast(0f)
 
-                    scrimAlpha = maxScrimAlpha * (1f - fraction)
-                    bottomTransform = enteringRect.toLayerTransform(
-                        fullWidth = bounds.width,
-                        alpha = 1f,
-                        cornerRadius = activeRadius,
-                    )
-                    topTransform = closingRect.toLayerTransform(
-                        fullWidth = bounds.width,
-                        alpha = closingAlpha,
-                        cornerRadius = cornerRadiusPx,
-                    )
-                }
-                flingJob.cancel()
+                val bottomRawTx = -(1f - post) * driftPx
+                val activeRadius = cornerRadiusPx * (1f - post)
+
+                scrimAlpha = maxScrimAlpha *
+                    (1f - elapsedMillis / ACTIVITY_TRANSITION_MILLIS.toFloat()).coerceIn(0f, 1f)
+                bottomTransform = PageLayerTransform(
+                    scale = snappedScale,
+                    translationX = snapTranslationToPixelEdge(bottomRawTx, snappedScale, widthPx),
+                    translationY = snapTranslationToPixelEdge(topYShift, snappedScale, heightPx),
+                    alpha = 1f,
+                    cornerRadius = activeRadius,
+                )
+                topTransform = PageLayerTransform(
+                    scale = snappedScale,
+                    translationX = snapTranslationToPixelEdge(topRawTx, snappedScale, widthPx),
+                    translationY = snapTranslationToPixelEdge(topYShift, snappedScale, heightPx),
+                    alpha = closingAlpha,
+                    cornerRadius = cornerRadiusPx,
+                )
             }
             topTransform = PageLayerTransform(
                 scale = 1f,
-                translationX = targetClosing.left,
-                translationY = targetClosing.top,
+                translationX = finalTx,
+                translationY = 0f,
                 alpha = 0f,
                 cornerRadius = cornerRadiusPx,
             )
@@ -449,7 +449,7 @@ internal class AospStageTransitionController(
                     initialVelocity = velocity,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium,
+                        stiffness = StageTransitionDefaults.PREDICTIVE_CANCEL_STIFFNESS,
                         visibilityThreshold = StageTransitionDefaults.PREDICTIVE_SPRING_VISIBILITY_THRESHOLD,
                     ),
                 ) { value, _ ->
@@ -526,48 +526,42 @@ internal class AospStageTransitionController(
         topTransform = PageLayerTransform.Identity
         scrimAlpha = 0f
         rawProgress = 0f
-        gestureProgress = 0f
     }
 
     private fun updatePredictiveGestureFrame(progress: Float) {
-        rawProgress = progress
-        gestureProgress = gestureInterpolator.getInterpolation(progress)
-
-        var targetClosing = bounds.scaleCentered(StageTransitionDefaults.PREDICTIVE_TARGET_SCALE)
-        val targetX = if (swipeEdge == NavigationEvent.EDGE_RIGHT) {
-            marginPx - targetClosing.left
-        } else {
-            bounds.right - targetClosing.right - marginPx
-        }
-        targetClosing = targetClosing.translate(Offset(targetX, 0f))
-        var closing = lerp(bounds, targetClosing, gestureProgress)
-
+        val clamped = progress.coerceIn(0f, 1f)
+        rawProgress = clamped
+        val widthPx = bounds.width
+        val heightPx = bounds.height
+        val eased = backGestureEasing.transform(clamped)
+        val easedProgress = 1f - eased
+        val rawScale = StageTransitionDefaults.PREDICTIVE_TARGET_SCALE +
+            (1f - StageTransitionDefaults.PREDICTIVE_TARGET_SCALE) * easedProgress
+        val snappedScale = snapScaleToPixelExtent(rawScale, widthPx)
+        val hugMax = (widthPx * (1f - StageTransitionDefaults.PREDICTIVE_TARGET_SCALE) / 2f - marginPx)
+            .coerceAtLeast(0f)
+        val hugs = swipeEdge != NavigationEvent.EDGE_RIGHT
+        val topTx = if (hugs) eased * hugMax else 0f
         val yShift = computeAospVerticalShift(
             touchY = touchY,
             startY = startY,
-            containerHeight = bounds.height,
-            maxShiftPx = max(0f, (bounds.height - closing.height) / 2f - marginPx),
+            containerHeight = heightPx,
+            maxShiftPx = ((heightPx - heightPx * snappedScale) / 2f - marginPx).coerceAtLeast(0f),
         )
-        closing = closing.translate(Offset(0f, yShift))
+        val snappedTy = snapTranslationToPixelEdge(yShift, snappedScale, heightPx)
 
-        val startEntering = bounds.translate(Offset(-offsetPx, 0f))
-        val entering = lerp(
-            startEntering,
-            startEntering.scaleCentered(StageTransitionDefaults.PREDICTIVE_TARGET_SCALE),
-            gestureProgress,
-        ).translate(Offset(0f, yShift))
-
-        currentClosingRect = closing
-        currentEnteringRect = entering
         scrimAlpha = maxScrimAlpha
-
-        bottomTransform = entering.toLayerTransform(
-            fullWidth = bounds.width,
+        bottomTransform = PageLayerTransform(
+            scale = snappedScale,
+            translationX = snapTranslationToPixelEdge(-offsetPx, snappedScale, widthPx),
+            translationY = snappedTy,
             alpha = 1f,
             cornerRadius = cornerRadiusPx,
         )
-        topTransform = closing.toLayerTransform(
-            fullWidth = bounds.width,
+        topTransform = PageLayerTransform(
+            scale = snappedScale,
+            translationX = snapTranslationToPixelEdge(topTx, snappedScale, widthPx),
+            translationY = snappedTy,
             alpha = 1f,
             cornerRadius = cornerRadiusPx,
         )
@@ -621,7 +615,7 @@ internal fun Modifier.stagePageLayer(
         }
         .graphicsLayer {
             val transform = transformProvider()
-            transformOrigin = TransformOrigin(0f, 0f)
+            transformOrigin = TransformOrigin.Center
             scaleX = transform.scale
             scaleY = transform.scale
             translationX = transform.translationX
@@ -724,6 +718,65 @@ internal fun PredictiveBackSessionHandler(
 
 // region 4. Geometry & Animation Helpers
 
+internal val AospFastOutExtraSlowIn: Easing = run {
+    val knotX = 0.166666f
+    val knotY = 0.4f
+    val first = CubicBezierEasing(0.05f / knotX, 0f, 0.133333f / knotX, 0.06f / knotY)
+    val second = CubicBezierEasing(
+        (0.208333f - knotX) / (1f - knotX),
+        (0.82f - knotY) / (1f - knotY),
+        (0.25f - knotX) / (1f - knotX),
+        (1f - knotY) / (1f - knotY),
+    )
+    Easing { fraction ->
+        if (fraction < knotX) {
+            knotY * first.transform(fraction / knotX)
+        } else {
+            knotY + (1f - knotY) * second.transform((fraction - knotX) / (1f - knotX))
+        }
+    }
+}
+
+internal val AospBackGestureEasing: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+
+internal fun snapScaleToPixelExtent(scale: Float, extent: Float): Float =
+    if (extent > 0f) (scale * extent).roundToInt() / extent else scale
+
+internal fun snapTranslationToPixelEdge(
+    translation: Float,
+    scale: Float,
+    extent: Float,
+    pivotFraction: Float = 0.5f,
+): Float {
+    if (extent <= 0f) return translation
+    val scaledEdgeOffset = extent * pivotFraction * (1f - scale)
+    return (translation + scaledEdgeOffset).roundToInt() - scaledEdgeOffset
+}
+
+internal fun computeAospBounceScale(
+    elapsedMillis: Float,
+    releaseVelocity: Float,
+    releaseProgress: Float,
+    hasEdge: Boolean,
+): Float {
+    val factor = if (hasEdge) 2f else 1f
+    val floorKick = if (releaseProgress < StageTransitionDefaults.PREDICTIVE_MIN_COMMIT_PROGRESS) {
+        StageTransitionDefaults.BOUNCE_MIN_KICK
+    } else {
+        0f
+    }
+    val kick = (
+        abs(releaseVelocity) * 100f * (1f - StageTransitionDefaults.PREDICTIVE_TARGET_SCALE) * factor
+        ).coerceIn(floorKick, StageTransitionDefaults.BOUNCE_MAX_KICK)
+    if (kick <= 0f) return 1f
+    val omega = sqrt(StageTransitionDefaults.BOUNCE_STIFFNESS)
+    val damping = StageTransitionDefaults.BOUNCE_DAMPING
+    val omegaD = omega * sqrt(1f - damping * damping)
+    val t = elapsedMillis / 1000f
+    val overlay = -(kick / omegaD) * exp(-damping * omega * t) * sin(omegaD * t)
+    return ((100f + overlay) / 100f).coerceAtMost(1f)
+}
+
 internal fun createAospGestureInterpolator(): PathInterpolator =
     PathInterpolator(0.1f, 0.1f, 0f, 1f)
 
@@ -742,18 +795,12 @@ internal fun computeAospVerticalShift(
 }
 
 @Composable
-internal fun rememberAospEmphasizedEasing(): Easing {
-    val context = LocalContext.current
-    return remember(context) {
-        val interpolator = AnimationUtils.loadInterpolator(context, android.R.interpolator.fast_out_extra_slow_in)
-        Easing { interpolator.getInterpolation(it) }
-    }
-}
+internal fun rememberAospEmphasizedEasing(): Easing = AospFastOutExtraSlowIn
 
 internal suspend fun runStageSlideAnimation(
     easing: Easing,
     durationMillis: Int,
-    onStep: (slideFraction: Float) -> Unit,
+    onStep: (slideFraction: Float, elapsedMillis: Float) -> Unit,
 ) {
     val animation = TargetBasedAnimation(
         animationSpec = tween(
@@ -764,7 +811,6 @@ internal suspend fun runStageSlideAnimation(
         initialValue = 0f,
         targetValue = 1f,
     )
-    // 下一 vsync 前置半帧步长锚定起点，避免首帧输出 0f 造成视觉静止。
     var startTimeNanos = Long.MIN_VALUE
     while (true) {
         val finished = withFrameNanos { frameTimeNanos ->
@@ -773,7 +819,7 @@ internal suspend fun runStageSlideAnimation(
             }
             val playTimeNanos = (frameTimeNanos - startTimeNanos).coerceAtLeast(0L)
             val fraction = animation.getValueFromNanos(playTimeNanos).coerceIn(0f, 1f)
-            onStep(fraction)
+            onStep(fraction, playTimeNanos / 1_000_000f)
             playTimeNanos >= animation.durationNanos
         }
         if (finished) break
@@ -790,17 +836,5 @@ internal fun Rect.scaleCentered(scale: Float): Rect {
         center.y + halfHeight,
     )
 }
-
-private fun Rect.toLayerTransform(
-    fullWidth: Float,
-    alpha: Float,
-    cornerRadius: Float,
-): PageLayerTransform = PageLayerTransform(
-    scale = if (fullWidth > 0f) width / fullWidth else 1f,
-    translationX = left,
-    translationY = top,
-    alpha = alpha,
-    cornerRadius = cornerRadius,
-)
 
 // endregion

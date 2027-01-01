@@ -495,6 +495,18 @@ fun rememberIsolatedNestedScrollConnection(
 
     return remember {
         object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val effect = currentOverscrollEffect
+                if (available.y != 0f && currentIsolateNestedScroll && effect?.isInProgress == true) {
+                    val verticalAvailable = Offset(x = 0f, y = available.y)
+                    return effect.applyToScroll(verticalAvailable, source) { Offset.Zero }
+                }
+                return Offset.Zero
+            }
+
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
@@ -512,9 +524,10 @@ fun rememberIsolatedNestedScrollConnection(
                 consumed: Velocity,
                 available: Velocity,
             ): Velocity {
-                if (available.y != 0f && currentIsolateNestedScroll) {
+                val effect = currentOverscrollEffect
+                if (currentIsolateNestedScroll && (available.y != 0f || effect?.isInProgress == true)) {
                     val verticalAvailable = Velocity(x = 0f, y = available.y)
-                    currentOverscrollEffect?.applyToFling(verticalAvailable) { Velocity.Zero }
+                    effect?.applyToFling(verticalAvailable) { Velocity.Zero }
                     return verticalAvailable
                 }
                 return Velocity.Zero

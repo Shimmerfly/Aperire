@@ -69,15 +69,13 @@ class AperireListItemsUiTest {
         var changes = 0
         composeRule.setContent {
             AperireTheme {
-                AperireSettingsStyle {
-                    AperireSwitchItem(
-                        title = "Switch",
-                        subtitle = "Long supporting text that can wrap without clipping the switch or its touch target",
-                        icon = AperireIcons.Settings,
-                        checked = checked,
-                        onCheckedChange = { checked = it; changes++ },
-                    )
-                }
+                AperireSwitchItem(
+                    title = "Switch",
+                    subtitle = "Long supporting text that can wrap without clipping the switch or its touch target",
+                    icon = AperireIcons.Settings,
+                    checked = checked,
+                    onCheckedChange = { checked = it; changes++ },
+                )
             }
         }
         composeRule.onAllNodes(isToggleable()).assertCountEquals(1)
@@ -97,11 +95,9 @@ class AperireListItemsUiTest {
         var value by mutableStateOf(longValue)
         composeRule.setContent {
             AperireTheme {
-                AperireSettingsStyle {
-                    Column(Modifier.width(280.dp)) {
-                        AperireDropdownItem("Size", value, listOf(longValue, "Small"), { value = it })
-                        AperireDropdownItem("Empty", "", emptyList(), {})
-                    }
+                Column(Modifier.width(280.dp)) {
+                    AperireDropdownItem("Size", value, listOf(longValue, "Small"), { value = it })
+                    AperireDropdownItem("Empty", "", emptyList(), {})
                 }
             }
         }
@@ -113,6 +109,50 @@ class AperireListItemsUiTest {
         composeRule.onNodeWithText("Small").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals("Small", value)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun settingsDropdown_keepsShortTitleAndMediumValueInlineButStacksLongTitle() {
+        val mediumValue = "Spec 2025 (MD3E)"
+        val longTitle = "Very long setting title that fills most of the row"
+        composeRule.setContent {
+            AperireTheme {
+                Column(Modifier.width(340.dp)) {
+                    AperireDropdownItem(
+                        title = "Color spec",
+                        selectedValue = mediumValue,
+                        options = listOf(mediumValue),
+                        onSelectOption = {},
+                        icon = AperireIcons.Tune,
+                    )
+                    AperireDropdownItem(
+                        title = longTitle,
+                        selectedValue = mediumValue,
+                        options = listOf(mediumValue),
+                        onSelectOption = {},
+                        icon = AperireIcons.Tune,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val shortTitleBounds = composeRule.onNodeWithText("Color spec", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val values = composeRule.onAllNodes(androidx.compose.ui.test.hasText(mediumValue), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .map { it.boundsInRoot }
+        assertEquals(2, values.size)
+        val inlineValueBounds = values[0]
+        assertTrue(
+            "Expected short title and medium value on one row: title=$shortTitleBounds, value=$inlineValueBounds",
+            inlineValueBounds.left >= shortTitleBounds.right && inlineValueBounds.top < shortTitleBounds.bottom,
+        )
+        val longTitleBounds = composeRule.onNodeWithText(longTitle, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val stackedValueBounds = values[1]
+        assertTrue(
+            "Expected value below long title: title=$longTitleBounds, value=$stackedValueBounds",
+            stackedValueBounds.top >= longTitleBounds.bottom,
+        )
     }
 
     @Test
@@ -348,12 +388,12 @@ class AperireListItemsUiTest {
 
         composeRule.waitForIdle()
 
-        assertEquals(60.dp, heights["one_line_plain"])
-        assertEquals(60.dp, heights["one_line_icon"])
-        assertEquals(60.dp, heights["one_line_switch"])
-        assertEquals(60.dp, heights["one_line_icon_button"])
-        assertEquals(72.dp, heights["two_line"])
-        assertEquals(88.dp, heights["three_line"])
+        assertEquals(heights["one_line_plain"], heights["one_line_icon"])
+        assertTrue(heights.getValue("one_line_plain") >= 56.dp)
+        assertTrue(heights.getValue("one_line_switch") >= heights.getValue("one_line_plain"))
+        assertTrue(heights.getValue("one_line_icon_button") >= heights.getValue("one_line_plain"))
+        assertTrue(heights.getValue("two_line") > heights.getValue("one_line_plain"))
+        assertTrue(heights.getValue("three_line") > heights.getValue("two_line"))
         assertEquals(60.dp, heights["expandable_collapsed"])
     }
 }

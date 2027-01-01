@@ -47,7 +47,8 @@ internal data class PageSnapshotKey(
 
 internal fun PageSnapshotKey.fullPageRect(left: Int, top: Int, windowWidth: Int, windowHeight: Int): Rect? {
     // The overlay maps the entire bitmap to the page. A clipped capture would stretch the visible strip.
-    if (width <= 1 || height <= 1 || left < 0 || top < 0) return null
+    if (width <= 1 || height <= 1) return null
+    if (left < 0 || top < 0) return null
     if (width > windowWidth - left || height > windowHeight - top) return null
     return Rect(left, top, left + width, top + height)
 }
@@ -81,8 +82,10 @@ internal interface NativePageTurnHost {
     val isAtLastPageInChapter: Boolean
     val density: Float
     val overlayWidthPx: Float
-        get() = webView?.width?.toFloat() ?: 0f
+        get() = captureView?.width?.toFloat() ?: webView?.width?.toFloat() ?: 0f
     val webView: ReaderWebView?
+    val captureView: View?
+        get() = webView
     fun canNativeChapterTurn(forward: Boolean): Boolean = false
     fun turnWebPage(forward: Boolean, instant: Boolean, silent: Boolean)
     fun onChapterBoundaryTurn(forward: Boolean): Boolean = false
@@ -209,9 +212,10 @@ internal class NativePageTurnController(
         if (activeTransition != null || isCapturingTurn()) return
         val wv = host.webView ?: return
         if (!shouldMaintainIdleSnapshot() || !host.isCaptureAllowed || !paintGate.isOverlaySurfaceClear) return
-        val expected = currentExpectedKey(wv) ?: return
+        val captureTarget = resolveCaptureView(wv)
+        val expected = currentExpectedKey(captureTarget) ?: return
         if (snapshots.currentBitmapFor(expected) == null) {
-            snapshots.captureNow(wv, expected, snapshots.nextGeneration())
+            snapshots.captureNow(captureTarget, expected, snapshots.nextGeneration())
         }
     }
 
@@ -237,7 +241,7 @@ internal class NativePageTurnController(
             return false
         }
 
-        val expectedKey = currentExpectedKey(wv) ?: return false
+        val expectedKey = currentExpectedKey(resolveCaptureView(wv)) ?: return false
         val resolved = if (activeTransition == null && !isCapturingTurn()) {
             resolveTransitionSource(anim, forward, expectedKey, isChapterTurn)
         } else {
@@ -422,7 +426,7 @@ internal class NativePageTurnController(
             return
         }
 
-        val expectedKey = currentExpectedKey(wv)
+        val expectedKey = currentExpectedKey(resolveCaptureView(wv))
         if (expectedKey == null) {
             fallbackDirectTurn(forward, isChapterTurn, instant = false)
             return
@@ -530,17 +534,7 @@ internal class NativePageTurnController(
 
     private fun shouldMaintainIdleSnapshot(): Boolean {
         if (!host.isPagedMode) return false
-        return when (host.currentAnimation) {
-            PageTurnAnimation.Cover,
-            PageTurnAnimation.Fade,
-            PageTurnAnimation.Curl -> true
-            PageTurnAnimation.Slide ->
-                knownChapterIndex >= 0 && (
-                    (host.isAtFirstPageInChapter && host.canNativeChapterTurn(forward = false)) ||
-                        (host.isAtLastPageInChapter && host.canNativeChapterTurn(forward = true))
-                    )
-            PageTurnAnimation.None -> false
-        }
+        return host.currentAnimation.usesNativeSnapshot
     }
 
     private fun fallbackDirectTurn(forward: Boolean, isChapterTurn: Boolean, instant: Boolean) {
@@ -580,7 +574,7 @@ internal class NativePageTurnController(
     ): Pair<PageTurnLayerMode, Bitmap>? {
         val supportsOverlayIn = !isChapterTurn &&
             !forward &&
-            (anim == PageTurnAnimation.Cover || anim == PageTurnAnimation.Curl)
+            (anim == PageTurnAnimation.Slide || anim == PageTurnAnimation.Cover || anim == PageTurnAnimation.Curl)
         if (supportsOverlayIn) {
             snapshots.prevBitmapFor(expectedKey)?.let { return PageTurnLayerMode.OverlayIn to it }
         }
@@ -640,8 +634,13 @@ internal class NativePageTurnController(
     ) {
         if (!isProgrammaticCaptureValid(reqGen)) return
         val latestWv = host.webView
-        val latestKey = latestWv?.let(::currentExpectedKey)
-        if (latestWv == null || latestKey == null || !isAnimationEligible(anim)) {
+        val captureTarget = latestWv?.let(::resolveCaptureView)
+        if (latestWv == null || captureTarget == null) {
+            fallbackDirectTurn(forward, isChapterTurn, instant = true)
+            return
+        }
+        val latestKey = currentExpectedKey(captureTarget)
+        if (latestKey == null || !isAnimationEligible(anim)) {
             fallbackDirectTurn(forward, isChapterTurn, instant = true)
             return
         }
@@ -657,7 +656,7 @@ internal class NativePageTurnController(
             )
             return
         }
-        snapshots.captureNow(latestWv, latestKey, reqGen) { captured ->
+        snapshots.captureNow(captureTarget, latestKey, reqGen) { captured ->
             onProgrammaticCaptureFinished(latestWv, anim, forward, tapFractionY, isChapterTurn, reqGen, captured)
         }
     }
@@ -872,7 +871,7 @@ internal class NativePageTurnController(
         val canCaptureIdle = !isDisposed && shouldMaintainIdleSnapshot() && host.isCaptureAllowed
         if (!canCaptureIdle || !isIdleForCapture() || isCapturingTurn()) return
         val wv = host.webView ?: return
-        val expected = currentExpectedKey(wv) ?: return
+        val expected = currentExpectedKey(resolveCaptureView(wv)) ?: return
         if (snapshots.currentBitmapFor(expected) != null || snapshots.isCapturingKey(expected)) return
 
         val gen = snapshots.beginScheduledCapture(expected)
@@ -887,27 +886,31 @@ internal class NativePageTurnController(
     private fun captureAfterVisualFrames(gen: Long) {
         if (!isProgrammaticCaptureValid(gen) || !host.isCaptureAllowed || !shouldMaintainIdleSnapshot()) return
         val latestWv = host.webView ?: return
-        val latestKey = currentExpectedKey(latestWv) ?: return
+        val captureTarget = resolveCaptureView(latestWv)
+        val latestKey = currentExpectedKey(captureTarget) ?: return
         if (snapshots.currentBitmapFor(latestKey) != null) return
-        snapshots.captureNow(latestWv, latestKey, gen) { captured ->
+        snapshots.captureNow(captureTarget, latestKey, gen) { captured ->
             if (captured != null) scheduleIdleSnapshotTrim()
         }
     }
 
+    private fun resolveCaptureView(webView: ReaderWebView): View = host.captureView ?: webView
+
     private fun resolveViewportWidth(webView: ReaderWebView?): Float =
         host.overlayWidthPx.takeIf { it > 1f }
+            ?: host.captureView?.width?.toFloat()?.takeIf { it > 1f }
             ?: webView?.width?.toFloat()?.coerceAtLeast(1f)
             ?: 1080f
 
-    private fun currentExpectedKey(webView: ReaderWebView): PageSnapshotKey? {
-        if (knownChapterIndex < 0 || webView.width <= 1 || webView.height <= 1) return null
+    private fun currentExpectedKey(targetView: View): PageSnapshotKey? {
+        if (knownChapterIndex < 0 || targetView.width <= 1 || targetView.height <= 1) return null
         return PageSnapshotKey(
             chapterIndex = knownChapterIndex,
             currentPage = knownCurrentPage,
             totalPages = knownTotalPages,
             styleSignature = styleSignature,
-            width = webView.width,
-            height = webView.height,
+            width = targetView.width,
+            height = targetView.height,
         )
     }
 }
@@ -1401,7 +1404,7 @@ private class PageSnapshotStore(
     }
 
     fun captureNow(
-        webView: ReaderWebView,
+        targetView: View,
         key: PageSnapshotKey,
         gen: Long,
         onFinished: ((Bitmap?) -> Unit)? = null,
@@ -1411,8 +1414,8 @@ private class PageSnapshotStore(
             onFinished?.invoke(null)
             return
         }
-        val window = webView.context.findActivity()?.window
-        val srcRect = resolveCopyRect(webView, window?.decorView, key)
+        val window = targetView.context.findActivity()?.window
+        val srcRect = resolveCopyRect(targetView, window?.decorView, key)
         if (window == null || srcRect == null) {
             if (currentGeneration == gen) scheduledCaptureKey = null
             onFinished?.invoke(null)
@@ -1434,7 +1437,7 @@ private class PageSnapshotStore(
                 { result ->
                     if (currentGeneration == gen) scheduledCaptureKey = null
                     val stale = isDisposed || currentGeneration != gen || !isCaptureAllowedProvider()
-                    if (stale || result != PixelCopy.SUCCESS || resolveCopyRect(webView, window.decorView, key) != srcRect) {
+                    if (stale || result != PixelCopy.SUCCESS || resolveCopyRect(targetView, window.decorView, key) != srcRect) {
                         reclaimOrRecycle(bitmap)
                         onFinished?.invoke(null)
                         return@request
@@ -1492,16 +1495,16 @@ private class PageSnapshotStore(
     }
 
     private fun resolveCopyRect(
-        webView: ReaderWebView,
+        targetView: View,
         decorView: View?,
         key: PageSnapshotKey,
     ): Rect? {
-        if (decorView == null || !webView.isAttachedToWindow || !webView.isShown) return null
-        if (key.width != webView.width || key.height != webView.height) return null
-        webView.getLocationInWindow(locationBuffer)
+        if (decorView == null || !targetView.isAttachedToWindow || !targetView.isShown) return null
+        if (key.width != targetView.width || key.height != targetView.height) return null
+        targetView.getLocationInWindow(locationBuffer)
         val rect = key.fullPageRect(locationBuffer[0], locationBuffer[1], decorView.width, decorView.height) ?: return null
         val visible = Rect()
-        if (!webView.getGlobalVisibleRect(visible) || visible.width() != key.width || visible.height() != key.height) return null
+        if (!targetView.getGlobalVisibleRect(visible) || visible.width() != key.width || visible.height() != key.height) return null
         return rect
     }
 

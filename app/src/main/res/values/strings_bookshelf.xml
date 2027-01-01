@@ -352,8 +352,8 @@
     <string name="book_detail_copied">Copied to clipboard</string>
     <string name="book_detail_more_actions">More options</string>
     <string name="book_detail_copy_title">Copy title</string>
-    <string name="book_detail_expand_description">Show more</string>
-    <string name="book_detail_collapse_description">Show less</string>
+    <string name="book_detail_expand_description">Expand</string>
+    <string name="book_detail_collapse_description">Collapse</string>
     <string name="book_detail_action_start_reading">Start reading</string>
     <string name="book_detail_action_continue_reading">Continue reading</string>
     <string name="book_detail_categories">Categories</string>

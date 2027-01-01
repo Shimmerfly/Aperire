@@ -187,6 +187,49 @@ class BookshelfModalStateTest {
     }
 
     @Test
+    fun deselectAllAfterSelectAll_restoresPreSelectAllSelectionAndStaysInSelectionMode() {
+        val books = listOf(testBook(1L), testBook(2L), testBook(3L))
+
+        var state = BookshelfInteractionState()
+            .toggleBookSelection(1L)
+            .toggleSelectAll(books)
+        assertEquals(setOf(1L, 2L, 3L), state.selectedBookIds)
+
+        state = state.toggleSelectAll(books)
+        assertEquals(setOf(1L), state.selectedBookIds)
+        assertTrue(state.isInSelectionMode)
+
+        state = state.toggleSelectAll(books).toggleSelectAll(books)
+        assertEquals(setOf(1L), state.selectedBookIds)
+
+        val restoredAfterModalDismiss = BookshelfInteractionState()
+            .toggleBookSelection(1L)
+            .toggleBookSelection(2L)
+            .toggleSelectAll(books)
+            .openCategoryAssignment(setOf(1L, 2L, 3L))
+            .dismissModal(setOf(1L, 2L, 3L))
+            .toggleSelectAll(books)
+        assertEquals(setOf(1L, 2L), restoredAfterModalDismiss.selectedBookIds)
+        assertTrue(restoredAfterModalDismiss.isInSelectionMode)
+
+        val afterManualEditThenSelectAll = BookshelfInteractionState()
+            .toggleBookSelection(1L)
+            .toggleSelectAll(books)
+            .toggleBookSelection(2L)
+            .toggleSelectAll(books)
+            .toggleSelectAll(books)
+        assertEquals(setOf(1L, 3L), afterManualEditThenSelectAll.selectedBookIds)
+
+        val afterOriginalDeleted = BookshelfInteractionState()
+            .toggleBookSelection(1L)
+            .toggleSelectAll(books)
+            .reconcile(setOf(2L, 3L))
+            .toggleSelectAll(listOf(testBook(2L), testBook(3L)))
+        assertTrue(afterOriginalDeleted.selectedBookIds.isEmpty())
+        assertFalse(afterOriginalDeleted.isInSelectionMode)
+    }
+
+    @Test
     fun emptyCategoryGuidanceModals_surviveEmptyReconcileAndCloseWhenSelectionStarts() {
         val editState = BookshelfInteractionState().openEditCategoryDialog(categoryId = 7L)
         assertEquals(BookshelfModal.EditCategoryDialog(7L), editState.reconcile(emptySet()).activeModal)

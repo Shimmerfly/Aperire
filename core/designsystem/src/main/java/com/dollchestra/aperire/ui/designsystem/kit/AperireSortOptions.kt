@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -28,7 +27,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -50,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -80,15 +76,9 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.designsystem.theme.isDark
-import com.dollchestra.aperire.ui.designsystem.theme.isPureDark
-import com.materialkolor.ktx.toHct
-import com.materialkolor.palettes.TonalPalette
 import kotlin.math.PI
-import kotlin.math.max
 import kotlin.math.sin
 
-private const val SortOrderPressScaleDelta = 0.12f
 private const val ArrowFlipPopScaleDelta = 0.16f
 private const val FullTurnDegrees = 360f
 private const val HalfTurnDegrees = 180f
@@ -98,20 +88,8 @@ private const val TriStateIconExitMs = 110
 private const val TriStateIconEnterFadeMs = 170
 private const val TriStateIconEnterDelayMs = 25
 private const val ReshuffleButtonPressScale = 0.88f
-private const val TriadicHueStepDegrees = 120.0
-private const val MonochromeChromaThreshold = 6.0
-private const val SubtleSchemeChromaCeil = 22.0
-private const val SubtleTriadicChromaFloor = 20.0
-private const val SubtleTriadicChromaCeil = 34.0
-private const val VibrantTriadicChromaScale = 0.92
-private const val VibrantTriadicChromaMin = 28.0
-private const val VibrantTriadicChromaMax = 48.0
-private const val DarkTriadicChromaScale = 0.85
-private const val DarkTriadicChromaMin = 22.0
-private const val DarkTriadicChromaMax = 42.0
 private val SortOrderItemMinHeight = 72.dp
-private val SortLeadingIconContainerSize = 38.dp
-private val SortLeadingIconSize = 20.dp
+private val SortLeadingIconSize = 24.dp
 private val ReshuffleActionButtonSize = 34.dp
 private val ReshuffleActionIconSize = 18.dp
 private val ReshuffleActionTrailingGap = 10.dp
@@ -260,19 +238,8 @@ private fun TriStateSortOrderItem(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val settingsStyle = LocalSettingsStyle.current
     val haptics = AperireHaptics.current
     val isRandom = selectedOrder == AperireSortOrderOption.Random
-    val sortPalettes = remember(
-        colorScheme.primary,
-        colorScheme.primaryContainer,
-        colorScheme.onPrimaryContainer,
-        colorScheme.tertiary,
-        colorScheme.isDark,
-        colorScheme.isPureDark,
-    ) {
-        resolveSortOrderPalettes(colorScheme)
-    }
 
     var reshufflePulse by remember { mutableIntStateOf(0) }
     val reshuffleSpin = remember { Animatable(0f) }
@@ -287,51 +254,27 @@ private fun TriStateSortOrderItem(
         )
     }
 
-    val targetTone = when (selectedOrder) {
-        AperireSortOrderOption.Descending -> sortPalettes.descending
-        AperireSortOrderOption.Ascending -> sortPalettes.ascending
-        AperireSortOrderOption.Random -> sortPalettes.random
-    }
-    val activeContainerColor by animateColorAsState(
-        targetValue = if (settingsStyle) defaultListContainerColor() else targetTone.container,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "triStateSortContainerColor",
-    )
-    val activeContentColor by animateColorAsState(
-        targetValue = if (settingsStyle) colorScheme.onSurfaceVariant else targetTone.onContainer,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "triStateSortContentColor",
-    )
-    val iconContainerColor = activeContentColor.copy(alpha = 0.16f)
+    val activeContainerColor = defaultListContainerColor()
+    val activeContentColor = colorScheme.onSurfaceVariant
     val orderLabel = when (selectedOrder) {
         AperireSortOrderOption.Descending -> stringResource(R.string.bookshelf_settings_sort_descending)
         AperireSortOrderOption.Ascending -> stringResource(R.string.bookshelf_settings_sort_ascending)
         AperireSortOrderOption.Random -> stringResource(R.string.bookshelf_settings_sort_random)
     }
     AperireListItemSurface(
-        interaction = ListItemInteraction.Clickable(
-            onClick = {
-                val nextOrder = selectedOrder.next()
-                haptics.toggle(nextOrder != AperireSortOrderOption.Ascending)
-                onCycleOrder()
-            },
-        ),
+        interaction = ListItemInteraction.Clickable(onClick = onCycleOrder),
         shapes = aperireListShapes(index = 0, count = 1),
         colors = aperireListColors(
             containerColor = activeContainerColor,
             contentColor = activeContentColor,
         ),
-        rippleColor = activeContentColor,
-        animatePressProgress = true,
-        leadingContent = { pressProgress ->
+        leadingContent = {
             TriStateSortLeadingIcon(
                 selectedOrder = selectedOrder,
-                pressProgressProvider = pressProgress,
-                iconContainerColor = iconContainerColor,
                 contentColor = activeContentColor,
             )
         },
-        trailingContent = { _ ->
+        trailingContent = {
             TriStateSortTrailingControls(
                 selectedOrder = selectedOrder,
                 showReshuffleAction = isRandom && onReshuffle != null,
@@ -354,9 +297,9 @@ private fun TriStateSortOrderItem(
         ) {
             Text(
                 text = title,
-                style = if (settingsStyle) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = if (settingsStyle) colorScheme.onSurface else activeContentColor.copy(alpha = 0.80f),
+                color = colorScheme.onSurface,
             )
             AnimatedContent(
                 targetState = selectedOrder to orderLabel,
@@ -379,9 +322,9 @@ private fun TriStateSortOrderItem(
             ) { (_, label) ->
                 Text(
                     text = label,
-                    style = if (settingsStyle) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (settingsStyle) colorScheme.primary else activeContentColor,
+                    color = colorScheme.primary,
                     maxLines = 1,
                 )
             }
@@ -392,86 +335,75 @@ private fun TriStateSortOrderItem(
 @Composable
 private fun TriStateSortLeadingIcon(
     selectedOrder: AperireSortOrderOption,
-    pressProgressProvider: () -> Float,
-    iconContainerColor: Color,
     contentColor: Color,
 ) {
     val isRandom = selectedOrder == AperireSortOrderOption.Random
 
-    Surface(
-        shape = CircleShape,
-        color = if (LocalSettingsStyle.current) Color.Transparent else iconContainerColor,
-        modifier = Modifier
-            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconContainerSize)
-            .graphicsLayer {
-                val pressScale = 1f - SortOrderPressScaleDelta * pressProgressProvider()
-                scaleX = pressScale
-                scaleY = pressScale
-            },
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(SortLeadingIconSize),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            AnimatedContent(
-                targetState = isRandom,
-                transitionSpec = { TriStateIconSwapTransitionSpec },
-                contentAlignment = Alignment.Center,
-                label = "triStateSortLeadingIcon",
-            ) { randomMode ->
-                val relayRotationState = transition.animateFloat(
-                    transitionSpec = {
-                        if (EnterExitState.Visible isTransitioningTo EnterExitState.PostExit) {
-                            TriStateIconExitTween
-                        } else {
-                            MotionTokens.IconPlayfulFloat
-                        }
-                    },
-                    label = "triStateSortIconRelayRotation",
-                ) { enterExit ->
-                    when (enterExit) {
-                        EnterExitState.PreEnter -> -TriStateIconRelayDegrees
-                        EnterExitState.Visible -> 0f
-                        EnterExitState.PostExit -> TriStateIconRelayDegrees
+        AnimatedContent(
+            targetState = isRandom,
+            transitionSpec = { TriStateIconSwapTransitionSpec },
+            contentAlignment = Alignment.Center,
+            label = "triStateSortLeadingIcon",
+        ) { randomMode ->
+            val relayRotationState = transition.animateFloat(
+                transitionSpec = {
+                    if (EnterExitState.Visible isTransitioningTo EnterExitState.PostExit) {
+                        TriStateIconExitTween
+                    } else {
+                        MotionTokens.IconPlayfulFloat
                     }
+                },
+                label = "triStateSortIconRelayRotation",
+            ) { enterExit ->
+                when (enterExit) {
+                    EnterExitState.PreEnter -> -TriStateIconRelayDegrees
+                    EnterExitState.Visible -> 0f
+                    EnterExitState.PostExit -> TriStateIconRelayDegrees
                 }
+            }
 
-                if (randomMode) {
-                    Icon(
-                        imageVector = AperireIcons.Shuffle,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier
-                            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconSize)
-                            .graphicsLayer {
-                                rotationZ = relayRotationState.value
-                            },
-                    )
-                } else {
-                    // 箭头进度归属非随机分支生命周期：升序 180° 顺时针翻至降序 360°(0°)，退出至随机态时保持基角、返回时按目标方向同步初始化
-                    val arrowProgress = remember {
-                        Animatable(if (selectedOrder == AperireSortOrderOption.Descending) 1f else 0f)
-                    }
-                    LaunchedEffect(selectedOrder) {
-                        if (selectedOrder == AperireSortOrderOption.Random) return@LaunchedEffect
-                        arrowProgress.animateTo(
-                            targetValue = if (selectedOrder == AperireSortOrderOption.Descending) 1f else 0f,
-                            animationSpec = MotionTokens.SnappyToggleFloat,
-                        )
-                    }
-
-                    Icon(
-                        imageVector = AperireIcons.ArrowDownward,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier
-                            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconSize)
-                            .graphicsLayer {
-                                val p = arrowProgress.value
-                                rotationZ = HalfTurnDegrees + HalfTurnDegrees * p + relayRotationState.value
-                                val pop = 1f + ArrowFlipPopScaleDelta * sin(PI.toFloat() * p.coerceIn(0f, 1f))
-                                scaleX = pop
-                                scaleY = pop
-                            },
+            if (randomMode) {
+                Icon(
+                    imageVector = AperireIcons.Shuffle,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(SortLeadingIconSize)
+                        .graphicsLayer {
+                            rotationZ = relayRotationState.value
+                        },
+                )
+            } else {
+                // 箭头进度归属非随机分支生命周期：升序 180° 顺时针翻至降序 360°(0°)，退出至随机态时保持基角、返回时按目标方向同步初始化
+                val arrowProgress = remember {
+                    Animatable(if (selectedOrder == AperireSortOrderOption.Descending) 1f else 0f)
+                }
+                LaunchedEffect(selectedOrder) {
+                    if (selectedOrder == AperireSortOrderOption.Random) return@LaunchedEffect
+                    arrowProgress.animateTo(
+                        targetValue = if (selectedOrder == AperireSortOrderOption.Descending) 1f else 0f,
+                        animationSpec = MotionTokens.SnappyToggleFloat,
                     )
                 }
+
+                Icon(
+                    imageVector = AperireIcons.ArrowDownward,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(SortLeadingIconSize)
+                        .graphicsLayer {
+                            val p = arrowProgress.value
+                            rotationZ = HalfTurnDegrees + HalfTurnDegrees * p + relayRotationState.value
+                            val pop = 1f + ArrowFlipPopScaleDelta * sin(PI.toFloat() * p.coerceIn(0f, 1f))
+                            scaleX = pop
+                            scaleY = pop
+                        },
+                )
             }
         }
     }
@@ -509,10 +441,6 @@ private fun TriStateSortTrailingControls(
                 animationSpec = MotionTokens.SnappyNoBounceFloat,
                 label = "triStateReshufflePressScale",
             )
-            val reshuffleRipple = rememberLuminousRipple(
-                shape = CircleShape,
-                color = contentColor,
-            )
             Box(modifier = Modifier.padding(end = ReshuffleActionTrailingGap)) {
                 Surface(
                     onClick = onReshuffleClick,
@@ -527,7 +455,6 @@ private fun TriStateSortTrailingControls(
                             scaleX = scale
                             scaleY = scale
                         }
-                        .indication(reshuffleInteractionSource, reshuffleRipple)
                         .semantics {
                             role = Role.Button
                             contentDescription = reshuffleLabel
@@ -582,81 +509,36 @@ private fun BinarySortOrderItem(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val settingsStyle = LocalSettingsStyle.current
-    val haptics = AperireHaptics.current
-
     val progressState = animateFloatAsState(
         targetValue = if (isAscending) 1f else 0f,
         animationSpec = MotionTokens.SnappyToggleFloat,
         label = "sortOrderProgress",
     )
+    val activeContainerColor = defaultListContainerColor()
+    val activeContentColor = colorScheme.onSurfaceVariant
 
-    val sortPalettes = remember(
-        colorScheme.primary,
-        colorScheme.primaryContainer,
-        colorScheme.onPrimaryContainer,
-        colorScheme.tertiary,
-        colorScheme.isDark,
-        colorScheme.isPureDark,
-    ) {
-        resolveSortOrderPalettes(colorScheme)
-    }
-
-    val targetTone = if (isAscending) sortPalettes.ascending else sortPalettes.descending
-    val activeContainerColor by animateColorAsState(
-        targetValue = if (settingsStyle) defaultListContainerColor() else targetTone.container,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "sortOrderContainerColor",
-    )
-    val activeContentColor by animateColorAsState(
-        targetValue = if (settingsStyle) colorScheme.onSurfaceVariant else targetTone.onContainer,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "sortOrderContentColor",
-    )
-    val iconContainerColor = activeContentColor.copy(alpha = 0.16f)
     AperireListItemSurface(
-        interaction = ListItemInteraction.Clickable(
-            onClick = {
-                haptics.toggle(!isAscending)
-                onClick()
-            },
-        ),
+        interaction = ListItemInteraction.Clickable(onClick = onClick),
         shapes = aperireListShapes(index = 0, count = 1),
         colors = aperireListColors(
             containerColor = activeContainerColor,
             contentColor = activeContentColor,
         ),
-        rippleColor = activeContentColor,
-        animatePressProgress = true,
-        leadingContent = { pressProgress ->
-            Surface(
-                shape = CircleShape,
-                color = if (LocalSettingsStyle.current) Color.Transparent else iconContainerColor,
+        leadingContent = {
+            Icon(
+                imageVector = AperireIcons.ArrowDownward,
+                contentDescription = null,
+                tint = activeContentColor,
                 modifier = Modifier
-                    .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconContainerSize)
+                    .size(SortLeadingIconSize)
                     .graphicsLayer {
-                        val pressScale = 1f - SortOrderPressScaleDelta * pressProgress()
-                        scaleX = pressScale
-                        scaleY = pressScale
+                        val p = progressState.value
+                        rotationZ = HalfTurnDegrees * p
+                        val pop = 1f + ArrowFlipPopScaleDelta * sin(PI.toFloat() * p.coerceIn(0f, 1f))
+                        scaleX = pop
+                        scaleY = pop
                     },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = AperireIcons.ArrowDownward,
-                        contentDescription = null,
-                        tint = activeContentColor,
-                        modifier = Modifier
-                            .size(if (LocalSettingsStyle.current) 24.dp else SortLeadingIconSize)
-                            .graphicsLayer {
-                                val p = progressState.value
-                                rotationZ = HalfTurnDegrees * p
-                                val pop = 1f + ArrowFlipPopScaleDelta * sin(PI.toFloat() * p.coerceIn(0f, 1f))
-                                scaleX = pop
-                                scaleY = pop
-                            },
-                    )
-                }
-            }
+            )
         },
         modifier = modifier
             .heightIn(min = SortOrderItemMinHeight)
@@ -668,9 +550,9 @@ private fun BinarySortOrderItem(
         ) {
             Text(
                 text = title,
-                style = if (settingsStyle) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = if (settingsStyle) colorScheme.onSurface else activeContentColor.copy(alpha = 0.80f),
+                color = colorScheme.onSurface,
             )
 
             AnimatedContent(
@@ -695,9 +577,9 @@ private fun BinarySortOrderItem(
             ) { (_, label) ->
                 Text(
                     text = label,
-                    style = if (settingsStyle) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (settingsStyle) colorScheme.primary else activeContentColor,
+                    color = colorScheme.primary,
                     maxLines = 1,
                 )
             }
@@ -707,135 +589,7 @@ private fun BinarySortOrderItem(
 
 // endregion
 
-// region 3. 三态 HCT 调色
-
-@Immutable
-internal data class SortOrderTonePair(
-    val container: Color,
-    val onContainer: Color,
-)
-
-@Immutable
-internal data class SortOrderPalettes(
-    val ascending: SortOrderTonePair,
-    val descending: SortOrderTonePair,
-    val random: SortOrderTonePair,
-)
-
-internal fun resolveTriadicSortHues(anchorHue: Double): Pair<Double, Double> {
-    val normalizedAnchor = normalizeHue(anchorHue)
-    val descendingHue = normalizeHue(normalizedAnchor + TriadicHueStepDegrees)
-    val randomHue = normalizeHue(normalizedAnchor - TriadicHueStepDegrees)
-    return descendingHue to randomHue
-}
-
-internal fun resolveSortOrderPalettes(colorScheme: ColorScheme): SortOrderPalettes {
-    val isDark = colorScheme.isDark
-    val isPureDark = colorScheme.isPureDark
-    val ascendingPair = SortOrderTonePair(
-        container = colorScheme.primaryContainer,
-        onContainer = colorScheme.onPrimaryContainer,
-    )
-    val primaryHct = colorScheme.primary.toHct()
-    val primaryContainerHct = colorScheme.primaryContainer.toHct()
-    val tertiaryHct = colorScheme.tertiary.toHct()
-    val schemeChroma = max(max(primaryHct.chroma, primaryContainerHct.chroma), tertiaryHct.chroma)
-
-    if (schemeChroma < MonochromeChromaThreshold) {
-        val neutralPalette = TonalPalette.fromHueAndChroma(primaryHct.hue, 0.0)
-        val ascTone = primaryContainerHct.tone
-        return if (isDark) {
-            val descendingTone = if (ascTone > 50.0) {
-                if (isPureDark) 18 else 22
-            } else {
-                if (isPureDark) 32 else 36
-            }
-            val randomTone = if (ascTone > 50.0) {
-                if (isPureDark) 26 else 30
-            } else {
-                if (isPureDark) 18 else 22
-            }
-            SortOrderPalettes(
-                ascending = ascendingPair,
-                descending = SortOrderTonePair(
-                    container = Color(neutralPalette.tone(descendingTone)),
-                    onContainer = Color(neutralPalette.tone(95)),
-                ),
-                random = SortOrderTonePair(
-                    container = Color(neutralPalette.tone(randomTone)),
-                    onContainer = Color(neutralPalette.tone(94)),
-                ),
-            )
-        } else {
-            val descendingTone = if (ascTone < 50.0) 82 else 78
-            SortOrderPalettes(
-                ascending = ascendingPair,
-                descending = SortOrderTonePair(
-                    container = Color(neutralPalette.tone(descendingTone)),
-                    onContainer = Color(neutralPalette.tone(14)),
-                ),
-                random = SortOrderTonePair(
-                    container = Color(neutralPalette.tone(90)),
-                    onContainer = Color(neutralPalette.tone(16)),
-                ),
-            )
-        }
-    }
-
-    val anchorHue = if (primaryContainerHct.chroma >= MonochromeChromaThreshold) {
-        primaryContainerHct.hue
-    } else {
-        primaryHct.hue
-    }
-    val (descendingHue, randomHue) = resolveTriadicSortHues(anchorHue)
-    val baseChroma = if (schemeChroma < SubtleSchemeChromaCeil) {
-        val t = (schemeChroma - MonochromeChromaThreshold) / (SubtleSchemeChromaCeil - MonochromeChromaThreshold)
-        SubtleTriadicChromaFloor + (SubtleTriadicChromaCeil - SubtleTriadicChromaFloor) * t
-    } else {
-        (schemeChroma * VibrantTriadicChromaScale).coerceIn(VibrantTriadicChromaMin, VibrantTriadicChromaMax)
-    }
-
-    return if (isDark) {
-        val chroma = (baseChroma * DarkTriadicChromaScale).coerceIn(DarkTriadicChromaMin, DarkTriadicChromaMax)
-        val containerTone = if (isPureDark) 24 else 28
-        val descendingPalette = TonalPalette.fromHueAndChroma(descendingHue, chroma)
-        val randomPalette = TonalPalette.fromHueAndChroma(randomHue, chroma)
-        SortOrderPalettes(
-            ascending = ascendingPair,
-            descending = SortOrderTonePair(
-                container = Color(descendingPalette.tone(containerTone)),
-                onContainer = Color(descendingPalette.tone(94)),
-            ),
-            random = SortOrderTonePair(
-                container = Color(randomPalette.tone(containerTone)),
-                onContainer = Color(randomPalette.tone(94)),
-            ),
-        )
-    } else {
-        val descendingPalette = TonalPalette.fromHueAndChroma(descendingHue, baseChroma)
-        val randomPalette = TonalPalette.fromHueAndChroma(randomHue, baseChroma)
-        SortOrderPalettes(
-            ascending = ascendingPair,
-            descending = SortOrderTonePair(
-                container = Color(descendingPalette.tone(90)),
-                onContainer = Color(descendingPalette.tone(18)),
-            ),
-            random = SortOrderTonePair(
-                container = Color(randomPalette.tone(90)),
-                onContainer = Color(randomPalette.tone(18)),
-            ),
-        )
-    }
-}
-
-private fun normalizeHue(hue: Double): Double {
-    val wrapped = hue % 360.0
-    return if (wrapped < 0.0) wrapped + 360.0 else wrapped
-}
-
-// endregion
-
-// region 4. 预览
+// region 3. 预览
 
 @Preview(name = "Tri-State Sort Order - Light", showBackground = true)
 @Composable

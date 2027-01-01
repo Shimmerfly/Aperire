@@ -1,20 +1,14 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,14 +17,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -78,12 +72,10 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
-import com.dollchestra.aperire.ui.designsystem.theme.isDark
-import com.dollchestra.aperire.ui.designsystem.theme.isPureDark
+import com.dollchestra.aperire.ui.reader.ReaderChromePalette
+import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -98,15 +90,6 @@ internal const val HANDLE_GRAB_TOLERANCE = 0.065f
 private const val EDGE_PUSH_HAPTIC_MIN_INTERVAL_NS = 45_000_000L
 private const val NANOS_PER_SECOND = 1_000_000_000f
 internal val PENDING_SEEK_WATCHDOG = 1200.milliseconds
-private const val INFO_ISLAND_LIGHT_IDLE_MIX = 0.18f
-private const val INFO_ISLAND_LIGHT_DRAG_MIX = 0.06f
-private const val INFO_ISLAND_DARK_IDLE_MIX = 0.08f
-private const val INFO_ISLAND_PURE_DARK_IDLE_MIX = 0.10f
-private const val INFO_ISLAND_DARK_DRAG_TINT_MIX = 0.10f
-private const val INFO_ISLAND_BORDER_ALPHA = 0.10f
-private const val INFO_ISLAND_IDLE_TEXT_ALPHA = 0.90f
-private const val INFO_ISLAND_CENTER_HIGHLIGHT_ALPHA = 0.15f
-private const val INFO_ISLAND_ADJACENT_BG_ALPHA = 0.07f
 private val DEWDROP_BASE_RADIUS = 1.65.dp
 private val DEWDROP_PULL_OUTER_RADIUS = 24.dp
 private val DEWDROP_ABSORB_PEAK_RADIUS = 7.dp
@@ -119,6 +102,9 @@ private val THUMB_LAYOUT_HEIGHT = 40.dp
 private val THUMB_REST_WIDTH = 3.dp
 private val THUMB_DRAG_WIDTH = 2.5.dp
 private val THUMB_REST_HEIGHT = 34.dp
+private val PROGRESS_HEADER_ROW_HEIGHT = 28.dp
+private val ADJACENT_CHAPTER_ROW_HEIGHT = 20.dp
+private val JUMP_BACK_PILL_HEIGHT = 26.dp
 private val THUMB_ABSORB_EXTRA_WIDTH = 1.3.dp
 private val THUMB_ABSORB_EXTRA_HEIGHT = 3.dp
 private const val CIRCLE_BEZIER_KAPPA = 0.5522848f
@@ -144,7 +130,9 @@ fun ReaderProgressPanel(
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
     modifier: Modifier = Modifier,
-    currentChapterIndex: Int = -1
+    currentChapterIndex: Int = -1,
+    canJumpBack: Boolean = false,
+    onJumpBack: (() -> Unit)? = null,
 ) {
     val haptics = AperireHaptics.current
     val currentExternalSnapshot = ExternalSeekSnapshot(
@@ -275,13 +263,6 @@ fun ReaderProgressPanel(
         }
     }
 
-    val prevChapter = remember(activeChapterIndex, chapters) {
-        chapters.getOrNull(activeChapterIndex - 1)
-    }
-    val nextChapter = remember(activeChapterIndex, chapters) {
-        chapters.getOrNull(activeChapterIndex + 1)
-    }
-
     val activeDividerPercents = remember(
         displayProgress,
         visibleDividers,
@@ -308,454 +289,404 @@ fun ReaderProgressPanel(
         }
     }
 
+    val chromePalette = rememberReaderChromePalette()
+    val colorScheme = MaterialTheme.colorScheme
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = colorScheme.primary,
+        activeTrackColor = colorScheme.primary,
+        inactiveTrackColor = chromePalette.trackInactive,
+    )
+    val tracker = remember { LocalSettleTracker(lastThumbFraction = currentProgressPercent.coerceIn(0f, 1f)) }
+    val dewdropPath = remember { Path() }
+    val thumbDragIntensityState = animateFloatAsState(
+        targetValue = if (isDragging) 1f else 0f,
+        animationSpec = MotionTokens.smoothPlacement(),
+        label = "slider_thumb_drag_intensity",
+    )
+    val clampedDisplayProgress = displayProgress.coerceIn(0f, 1f)
+    val targetThumbPosition = seekState.thumbPosition(currentProgressPercent).coerceIn(0f, 1f)
+    val progressSliderState = rememberSliderState(
+        value = targetThumbPosition,
+        trackRange = 0f..1f,
+    )
+    val settleAnimatable = remember { Animatable(targetThumbPosition) }
+
+    LaunchedEffect(isDragging, isLocalDragging, clampedDisplayProgress, targetThumbPosition) {
+        if (isDragging) {
+            if (isLocalDragging) {
+                tracker.isSettling = true
+                tracker.lastThumbFraction = targetThumbPosition
+            }
+            if (progressSliderState.value != targetThumbPosition) {
+                progressSliderState.value = targetThumbPosition
+            }
+            settleAnimatable.snapTo(targetThumbPosition)
+        } else if (tracker.isSettling) {
+            val startFraction = if (settleAnimatable.isRunning) {
+                settleAnimatable.value
+            } else {
+                tracker.lastThumbFraction
+            }.coerceIn(0f, 1f)
+            settleAnimatable.snapTo(startFraction)
+            if (abs(startFraction - clampedDisplayProgress) > ReaderSeekMath.EPSILON) {
+                settleAnimatable.animateTo(
+                    targetValue = clampedDisplayProgress,
+                    animationSpec = MotionTokens.smoothPlacement(),
+                ) {
+                    progressSliderState.value = value
+                }
+            } else {
+                progressSliderState.value = clampedDisplayProgress
+            }
+            tracker.isSettling = false
+        } else {
+            if (progressSliderState.value != clampedDisplayProgress) {
+                progressSliderState.value = clampedDisplayProgress
+            }
+            settleAnimatable.snapTo(clampedDisplayProgress)
+        }
+    }
+
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = AperireShadowLevel.Floating.bleedTop)
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        ProgressInfoIsland(
+        GroundedProgressHeader(
             isDragging = isDragging,
-            isFastScrubbing = isFastScrubbing,
             isDenseBook = isDenseBook,
             activeChapterIndex = activeChapterIndex,
             currentChapterTitle = currentChapterTitle,
             displayProgress = displayProgress,
             chapters = chapters,
-            hasPrevChapter = prevChapter != null,
-            hasNextChapter = nextChapter != null,
-            modifier = Modifier.padding(bottom = 8.dp)
+            canJumpBack = canJumpBack,
+            onJumpBack = onJumpBack,
+            chromePalette = chromePalette,
         )
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .padding(bottom = 10.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             ChapterStepButton(
                 icon = AperireIcons.SkipPrevious,
                 contentDescription = stringResource(R.string.reader_prev_chapter),
                 enabled = canPrevChapter,
+                chromePalette = chromePalette,
                 onClick = {
                     haptics.click()
                     seekController.onChapterStep()
                     onPrevChapter()
-                }
+                },
             )
 
-            Surface(
-                shape = PillShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier
-                    .weight(1f)
-                    .aperireDropShadow(shape = PillShape, level = AperireShadowLevel.Panel)
-            ) {
-                val colorScheme = MaterialTheme.colorScheme
-                val inactiveTrackColor = when {
-                    colorScheme.isPureDark -> lerp(colorScheme.surface, colorScheme.surfaceContainerLow, 0.35f)
-                    colorScheme.isDark -> lerp(colorScheme.surfaceContainerLow, colorScheme.surface, 0.55f)
-                    else -> lerp(colorScheme.surfaceContainerHighest, colorScheme.onSurfaceVariant, 0.16f)
-                }
-                val sliderColors = SliderDefaults.colors(
-                    thumbColor = colorScheme.primary,
-                    activeTrackColor = colorScheme.primary,
-                    inactiveTrackColor = inactiveTrackColor
-                )
-                val tracker = remember { LocalSettleTracker(lastThumbFraction = currentProgressPercent.coerceIn(0f, 1f)) }
-                val dewdropPath = remember { Path() }
-                val thumbDragIntensityState = animateFloatAsState(
-                    targetValue = if (isDragging) 1f else 0f,
-                    animationSpec = MotionTokens.smoothPlacement(),
-                    label = "slider_thumb_drag_intensity"
-                )
-                val clampedDisplayProgress = displayProgress.coerceIn(0f, 1f)
-                val targetThumbPosition = seekState.thumbPosition(currentProgressPercent).coerceIn(0f, 1f)
-                val progressSliderState = rememberSliderState(
-                    value = targetThumbPosition,
-                    trackRange = 0f..1f
-                )
-                val settleAnimatable = remember { Animatable(targetThumbPosition) }
-
-                LaunchedEffect(isDragging, isLocalDragging, clampedDisplayProgress, targetThumbPosition) {
-                    if (isDragging) {
-                        if (isLocalDragging) {
-                            tracker.isSettling = true
-                            tracker.lastThumbFraction = targetThumbPosition
-                        }
-                        if (progressSliderState.value != targetThumbPosition) {
-                            progressSliderState.value = targetThumbPosition
-                        }
-                        settleAnimatable.snapTo(targetThumbPosition)
-                    } else if (tracker.isSettling) {
-                        val startFraction = if (settleAnimatable.isRunning) {
-                            settleAnimatable.value
-                        } else {
-                            tracker.lastThumbFraction
-                        }.coerceIn(0f, 1f)
-                        settleAnimatable.snapTo(startFraction)
-                        if (abs(startFraction - clampedDisplayProgress) > ReaderSeekMath.EPSILON) {
-                            settleAnimatable.animateTo(
-                                targetValue = clampedDisplayProgress,
-                                animationSpec = MotionTokens.smoothPlacement()
-                            ) {
-                                progressSliderState.value = value
-                            }
-                        } else {
-                            progressSliderState.value = clampedDisplayProgress
-                        }
-                        tracker.isSettling = false
-                    } else {
-                        if (progressSliderState.value != clampedDisplayProgress) {
-                            progressSliderState.value = clampedDisplayProgress
-                        }
-                        settleAnimatable.snapTo(clampedDisplayProgress)
+            Slider(
+                state = progressSliderState,
+                colors = sliderColors,
+                onValueChange = { newVal ->
+                    val shouldHaptic = seekController.onDragValueChange(
+                        rawProgress = newVal,
+                        breakpoints = chapterBreakpoints,
+                        chapterCount = chapters.size,
+                        isPanelVisible = latestIsVisible,
+                    )
+                    val updatedThumb = seekController.state
+                        .thumbPosition(currentProgressPercent)
+                        .coerceIn(0f, 1f)
+                    progressSliderState.value = updatedThumb
+                    if ((seekController.state as? SliderSeekState.Dragging)?.localWindow != null) {
+                        tracker.isSettling = true
+                        tracker.lastThumbFraction = updatedThumb
                     }
-                }
-
-                Slider(
-                    state = progressSliderState,
-                    colors = sliderColors,
-                    onValueChange = { newVal ->
-                        val shouldHaptic = seekController.onDragValueChange(
-                            rawProgress = newVal,
-                            breakpoints = chapterBreakpoints,
-                            chapterCount = chapters.size,
-                            isPanelVisible = latestIsVisible
-                        )
-                        val updatedThumb = seekController.state
-                            .thumbPosition(currentProgressPercent)
-                            .coerceIn(0f, 1f)
-                        progressSliderState.value = updatedThumb
-                        if ((seekController.state as? SliderSeekState.Dragging)?.localWindow != null) {
-                            tracker.isSettling = true
-                            tracker.lastThumbFraction = updatedThumb
-                        }
-                        if (shouldHaptic) {
-                            haptics.tick()
-                        }
-                    },
-                    onValueChangeFinished = {
-                        val finalProgress = seekController.onDragFinished(isPanelVisible = latestIsVisible)
-                        if (finalProgress != null) {
-                            onProgressChange(finalProgress)
-                        }
-                    },
-                    thumb = { sliderState ->
-                        val thumbBaseColor = colorScheme.primary
-                        val thumbHighlightColor = colorScheme.onPrimary
-                        val currentDetentIntensity = if (activeDetent?.isDetented == true) {
-                            activeDetent.detentIntensity
-                        } else {
-                            0f
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(width = THUMB_LAYOUT_WIDTH, height = THUMB_LAYOUT_HEIGHT)
-                                .drawBehind {
-                                    val dragIntensity = thumbDragIntensityState.value
-                                    val rawAbsorb = if (isLocalDragging) {
-                                        ReaderSeekMath.calculateThumbAbsorption(
-                                            dividerPercents = activeDividerPercents,
-                                            thumbPercent = sliderState.value,
-                                            trackWidthPx = tracker.trackWidthPx,
-                                            absorbPeakPx = DEWDROP_ABSORB_PEAK_RADIUS.toPx(),
-                                            vanishInnerPx = DEWDROP_VANISH_INNER_RADIUS.toPx()
-                                        )
-                                    } else {
-                                        currentDetentIntensity
-                                    }
-                                    val absorb = rawAbsorb * dragIntensity
-                                    val baseWidthPx = THUMB_REST_WIDTH.toPx() +
-                                        (THUMB_DRAG_WIDTH.toPx() - THUMB_REST_WIDTH.toPx()) * dragIntensity
-                                    val widthPx = baseWidthPx + THUMB_ABSORB_EXTRA_WIDTH.toPx() * absorb
-                                    val heightPx = THUMB_REST_HEIGHT.toPx() + THUMB_ABSORB_EXTRA_HEIGHT.toPx() * absorb
-                                    val drawColor = lerp(thumbBaseColor, thumbHighlightColor, 0.20f * absorb)
-                                    drawRoundRect(
-                                        color = drawColor,
-                                        topLeft = Offset((size.width - widthPx) / 2f, (size.height - heightPx) / 2f),
-                                        size = Size(widthPx, heightPx),
-                                        cornerRadius = CornerRadius(widthPx / 2f)
+                    if (shouldHaptic) {
+                        haptics.tick()
+                    }
+                },
+                onValueChangeFinished = {
+                    val finalProgress = seekController.onDragFinished(isPanelVisible = latestIsVisible)
+                    if (finalProgress != null) {
+                        onProgressChange(finalProgress)
+                    }
+                },
+                thumb = { sliderState ->
+                    val thumbBaseColor = colorScheme.primary
+                    val thumbHighlightColor = colorScheme.onPrimary
+                    val currentDetentIntensity = if (activeDetent?.isDetented == true) {
+                        activeDetent.detentIntensity
+                    } else {
+                        0f
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(width = THUMB_LAYOUT_WIDTH, height = THUMB_LAYOUT_HEIGHT)
+                            .drawBehind {
+                                val dragIntensity = thumbDragIntensityState.value
+                                val rawAbsorb = if (isLocalDragging) {
+                                    ReaderSeekMath.calculateThumbAbsorption(
+                                        dividerPercents = activeDividerPercents,
+                                        thumbPercent = sliderState.value,
+                                        trackWidthPx = tracker.trackWidthPx,
+                                        absorbPeakPx = DEWDROP_ABSORB_PEAK_RADIUS.toPx(),
+                                        vanishInnerPx = DEWDROP_VANISH_INNER_RADIUS.toPx(),
                                     )
+                                } else {
+                                    currentDetentIntensity
                                 }
-                        )
-                    },
-                    track = { sliderState ->
-                        val activeNodeColor = colorScheme.onPrimary
-                        val inactiveNodeBaseColor = colorScheme.onSurfaceVariant
-                        val inactiveNodePullColor = colorScheme.primary
+                                val absorb = rawAbsorb * dragIntensity
+                                val baseWidthPx = THUMB_REST_WIDTH.toPx() +
+                                    (THUMB_DRAG_WIDTH.toPx() - THUMB_REST_WIDTH.toPx()) * dragIntensity
+                                val widthPx = baseWidthPx + THUMB_ABSORB_EXTRA_WIDTH.toPx() * absorb
+                                val heightPx = THUMB_REST_HEIGHT.toPx() + THUMB_ABSORB_EXTRA_HEIGHT.toPx() * absorb
+                                val drawColor = lerp(thumbBaseColor, thumbHighlightColor, 0.20f * absorb)
+                                drawRoundRect(
+                                    color = drawColor,
+                                    topLeft = Offset((size.width - widthPx) / 2f, (size.height - heightPx) / 2f),
+                                    size = Size(widthPx, heightPx),
+                                    cornerRadius = CornerRadius(widthPx / 2f),
+                                )
+                            },
+                    )
+                },
+                track = { sliderState ->
+                    val activeNodeColor = colorScheme.onPrimary
+                    val inactiveNodeBaseColor = chromePalette.muted
+                    val inactiveNodePullColor = colorScheme.primary
 
-                        SliderDefaults.Track(
-                            sliderState = sliderState,
-                            colors = sliderColors,
-                            thumbTrackGapSize = SLIDER_THUMB_TRACK_GAP,
-                            modifier = Modifier
-                                .onSizeChanged { tracker.trackWidthPx = it.width.toFloat() }
-                                .drawWithContent {
-                                    drawContent()
-                                    if (activeDividerPercents.isNotEmpty() && size.width > 0f) {
-                                        val isRtl = layoutDirection == LayoutDirection.Rtl
-                                        val trackWidth = size.width
-                                        val centerY = size.height / 2f
-                                        val thumbPercent = sliderState.value
-                                        val thumbX = trackWidth * if (isRtl) 1f - thumbPercent else thumbPercent
-                                        val baseRadiusPx = DEWDROP_BASE_RADIUS.toPx()
-                                        val pullOuterPx = DEWDROP_PULL_OUTER_RADIUS.toPx()
-                                        val absorbPeakPx = DEWDROP_ABSORB_PEAK_RADIUS.toPx()
-                                        val vanishInnerPx = DEWDROP_VANISH_INNER_RADIUS.toPx()
-                                        val maxPullShiftPx = DEWDROP_MAX_PULL_SHIFT.toPx()
-                                        val extraAbsorbShiftPx = DEWDROP_EXTRA_ABSORB_SHIFT.toPx()
+                    SliderDefaults.Track(
+                        sliderState = sliderState,
+                        colors = sliderColors,
+                        thumbTrackGapSize = SLIDER_THUMB_TRACK_GAP,
+                        modifier = Modifier
+                            .onSizeChanged { tracker.trackWidthPx = it.width.toFloat() }
+                            .drawWithContent {
+                                drawContent()
+                                if (activeDividerPercents.isNotEmpty() && size.width > 0f) {
+                                    val isRtl = layoutDirection == LayoutDirection.Rtl
+                                    val trackWidth = size.width
+                                    val centerY = size.height / 2f
+                                    val thumbPercent = sliderState.value
+                                    val thumbX = trackWidth * if (isRtl) 1f - thumbPercent else thumbPercent
+                                    val baseRadiusPx = DEWDROP_BASE_RADIUS.toPx()
+                                    val pullOuterPx = DEWDROP_PULL_OUTER_RADIUS.toPx()
+                                    val absorbPeakPx = DEWDROP_ABSORB_PEAK_RADIUS.toPx()
+                                    val vanishInnerPx = DEWDROP_VANISH_INNER_RADIUS.toPx()
+                                    val maxPullShiftPx = DEWDROP_MAX_PULL_SHIFT.toPx()
+                                    val extraAbsorbShiftPx = DEWDROP_EXTRA_ABSORB_SHIFT.toPx()
 
-                                        for (dividerPercent in activeDividerPercents) {
-                                            val dividerX = trackWidth * if (isRtl) 1f - dividerPercent else dividerPercent
-                                            val metrics = ReaderSeekMath.calculateDewdropMetrics(
-                                                dividerX = dividerX,
-                                                thumbX = thumbX,
-                                                pullOuterPx = pullOuterPx,
-                                                absorbPeakPx = absorbPeakPx,
-                                                vanishInnerPx = vanishInnerPx
+                                    for (dividerPercent in activeDividerPercents) {
+                                        val dividerX = trackWidth * if (isRtl) 1f - dividerPercent else dividerPercent
+                                        val metrics = ReaderSeekMath.calculateDewdropMetrics(
+                                            dividerX = dividerX,
+                                            thumbX = thumbX,
+                                            pullOuterPx = pullOuterPx,
+                                            absorbPeakPx = absorbPeakPx,
+                                            vanishInnerPx = vanishInnerPx,
+                                        )
+                                        if (metrics.visibility <= 0.005f || metrics.alpha <= 0.005f) continue
+
+                                        val shiftPx = metrics.pullDirection * (
+                                            maxPullShiftPx * metrics.pullProgress +
+                                                extraAbsorbShiftPx * metrics.absorbProgress
                                             )
-                                            if (metrics.visibility <= 0.005f || metrics.alpha <= 0.005f) continue
-
-                                            val shiftPx = metrics.pullDirection * (
-                                                maxPullShiftPx * metrics.pullProgress +
-                                                    extraAbsorbShiftPx * metrics.absorbProgress
-                                                )
-                                            val radiusScale = 0.42f + 0.58f * metrics.visibility
-                                            val color = if (dividerPercent <= thumbPercent) {
-                                                activeNodeColor.copy(alpha = metrics.alpha * 0.92f)
-                                            } else {
-                                                lerp(inactiveNodeBaseColor, inactiveNodePullColor, metrics.pullProgress)
-                                                    .copy(alpha = metrics.alpha)
-                                            }
-                                            drawDewdrop(
-                                                path = dewdropPath,
-                                                centerX = dividerX + shiftPx,
-                                                centerY = centerY,
-                                                radius = baseRadiusPx * radiusScale,
-                                                direction = metrics.pullDirection,
-                                                pull = metrics.pullProgress,
-                                                color = color
-                                            )
+                                        val radiusScale = 0.42f + 0.58f * metrics.visibility
+                                        val color = if (dividerPercent <= thumbPercent) {
+                                            activeNodeColor.copy(alpha = metrics.alpha * 0.92f)
+                                        } else {
+                                            lerp(inactiveNodeBaseColor, inactiveNodePullColor, metrics.pullProgress)
+                                                .copy(alpha = metrics.alpha)
                                         }
+                                        drawDewdrop(
+                                            path = dewdropPath,
+                                            centerX = dividerX + shiftPx,
+                                            centerY = centerY,
+                                            radius = baseRadiusPx * radiusScale,
+                                            direction = metrics.pullDirection,
+                                            pull = metrics.pullProgress,
+                                            color = color,
+                                        )
                                     }
                                 }
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                )
-            }
+                            },
+                    )
+                },
+                modifier = Modifier.weight(1f),
+            )
 
             ChapterStepButton(
                 icon = AperireIcons.SkipNext,
                 contentDescription = stringResource(R.string.reader_next_chapter),
                 enabled = canNextChapter,
+                chromePalette = chromePalette,
                 onClick = {
                     haptics.click()
                     seekController.onChapterStep()
                     onNextChapter()
-                }
+                },
             )
         }
     }
 }
 
 @Composable
-private fun ProgressInfoIsland(
+private fun GroundedProgressHeader(
     isDragging: Boolean,
-    isFastScrubbing: Boolean,
     isDenseBook: Boolean,
     activeChapterIndex: Int,
     currentChapterTitle: String,
     displayProgress: Float,
     chapters: List<Chapter>,
-    hasPrevChapter: Boolean,
-    hasNextChapter: Boolean,
-    modifier: Modifier = Modifier
+    canJumpBack: Boolean,
+    onJumpBack: (() -> Unit)?,
+    chromePalette: ReaderChromePalette,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.isDark
-    val idleBgColor = if (isDark) {
-        val liftMix = if (colorScheme.isPureDark) INFO_ISLAND_PURE_DARK_IDLE_MIX else INFO_ISLAND_DARK_IDLE_MIX
-        lerp(colorScheme.surfaceContainerHighest, colorScheme.inverseSurface, liftMix)
-    } else {
-        lerp(colorScheme.inverseSurface, colorScheme.surfaceContainerHighest, INFO_ISLAND_LIGHT_IDLE_MIX)
-    }
-    val dragBgColor = if (isDark) {
-        lerp(idleBgColor, colorScheme.primary, INFO_ISLAND_DARK_DRAG_TINT_MIX)
-    } else {
-        lerp(colorScheme.inverseSurface, colorScheme.surfaceContainerHighest, INFO_ISLAND_LIGHT_DRAG_MIX)
-    }
-    val baseTextColor = if (isDark) colorScheme.onSurface else colorScheme.inverseOnSurface
-    val infoIslandTextColor = if (isDragging) baseTextColor else baseTextColor.copy(alpha = INFO_ISLAND_IDLE_TEXT_ALPHA)
-    val infoIslandPercentColor = if (isDark) colorScheme.primary else colorScheme.inversePrimary
-    val infoIslandScaleState = animateFloatAsState(
-        targetValue = if (isDragging) 1.04f else 1.0f,
-        animationSpec = MotionTokens.bouncyInteractive(),
-        label = "info_island_scale"
-    )
-    val infoIslandDragProgressState = animateFloatAsState(
-        targetValue = if (isDragging) 1f else 0f,
-        animationSpec = MotionTokens.smoothPlacement(),
-        label = "info_island_drag_progress"
-    )
+    val haptics = AperireHaptics.current
     val formattedPercent = remember(displayProgress, isDenseBook) {
         val percentValue = (displayProgress * 100f).coerceIn(0f, 100f)
-        if (isDenseBook) {
-            String.format(Locale.US, "%.1f%%", percentValue)
-        } else {
-            "${percentValue.roundToInt()}%"
-        }
+        String.format(Locale.US, "%.1f%%", percentValue)
     }
+    val prevTitle = chapters.getOrNull(activeChapterIndex - 1)?.title
+    val currentTitle = chapters.getOrNull(activeChapterIndex)?.title ?: currentChapterTitle
+    val nextTitle = chapters.getOrNull(activeChapterIndex + 1)?.title
+    val hasAdjacentChapters = !prevTitle.isNullOrBlank() || !nextTitle.isNullOrBlank()
+    val showChapterCounter = isDragging && chapters.size > 1 && activeChapterIndex in chapters.indices
 
-    Box(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    val scale = infoIslandScaleState.value
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .aperireDropShadow(
-                    shape = PillShape,
-                    level = AperireShadowLevel.Panel
-                )
-                .clip(PillShape)
-                .drawBehind {
-                    drawRect(color = lerp(idleBgColor, dragBgColor, infoIslandDragProgressState.value))
-                }
-                .border(
-                    width = 0.5.dp,
-                    color = baseTextColor.copy(alpha = INFO_ISLAND_BORDER_ALPHA),
-                    shape = PillShape
-                )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = isDragging && hasAdjacentChapters,
+            enter = fadeIn(MotionTokens.smoothPlacement()) +
+                expandVertically(
+                    expandFrom = Alignment.Bottom,
+                    animationSpec = MotionTokens.SmoothPlacementIntSize,
+                ),
+            exit = fadeOut(MotionTokens.SnappyPlacementFloat) +
+                shrinkVertically(
+                    shrinkTowards = Alignment.Bottom,
+                    animationSpec = MotionTokens.SmoothPlacementIntSize,
+                ),
         ) {
-            // 静止、拖动与退场保持恒定垂直/水平内边距，杜绝退场期间高度闪变与首帧重测抖动。
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-            ) {
-                AdjacentChapterPill(
-                    visible = isDragging && hasPrevChapter,
-                    isFastScrubbing = isFastScrubbing,
-                    targetChapterIndex = activeChapterIndex - 1,
-                    chapters = chapters,
-                    textColor = baseTextColor,
-                    isLeading = true,
-                    label = "prev_chapter_title_anim",
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+            AdjacentChaptersStrip(
+                prevTitle = prevTitle,
+                nextTitle = nextTitle,
+                chromePalette = chromePalette,
+            )
+        }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(PROGRESS_HEADER_ROW_HEIGHT)
+                .padding(horizontal = 4.dp),
+        ) {
+            Text(
+                text = currentTitle,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = chromePalette.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+            )
+
+            AnimatedVisibility(
+                visible = canJumpBack && !isDragging && onJumpBack != null,
+                enter = fadeIn(MotionTokens.smoothPlacement()) + expandHorizontally(expandFrom = Alignment.End),
+                exit = fadeOut(MotionTokens.smoothPlacement()) + shrinkHorizontally(shrinkTowards = Alignment.End),
+            ) {
+                Surface(
+                    shape = PillShape,
+                    color = chromePalette.surfaceElevated,
+                    contentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .padding(horizontal = 2.dp)
+                        .padding(end = 8.dp)
+                        .height(JUMP_BACK_PILL_HEIGHT)
                         .clip(PillShape)
-                        .drawBehind {
-                            val alpha = infoIslandDragProgressState.value * INFO_ISLAND_CENTER_HIGHLIGHT_ALPHA
-                            if (alpha > 0f) {
-                                drawRect(color = baseTextColor.copy(alpha = alpha))
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .clickable(role = Role.Button) {
+                            haptics.click()
+                            onJumpBack?.invoke()
+                        },
                 ) {
-                    AnimatedContent(
-                        targetState = activeChapterIndex,
-                        transitionSpec = { chapterTitleTransitionSpec(isFastScrubbing) },
-                        label = "center_chapter_title_anim",
-                        modifier = Modifier.weight(1f, fill = false)
-                    ) { curIdx ->
-                        val curCh = chapters.getOrNull(curIdx)
-                        val title = curCh?.title ?: currentChapterTitle
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.Undo,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                        )
                         Text(
-                            text = title,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = infoIslandTextColor,
+                            text = stringResource(R.string.reader_jump_back_short),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    AperireTickerText(
-                        text = formattedPercent,
-                        numericAnchor = displayProgress.toDouble(),
-                        motion = AperireTickerMotion.Snappy,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = infoIslandPercentColor,
-                        label = "progress_island_percent_ticker",
-                    )
                 }
+            }
 
-                AdjacentChapterPill(
-                    visible = isDragging && hasNextChapter,
-                    isFastScrubbing = isFastScrubbing,
-                    targetChapterIndex = activeChapterIndex + 1,
-                    chapters = chapters,
-                    textColor = baseTextColor,
-                    isLeading = false,
-                    label = "next_chapter_title_anim",
-                    modifier = Modifier.weight(1f, fill = false)
+            AnimatedVisibility(
+                visible = showChapterCounter,
+                enter = fadeIn(MotionTokens.smoothPlacement()) + expandHorizontally(expandFrom = Alignment.End),
+                exit = fadeOut(MotionTokens.SnappyPlacementFloat) + shrinkHorizontally(shrinkTowards = Alignment.End),
+            ) {
+                Text(
+                    text = "${activeChapterIndex + 1}/${chapters.size}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = chromePalette.muted,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 6.dp),
                 )
             }
+
+            AperireTickerText(
+                text = formattedPercent,
+                numericAnchor = displayProgress.toDouble(),
+                motion = AperireTickerMotion.Snappy,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isDragging) MaterialTheme.colorScheme.primary else chromePalette.muted,
+                label = "grounded_progress_percent_ticker",
+            )
         }
     }
 }
 
 @Composable
-private fun AdjacentChapterPill(
-    visible: Boolean,
-    isFastScrubbing: Boolean,
-    targetChapterIndex: Int,
-    chapters: List<Chapter>,
-    textColor: Color,
-    isLeading: Boolean,
-    label: String,
-    modifier: Modifier = Modifier
+private fun AdjacentChaptersStrip(
+    prevTitle: String?,
+    nextTitle: String?,
+    chromePalette: ReaderChromePalette,
 ) {
-    val edgeAlign = if (isLeading) Alignment.End else Alignment.Start
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(MotionTokens.smoothPlacement()) + expandHorizontally(
-            animationSpec = MotionTokens.smoothPlacement(),
-            expandFrom = edgeAlign
-        ),
-        exit = fadeOut(MotionTokens.smoothPlacement()) + shrinkHorizontally(
-            animationSpec = MotionTokens.smoothPlacement(),
-            shrinkTowards = edgeAlign
-        ),
-        modifier = modifier
+    val mutedColor = chromePalette.muted.copy(alpha = 0.72f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, bottom = 2.dp)
+            .height(ADJACENT_CHAPTER_ROW_HEIGHT),
     ) {
-        AnimatedContent(
-            targetState = targetChapterIndex,
-            transitionSpec = { chapterTitleTransitionSpec(isFastScrubbing) },
-            label = label
-        ) { chapterIdx ->
-            val chapter = chapters.getOrNull(chapterIdx)
-            if (chapter != null) {
-                Text(
-                    text = chapter.title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor.copy(alpha = 0.65f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = if (isLeading) TextAlign.End else TextAlign.Start,
-                    modifier = Modifier
-                        .padding(
-                            start = if (isLeading) 0.dp else 4.dp,
-                            end = if (isLeading) 4.dp else 0.dp
-                        )
-                        .clip(PillShape)
-                        .background(textColor.copy(alpha = INFO_ISLAND_ADJACENT_BG_ALPHA))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
+        Text(
+            text = if (!prevTitle.isNullOrBlank()) "‹ $prevTitle" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = mutedColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = if (!nextTitle.isNullOrBlank()) "$nextTitle ›" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = mutedColor,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -764,47 +695,21 @@ private fun ChapterStepButton(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
+    chromePalette: ReaderChromePalette,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = if (enabled) {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.50f)
-        },
-        modifier = modifier
-            .size(40.dp)
-            .then(
-                if (enabled) {
-                    Modifier.aperireDropShadow(shape = CircleShape, level = AperireShadowLevel.Panel)
-                } else {
-                    Modifier
-                }
-            )
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(36.dp),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClick = onClick
-                )
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (enabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                },
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) chromePalette.content else chromePalette.muted.copy(alpha = 0.38f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -856,29 +761,6 @@ private fun DrawScope.drawDewdrop(
     )
     path.close()
     drawPath(path = path, color = color)
-}
-
-private fun AnimatedContentTransitionScope<Int>.chapterTitleTransitionSpec(
-    isFastScrubbing: Boolean
-): ContentTransform {
-    if (isFastScrubbing) {
-        return EnterTransition.None togetherWith ExitTransition.None
-    }
-    return tapeTransitionSpec()
-}
-
-private fun AnimatedContentTransitionScope<Int>.tapeTransitionSpec(): ContentTransform {
-    val direction = if (targetState > initialState) 1 else -1
-    return (slideInHorizontally(
-        animationSpec = MotionTokens.smoothPlacement(),
-        initialOffsetX = { (it * 0.45f * direction).toInt() }
-    ) + fadeIn(animationSpec = MotionTokens.smoothPlacement()))
-        .togetherWith(
-            slideOutHorizontally(
-                animationSpec = MotionTokens.smoothPlacement(),
-                targetOffsetX = { -(it * 0.45f * direction).toInt() }
-            ) + fadeOut(animationSpec = MotionTokens.smoothPlacement())
-        )
 }
 
 // endregion

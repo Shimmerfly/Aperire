@@ -61,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -69,8 +71,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.data.extension.repo.InstalledExtensionRecord
 import com.dollchestra.aperire.domain.extension.ExtensionAuthRequiredException
@@ -109,9 +109,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperireDestructiveMenuItemColors
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
+import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
 
@@ -197,9 +197,9 @@ fun DiscoverScreen(
         listState = listState,
     )
 
-    val selectionBackState = rememberNavigationEventState(NavigationEventInfo.None)
+    val selectionBackProgressState = rememberPredictiveBackProgressState()
     ScopedNavigationBackHandler(
-        state = selectionBackState,
+        progressState = selectionBackProgressState,
         isBackEnabled = state.isSelectionMode,
         onBackComplete = viewModel::exitSelectionMode,
     )
@@ -232,7 +232,6 @@ fun DiscoverScreen(
             },
             tier = AperireTopBarTier.Primary,
             collapsingTitle = !state.isSelectionMode,
-            featherEnabled = false,
             bottomInset = AperireBottomInset.MainFloatingBar,
             contentWidth = AperireContentWidth.Wide,
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -314,37 +313,55 @@ fun DiscoverScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            DiscoverBatchDownloadBar(
-                selectedCount = state.selectedWorkIds.size,
-                allSelected = state.works.isNotEmpty() && state.selectedWorkIds.size >= state.works.size,
-                onToggleSelectAll = {
-                    if (state.selectedWorkIds.size >= state.works.size) {
-                        viewModel.clearSelection()
-                    } else {
-                        viewModel.selectAllLoadedWorks()
+            val selectionBackProgress = rememberLatchedBackProgress(
+                progressState = selectionBackProgressState,
+                visible = state.isSelectionMode,
+            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = selectionBackProgress()
+                    if (p > 0f) {
+                        val scale = 1f - p * 0.08f
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = 24.dp.toPx() * p
+                        alpha = (1f - p * 0.85f).coerceIn(0f, 1f)
+                        transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                 },
-                onClose = viewModel::exitSelectionMode,
-                onDownload = {
-                    val count = viewModel.enqueueSelectedWorks()
-                    if (count > 0) {
-                        coroutineScope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = currentResources.getQuantityString(
-                                    R.plurals.discover_batch_queued_count,
-                                    count,
-                                    count,
-                                ),
-                                actionLabel = currentResources.getString(R.string.discover_work_view_transfers),
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                onOpenTransfers()
+            ) {
+                DiscoverBatchDownloadBar(
+                    selectedCount = state.selectedWorkIds.size,
+                    allSelected = state.works.isNotEmpty() && state.selectedWorkIds.size >= state.works.size,
+                    onToggleSelectAll = {
+                        if (state.selectedWorkIds.size >= state.works.size) {
+                            viewModel.clearSelection()
+                        } else {
+                            viewModel.selectAllLoadedWorks()
+                        }
+                    },
+                    onClose = viewModel::exitSelectionMode,
+                    onDownload = {
+                        val count = viewModel.enqueueSelectedWorks()
+                        if (count > 0) {
+                            coroutineScope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = currentResources.getQuantityString(
+                                        R.plurals.discover_batch_queued_count,
+                                        count,
+                                        count,
+                                    ),
+                                    actionLabel = currentResources.getString(R.string.discover_work_view_transfers),
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onOpenTransfers()
+                                }
                             }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
 
         DiscoverFilterSheet(
@@ -754,11 +771,7 @@ private fun DiscoverMainContent(
         LazyColumn(
             state = listState,
             contentPadding = contentPadding,
-            modifier = Modifier
-                .fillMaxSize()
-                .aperireTopEdgeFade(
-                    scrollOffsetPxProvider = { listState.headerFeatherScrollOffsetPx() },
-                ),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (!state.isSearchMode) {
                 item(key = "discover_controls") {

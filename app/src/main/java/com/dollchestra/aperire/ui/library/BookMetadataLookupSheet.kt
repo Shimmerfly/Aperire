@@ -69,7 +69,6 @@ import com.dollchestra.aperire.ui.components.book.REMOTE_LOOKUP_SHEET_HEIGHT_FRA
 import com.dollchestra.aperire.ui.components.book.RemoteLookupEmptyState
 import com.dollchestra.aperire.ui.components.book.RemoteLookupErrorState
 import com.dollchestra.aperire.ui.components.book.RemoteLookupImageBox
-import com.dollchestra.aperire.ui.components.book.RemoteLookupSearchBar
 import com.dollchestra.aperire.ui.components.book.RemoteLookupSourceBadge
 import com.dollchestra.aperire.ui.components.book.RemoteLookupSourceSwitcher
 import com.dollchestra.aperire.ui.components.book.RemoteLookupSuggestedQueriesRow
@@ -82,6 +81,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
@@ -422,11 +422,11 @@ private fun MetadataLookupSearchPage(
             )
         }
 
-        RemoteLookupSearchBar(
+        AperireSearchField(
             query = session.searchQuery,
+            onQueryChange = { session.searchQuery = it },
             placeholder = stringResource(R.string.book_metadata_lookup_query_placeholder),
             clearContentDescription = stringResource(R.string.book_metadata_clear_field),
-            onQueryChange = { session.searchQuery = it },
             onSubmit = {
                 keyboardController?.hide()
                 session.triggerSearch(session.searchQuery, session.selectedSource, forceRefresh = true)

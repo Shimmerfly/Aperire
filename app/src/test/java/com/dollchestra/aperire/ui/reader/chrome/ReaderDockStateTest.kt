@@ -1,26 +1,15 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
 import android.os.Looper
-import androidx.compose.runtime.MonotonicFrameClock
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.reader.ChromeEvent
 import com.dollchestra.aperire.ui.reader.ReaderChromeMode
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,23 +18,8 @@ import org.robolectric.Shadows
 @RunWith(RobolectricTestRunner::class)
 class ReaderDockStateTest {
 
-    private class TestFrameClock : MonotonicFrameClock {
-        override suspend fun <R> withFrameNanos(onFrame: (frameTimeNanos: Long) -> R): R =
-            suspendCancellableCoroutine { }
-    }
-
-    private lateinit var testScope: CoroutineScope
-    private lateinit var frameClock: TestFrameClock
-
-    @Before
-    fun setUp() {
-        frameClock = TestFrameClock()
-        testScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + frameClock)
-    }
-
     @After
     fun tearDown() {
-        testScope.cancel()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -424,130 +398,6 @@ class ReaderDockStateTest {
     }
 
     @Test
-    fun testDockReorderStateInitialPhaseIsIdle() {
-        val actions = listOf(ReaderDockAction.Toc, ReaderDockAction.Settings, ReaderDockAction.ThemeMode)
-        val state = DockReorderState(actions, testScope)
-
-        assertEquals(ReorderPhase.Idle, state.phase)
-        assertTrue(state.phase.isIdle)
-        assertFalse(state.isDragging)
-        assertFalse(state.isSettling)
-        assertNull(state.draggingAction)
-        assertEquals(actions, state.order)
-    }
-
-    @Test
-    fun testDockReorderStateStartDragAndDragReorder() {
-        val actions = listOf(
-            ReaderDockAction.Toc,
-            ReaderDockAction.Settings,
-            ReaderDockAction.ThemeMode,
-            ReaderDockAction.AutoTurn
-        )
-        val state = DockReorderState(actions, testScope)
-        state.boundsProvider = { index ->
-            Rect(Offset(index * 100f, 0f), Size(100f, 100f))
-        }
-
-        state.startDrag(index = 0, localOffset = Offset(50f, 50f))
-        assertEquals(ReorderPhase.Dragging(ReaderDockAction.Toc), state.phase)
-        assertTrue(state.isDragging)
-        assertEquals(ReaderDockAction.Toc, state.draggingAction)
-
-        state.drag(Offset(120f, 0f))
-        assertEquals(
-            listOf(
-                ReaderDockAction.Settings,
-                ReaderDockAction.Toc,
-                ReaderDockAction.ThemeMode,
-                ReaderDockAction.AutoTurn
-            ),
-            state.order
-        )
-    }
-
-    @Test
-    fun testDockReorderStateEndDragTransitionsToSettling() {
-        val actions = listOf(ReaderDockAction.Toc, ReaderDockAction.Settings)
-        val state = DockReorderState(actions, testScope)
-        state.boundsProvider = { index ->
-            Rect(Offset(index * 100f, 0f), Size(100f, 100f))
-        }
-
-        var committedOrder: List<ReaderDockAction>? = null
-        state.onCommit = { committedOrder = it }
-
-        state.startDrag(index = 0, localOffset = Offset(50f, 50f))
-        state.endDrag()
-
-        assertEquals(ReorderPhase.Settling(ReaderDockAction.Toc), state.phase)
-        assertTrue(state.isSettling)
-        assertEquals(ReaderDockAction.Toc, state.draggingAction)
-        assertEquals(actions, committedOrder)
-        assertTrue(state.isSettlingJobActive)
-    }
-
-    @Test
-    fun testDockReorderStateCancelOrFinishDragFromSettlingCancelsJobAndResetsToIdle() {
-        val actions = listOf(ReaderDockAction.Toc, ReaderDockAction.Settings)
-        val state = DockReorderState(actions, testScope)
-        state.boundsProvider = { index ->
-            Rect(Offset(index * 100f, 0f), Size(100f, 100f))
-        }
-
-        state.startDrag(index = 0, localOffset = Offset(50f, 50f))
-        state.endDrag()
-        assertTrue(state.isSettling)
-        assertTrue(state.isSettlingJobActive)
-
-        state.cancelOrFinishDrag()
-        assertEquals(ReorderPhase.Idle, state.phase)
-        assertTrue(state.phase.isIdle)
-        assertNull(state.draggingAction)
-        assertFalse(state.isSettlingJobActive)
-    }
-
-    @Test
-    fun testDockReorderStateCancelOrFinishDragFromDraggingCommitsAndResetsToIdle() {
-        val actions = listOf(ReaderDockAction.Toc, ReaderDockAction.Settings)
-        val state = DockReorderState(actions, testScope)
-        state.boundsProvider = { index ->
-            Rect(Offset(index * 100f, 0f), Size(100f, 100f))
-        }
-
-        var committedOrder: List<ReaderDockAction>? = null
-        state.onCommit = { committedOrder = it }
-
-        state.startDrag(index = 0, localOffset = Offset(50f, 50f))
-        assertTrue(state.isDragging)
-
-        state.cancelOrFinishDrag()
-        assertEquals(ReorderPhase.Idle, state.phase)
-        assertNull(state.draggingAction)
-        assertEquals(actions, committedOrder)
-    }
-
-    @Test
-    fun testDockReorderStateSyncExternalIgnoresIdenticalSetDuringDrag() {
-        val actions = listOf(ReaderDockAction.Toc, ReaderDockAction.Settings)
-        val state = DockReorderState(actions, testScope)
-        state.boundsProvider = { index ->
-            Rect(Offset(index * 100f, 0f), Size(100f, 100f))
-        }
-
-        state.startDrag(index = 0, localOffset = Offset(50f, 50f))
-        state.syncExternal(listOf(ReaderDockAction.Settings, ReaderDockAction.Toc))
-
-        assertTrue(state.isDragging)
-        assertEquals(ReaderDockAction.Toc, state.draggingAction)
-
-        val newActions = listOf(ReaderDockAction.ThemeMode)
-        state.syncExternal(newActions)
-        assertEquals(ReorderPhase.Idle, state.phase)
-        assertEquals(newActions, state.order)
-    }
-
-    @Test
     fun testControlsDockPanelTransitionsAndBackNavigation() {
         var mode: ReaderChromeMode = ReaderChromeMode.Controls()
         assertEquals(ReaderDockPanel.Progress, (mode as ReaderChromeMode.Controls).activePanel)
@@ -582,98 +432,5 @@ class ReaderDockStateTest {
 
         mode = mode.reduce(ChromeEvent.HandleBack)
         assertEquals(ReaderChromeMode.Immersive, mode)
-    }
-
-    @Test
-    fun testComputeDragEdgeDirectionRespectsPanelBoundsAndPageAvailability() {
-        val bounds = Rect(Offset(20f, 100f), Size(360f, 200f))
-        assertEquals(
-            1,
-            computeDragEdgeDirection(
-                pointer = Offset(365f, 180f),
-                panelBounds = bounds,
-                edgeWidthPx = 30f,
-                topSlopPx = 20f,
-                bottomSlopPx = 8f,
-                currentPage = 0,
-                pageCount = 2
-            )
-        )
-        assertEquals(
-            0,
-            computeDragEdgeDirection(
-                pointer = Offset(35f, 180f),
-                panelBounds = bounds,
-                edgeWidthPx = 30f,
-                topSlopPx = 20f,
-                bottomSlopPx = 8f,
-                currentPage = 0,
-                pageCount = 2
-            )
-        )
-        assertEquals(
-            -1,
-            computeDragEdgeDirection(
-                pointer = Offset(35f, 180f),
-                panelBounds = bounds,
-                edgeWidthPx = 30f,
-                topSlopPx = 20f,
-                bottomSlopPx = 8f,
-                currentPage = 1,
-                pageCount = 2
-            )
-        )
-        assertEquals(
-            0,
-            computeDragEdgeDirection(
-                pointer = Offset(365f, 340f),
-                panelBounds = bounds,
-                edgeWidthPx = 30f,
-                topSlopPx = 20f,
-                bottomSlopPx = 8f,
-                currentPage = 0,
-                pageCount = 2
-            )
-        )
-    }
-
-    @Test
-    fun testDockReorderStateMoveDraggingToPageMovesItemToTargetPageEntrySlot() {
-        val actions = ReaderDockAction.entries
-        val state = DockReorderState(actions, testScope)
-        state.overflowItemsPerPage = 6
-        state.boundsProvider = { index ->
-            Rect(Offset((index % 2) * 100f, (index / 2) * 60f), Size(100f, 52f))
-        }
-
-        // 抓取第 0 页第 2 个槽位 (index = 5)
-        val draggedAction = actions[5]
-        state.startDrag(index = 5, localOffset = Offset(50f, 26f))
-        state.moveDraggingToPage(targetPage = 1, desiredRow = 1, flipDirection = 1)
-
-        assertEquals(1, state.activeOverflowPage)
-        assertEquals(draggedAction, state.draggingAction)
-        // 目标页 (page 1) 从 index = 10 开始，第 1 行第 0 列 -> index = 12
-        assertEquals(draggedAction, state.order[12])
-        assertTrue(state.isSlotInteractable(0))
-        assertTrue(state.isSlotInteractable(10))
-        assertFalse(state.isSlotInteractable(5))
-    }
-
-    @Test
-    fun testCycleShortcutReflectsHighlightState() {
-        val neutral = DockActionItem.CycleShortcut(
-            action = ReaderDockAction.ScreenOrientation,
-            icon = AperireIcons.ScreenRotation,
-            contentDescription = "Auto-rotate",
-            onCycle = {}
-        )
-        val highlighted = neutral.copy(
-            icon = AperireIcons.ScreenLockPortrait,
-            isHighlighted = true
-        )
-
-        assertFalse(neutral.isItemActive())
-        assertTrue(highlighted.isItemActive())
     }
 }

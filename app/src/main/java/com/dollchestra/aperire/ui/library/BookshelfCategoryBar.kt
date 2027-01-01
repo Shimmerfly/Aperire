@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,6 +78,7 @@ fun BookshelfCategoryFloatingDock(
     modifier: Modifier = Modifier,
     counts: Map<String, Int> = emptyMap(),
     pagerPositionProvider: (() -> Float)? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     // 当前选中项 key，供测量回调判断是否需要更新指示器目标（避免回调闭包持有旧值，且在分类改名后仍可稳定追踪）
     val currentSelectionKey by rememberUpdatedState(selectedCategory.key)
@@ -106,6 +108,7 @@ fun BookshelfCategoryFloatingDock(
             .fillMaxWidth()
             .height(CategoryDockMetrics.Height)
             .background(MaterialTheme.colorScheme.canvasContainer)
+            .padding(contentPadding)
             .onSizeChanged { viewportWidth = it.width }
     ) {
         val tabWidth = (maxWidth / categories.size.coerceAtLeast(1)).coerceAtLeast(CategoryDockMetrics.MinTabWidth)

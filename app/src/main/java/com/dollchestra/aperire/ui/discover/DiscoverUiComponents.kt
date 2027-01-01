@@ -2,7 +2,6 @@
 package com.dollchestra.aperire.ui.discover
 
 import android.content.ActivityNotFoundException
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.readTextFromClipboard
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.extension.BadgeTone
 import com.dollchestra.aperire.domain.extension.ExtensionAuthRequiredException
@@ -646,9 +646,7 @@ fun DiscoverOpenUrlDialog(
                     } else if (urlInput.isEmpty()) {
                         TextButton(
                             onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                val pasted = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-                                    ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                                val pasted = context.readTextFromClipboard()
                                 if (!pasted.isNullOrBlank()) {
                                     urlInput = pasted
                                 }

@@ -1,15 +1,28 @@
 package com.dollchestra.aperire.ui.library
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
@@ -20,6 +33,15 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
+import com.dollchestra.aperire.domain.book.TocNode
+import com.dollchestra.aperire.ui.components.book.flattenAllNodes
+import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.navigation.ActiveCoverTransition
+import com.dollchestra.aperire.ui.navigation.CoverFlightCoordinator
+import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
+import com.dollchestra.aperire.ui.navigation.LocalCoverAnchorVisibleProvider
+import com.dollchestra.aperire.ui.navigation.LocalCoverFlightCoordinator
+import com.dollchestra.aperire.ui.navigation.coverAnchor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -63,6 +85,109 @@ class BookDetailReadCtaUiTest {
             )
         }
     )
+
+    @Test
+    fun returningFromReaderRestoresPinnedHeaderAndListPosition() = checkPinnedReturn(multiVolume = false)
+
+    @Test
+    fun returningFromReaderTargetsPinnedCoverInsteadOfHiddenCarousel() = checkPinnedReturn(multiVolume = true)
+
+    private fun checkPinnedReturn(multiVolume: Boolean) {
+        val book = sampleBook().copy(description = "Line\n".repeat(100))
+        val volumes = if (multiVolume) listOf(book, book.copy(id = 8L, bookUuid = "uuid-8")) else emptyList()
+        val coordinator = CoverFlightCoordinator()
+        val flight = mutableStateOf<ActiveCoverTransition?>(null)
+        val detail = BookDetailUiState(
+            loadState = BookDetailLoadState.Ready(book),
+            isDescriptionExpanded = true,
+        )
+        val visible = mutableStateOf(true)
+        val startLabel = context.getString(R.string.book_detail_action_start_reading)
+        composeRule.setContent {
+            AperireTheme {
+                val holder = rememberSaveableStateHolder()
+                CompositionLocalProvider(
+                    LocalCoverFlightCoordinator provides coordinator,
+                    LocalActiveCoverTransition provides flight.value,
+                ) {
+                    Box(Modifier.fillMaxSize().onGloballyPositioned { coordinator.stageRootCoordinates = it }) {
+                        CompositionLocalProvider(LocalCoverAnchorVisibleProvider provides { false }) {
+                            Box(Modifier.size(64.dp).coverAnchor(book.id))
+                        }
+                        if (visible.value) {
+                            holder.SaveableStateProvider(book.id) {
+                                BookDetailContent(
+                                    uiState = detail,
+                                    seriesBooks = volumes,
+                                    onAction = { if (it is BookDetailAction.OpenChapter) visible.value = false },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun scrollPosition() = composeRule.onNode(hasScrollToIndexAction())
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        fun anchor() = composeRule.runOnIdle { checkNotNull(coordinator.resolveSourceRect(book.id)) }
+        val centered = anchor()
+        val button = composeRule.onNodeWithContentDescription(startLabel)
+        composeRule.onRoot().performTouchInput { swipeUp(startY = height * 0.85f, endY = height * 0.15f) }
+        val before = scrollPosition()
+        assertTrue(before > 0f)
+        val bounds = button.fetchSemanticsNode().boundsInRoot
+        val pinned = anchor()
+        assertTrue("Expected pinned source, got $pinned", pinned.right < with(composeRule.density) { 150.dp.toPx() })
+        button.performClick()
+        button.assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(pinned, coordinator.resolveSourceRect(book.id, pinned))
+            flight.value = ActiveCoverTransition(book.id, { 0f }, { true })
+            visible.value = true
+        }
+        assertEquals(pinned, anchor())
+        composeRule.runOnIdle { flight.value = null }
+        assertEquals(pinned, anchor())
+        assertEquals(bounds, button.fetchSemanticsNode().boundsInRoot)
+        assertEquals(before, scrollPosition(), 0.01f)
+        composeRule.onRoot().performTouchInput {
+            down(Offset(width * 0.4f, with(composeRule.density) { 100.dp.toPx() }))
+            up()
+        }
+        assertEquals(centered, anchor())
+    }
+
+    @Test
+    fun chapterSelectionWaitsForSheetExitAndKeepsAnchor() {
+        val chapters = listOf(TocNode("ch1", "Chapter One", targetChapterIndex = 3, targetAnchor = "part2"))
+        val events = mutableListOf<String>()
+        val visible = mutableStateOf(true)
+        composeRule.setContent {
+            AperireTheme {
+                if (visible.value) {
+                    BookDetailTocSheet(
+                        tocTree = chapters,
+                        flatItems = flattenAllNodes(chapters),
+                        totalChapters = 4,
+                        currentChapterIndex = 0,
+                        onSelectChapter = { index, anchor -> events.add("$index#$anchor") },
+                        onDismiss = {
+                            events.add("dismiss")
+                            visible.value = false
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Chapter One").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue(events.isEmpty())
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(listOf("dismiss", "3#part2"), events)
+    }
 
     @Test
     fun readCta_expandedFullWidth_morphsToPinnedBottomRightSquareOnCollapse() {

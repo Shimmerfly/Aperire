@@ -699,4 +699,30 @@
     <string name="reader_md_author_prefix">作者</string>
     <string name="reader_md_pinned_heading">置頂</string>
     <string name="reader_md_chapter_prefix">章節</string>
+
+    <!-- 貼邊控制台與目錄工具列 (Grounded Reader Chrome & TOC Controls) -->
+    <string name="reader_nav_appearance">外觀</string>
+    <string name="reader_nav_tools">工具</string>
+    <string name="reader_top_more_options">更多選項</string>
+    <string name="reader_top_subtitle_chapter_progress">第 %1$d/%2$d 章 · %3$s</string>
+    <string name="reader_top_subtitle_author_chapter_progress">%1$s · 第 %2$d/%3$d 章 · %4$s</string>
+    <string name="reader_jump_back_short">返回</string>
+    <string name="reader_appearance_more_typography">更多排版</string>
+    <string name="reader_appearance_font_decrease">縮小字級</string>
+    <string name="reader_appearance_font_increase">放大字級</string>
+    <string name="reader_appearance_warmth_off_short">暖光關</string>
+    <string name="reader_tool_state_on">已開啟</string>
+    <string name="reader_tool_state_off">關閉</string>
+    <string name="reader_tool_state_system">跟隨系統</string>
+    <string name="reader_tool_state_following_book">已遵循</string>
+    <string name="reader_tool_state_overridden">已覆蓋</string>
+    <string name="reader_tool_state_current_page">目前頁面</string>
+    <string name="reader_tool_state_gallery">圖庫</string>
+    <string name="reader_toc_collapse_all">折疊全部</string>
+    <string name="reader_toc_expand_all">展開全部</string>
+    <string name="reader_toc_reverse_order">順序切換</string>
+    <string name="reader_toc_volume_picker_title">按卷跳轉</string>
+    <plurals name="reader_toc_volume_chapters_count">
+        <item quantity="other">%1$d 章</item>
+    </plurals>
 </resources>

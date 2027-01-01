@@ -78,7 +78,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBud
 import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.rememberHapticLongClick
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -374,7 +373,6 @@ private fun SpecimenCardShell(
         label = "specimen_card_press_scale",
     )
     var showContextMenu by remember { mutableStateOf(false) }
-    val hapticLongClick = rememberHapticLongClick { showContextMenu = true }
 
     Box(modifier = modifier) {
         Box(
@@ -392,7 +390,7 @@ private fun SpecimenCardShell(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = callbacks.onClick,
-                    onLongClick = hapticLongClick,
+                    onLongClick = { showContextMenu = true },
                 ),
             content = content,
         )

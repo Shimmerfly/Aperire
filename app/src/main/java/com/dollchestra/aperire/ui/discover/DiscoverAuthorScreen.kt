@@ -64,8 +64,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireToggleIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.util.concurrent.atomic.AtomicLong
@@ -300,7 +298,6 @@ fun DiscoverAuthorScreen(
         title = state.displayName.ifBlank { stringResource(R.string.discover_author_title) },
         modifier = modifier,
         onBack = onBack,
-        featherEnabled = false,
         contentWidth = AperireContentWidth.Readable,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         actions = {
@@ -372,11 +369,7 @@ fun DiscoverAuthorScreen(
                     LazyColumn(
                         state = listState,
                         contentPadding = contentPadding,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .aperireTopEdgeFade(
-                                scrollOffsetPxProvider = { listState.headerFeatherScrollOffsetPx() },
-                            ),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         if (profile != null) {
                             item(key = "author_header") {

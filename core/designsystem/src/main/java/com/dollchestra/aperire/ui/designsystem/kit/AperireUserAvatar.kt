@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -110,7 +109,6 @@ fun AperireUserAvatar(
     }
 
     val clickableModifier = if (onClick != null) {
-        val interactionSource = remember { MutableInteractionSource() }
         Modifier
             .semantics {
                 if (contentDescription != null) {
@@ -118,11 +116,10 @@ fun AperireUserAvatar(
                 }
             }
             .clickable(
-                interactionSource = interactionSource,
+                interactionSource = null,
                 indication = ripple(bounded = false, radius = size / 2),
                 role = Role.Button,
-                onClickLabel = contentDescription,
-                onClick = onClick
+                onClick = onClick,
             )
     } else {
         Modifier

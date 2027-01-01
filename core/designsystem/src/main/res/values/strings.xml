@@ -4,6 +4,10 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_back">Back</string>
     <string name="action_reset">Reset to default</string>
+    <string name="action_clear">Clear</string>
+
+    <string name="text_field_show_secret">Show</string>
+    <string name="text_field_hide_secret">Hide</string>
 
     <string name="search_filter_all">All</string>
     <string name="search_filter_clear">Clear %1$s</string>

@@ -70,7 +70,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
@@ -218,7 +217,7 @@ fun BookshelfSettingsContent(
     onAction: (BookshelfSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
     customCategories: List<Category> = emptyList(),
-) = AperireSettingsStyle {
+) {
     var activeDialog by remember { mutableStateOf<BookshelfSettingsDialog?>(null) }
     val previewGridColumnsState = remember { mutableIntStateOf(settings.gridColumns) }
     LaunchedEffect(settings.gridColumns) {

@@ -115,7 +115,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
@@ -207,7 +206,7 @@ internal fun ControlsSettingsContent(
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
-) = AperireSettingsStyle {
+) {
     AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,13 +69,18 @@ internal class SnapshotObstructionTracker {
 internal val LocalSnapshotObstructionTracker = compositionLocalOf<SnapshotObstructionTracker?> { null }
 
 @Immutable
-internal data class ReaderContentHorizontalInsets(
+internal data class ReaderContentInsets(
     val left: Dp = 0.dp,
+    val top: Dp = 0.dp,
     val right: Dp = 0.dp,
+    val bottom: Dp = 0.dp,
 )
 
-internal val LocalReaderContentHorizontalInsets =
-    compositionLocalOf { ReaderContentHorizontalInsets() }
+internal val LocalReaderContentInsets =
+    compositionLocalOf { ReaderContentInsets() }
+
+internal val LocalReaderPageDecorOverlay =
+    compositionLocalOf<(@Composable BoxScope.() -> Unit)?> { null }
 
 @Composable
 internal fun ReportSnapshotObstruction(active: Boolean = true) {

@@ -6,7 +6,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
@@ -41,8 +40,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -210,7 +213,7 @@ internal fun PageThemeSettingsContent(
     listState: LazyListState = rememberLazyListState(),
     scrollToTopController: AperireDockScrollToTopController? = null,
     onScrollRemainingPx: (Float) -> Unit = {},
-) = AperireSettingsStyle {
+) {
     AperireDockScrollToTopEffect(
         controller = scrollToTopController,
         listState = listState,
@@ -356,13 +359,13 @@ internal fun PageThemeSettingsContent(
                             }
                             val isBuiltIn = currentTheme.isBuiltIn
                             var isEditingName by remember(currentTheme.id) { mutableStateOf(false) }
-                            var nameDraft by remember(currentTheme.id) { mutableStateOf(currentTheme.name) }
+                            val nameState = remember(currentTheme.id) { TextFieldState(currentTheme.name) }
                             val focusRequester = remember(currentTheme.id) { FocusRequester() }
                             var hasFocusedOnce by remember(currentTheme.id, isEditingName) { mutableStateOf(false) }
 
                             LaunchedEffect(currentTheme.name) {
-                                if (nameDraft != currentTheme.name) {
-                                    nameDraft = currentTheme.name
+                                if (nameState.text.toString() != currentTheme.name) {
+                                    nameState.setTextAndPlaceCursorAtEnd(currentTheme.name)
                                 }
                             }
                             LaunchedEffect(isEditingName) {
@@ -371,10 +374,9 @@ internal fun PageThemeSettingsContent(
                                 }
                             }
 
-                            val latestDraft by rememberUpdatedState(nameDraft)
                             val latestTheme by rememberUpdatedState(currentTheme)
                             val commitThemeRename = {
-                                val trimmed = latestDraft.trim()
+                                val trimmed = nameState.text.toString().trim()
                                 if (!latestTheme.isBuiltIn && trimmed.isNotBlank() && trimmed != latestTheme.name) {
                                     onAction(PageThemeAction.RenameCustomTheme(latestTheme.id, trimmed))
                                 }
@@ -408,24 +410,21 @@ internal fun PageThemeSettingsContent(
                                                 modifier = Modifier.padding(horizontal = 12.dp)
                                             ) {
                                                 BasicTextField(
-                                                    value = nameDraft,
-                                                    onValueChange = { nameDraft = it },
+                                                    state = nameState,
                                                     textStyle = TextStyle(
                                                         fontFamily = RoundedUiFont,
                                                         fontSize = 14.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     ),
-                                                    singleLine = true,
+                                                    lineLimits = TextFieldLineLimits.SingleLine,
                                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                                    keyboardActions = KeyboardActions(
-                                                        onDone = {
-                                                            commitThemeRename()
-                                                            isEditingName = false
-                                                            focusManager.clearFocus()
-                                                        }
-                                                    ),
+                                                    onKeyboardAction = {
+                                                        commitThemeRename()
+                                                        isEditingName = false
+                                                        focusManager.clearFocus()
+                                                    },
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .focusRequester(focusRequester)
@@ -1187,8 +1186,27 @@ internal fun ColorSettingSegmentedItem(
 ) {
     val color = remember(themeId, hexColor) { parseHexColor(hexColor) }
     var isPickerOpen by remember(themeId) { mutableStateOf(false) }
-    var textInput by remember(themeId, hexColor) { mutableStateOf(hexColor) }
+    val textState = remember(themeId) { TextFieldState(hexColor) }
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestOnHexColorChange by rememberUpdatedState(onHexColorChange)
 
+    LaunchedEffect(hexColor) {
+        if (textState.text.toString() != hexColor) {
+            textState.setTextAndPlaceCursorAtEnd(hexColor)
+        }
+    }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { current ->
+            if (latestEnabled && isValidHexColor(current)) {
+                val parsedHex = parseHexColor(current.removePrefix("#")).toHex()
+                if (parsedHex != hexColor) {
+                    latestOnHexColorChange(parsedHex)
+                }
+            }
+        }
+    }
+
+    val textInput = textState.text.toString()
     val isHexValid = remember(textInput) {
         isValidHexColor(textInput)
     }
@@ -1234,18 +1252,14 @@ internal fun ColorSettingSegmentedItem(
                         modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
                         BasicTextField(
-                            value = textInput,
-                            onValueChange = { newText ->
-                                if (enabled) {
-                                    val filtered = newText.take(7).uppercase()
-                                    textInput = filtered
-                                    if (isValidHexColor(filtered)) {
-                                        val parsed = parseHexColor(filtered.removePrefix("#"))
-                                        onHexColorChange(parsed.toHex())
-                                    }
+                            state = textState,
+                            readOnly = !enabled,
+                            inputTransformation = InputTransformation {
+                                val normalized = asCharSequence().toString().take(7).uppercase()
+                                if (normalized != asCharSequence().toString()) {
+                                    replace(0, length, normalized)
                                 }
                             },
-                            readOnly = !enabled,
                             textStyle = TextStyle(
                                 fontFamily = RoundedUiFont,
                                 fontSize = 12.sp,
@@ -1256,13 +1270,13 @@ internal fun ColorSettingSegmentedItem(
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                                 }
                             ),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             cursorBrush = if (enabled) SolidColor(MaterialTheme.colorScheme.primary) else SolidColor(Color.Transparent),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { focusState ->
-                                    if (!focusState.isFocused && !isValidHexColor(textInput)) {
-                                        textInput = hexColor
+                                    if (!focusState.isFocused && !isValidHexColor(textState.text.toString())) {
+                                        textState.setTextAndPlaceCursorAtEnd(hexColor)
                                     }
                                 }
                         )

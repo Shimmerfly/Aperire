@@ -14,8 +14,10 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -24,18 +26,19 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 
 internal val SettingsTypography = Typography()
-internal val LocalSettingsStyle = staticCompositionLocalOf { false }
-private const val ValueWidthFraction = 0.30f
-private val LeadingGap = 12.dp
+private const val ValueWidthFractionNoSubtitle = 0.50f
+private const val ValueWidthFractionWithSubtitle = 0.42f
+private val SettingsRowHorizontalPadding = 32.dp
+private val LeadingSlotWidth = 40.dp
+private val TitleValueMinGap = 16.dp
 private val ValueIconGap = 6.dp
-
-@Composable
-fun AperireSettingsStyle(enabled: Boolean = true, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalSettingsStyle provides enabled, content = content)
-}
+private val ValueIconSlotWidth = 24.dp + ValueIconGap
+private val ValueMeasureBuffer = 2.dp
 
 @Composable
 internal fun MaterialSettingsItem(
@@ -44,35 +47,22 @@ internal fun MaterialSettingsItem(
     colors: AperireListItemColors,
     enabled: Boolean,
     selected: Boolean,
+    leadingContent: (@Composable () -> Unit)?,
+    trailingContent: (@Composable () -> Unit)?,
+    supportingContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource? = null,
-    leadingContent: (@Composable (() -> Float) -> Unit)?,
-    trailingContent: (@Composable (() -> Float) -> Unit)?,
-    supportingContent: (@Composable () -> Unit)?,
     content: @Composable () -> Unit,
 ) {
-    val itemShapes = ListItemDefaults.segmentedShapes(0, 1).copy(shape = shapes.shape, selectedShape = shapes.shape)
-    val highlight = selected && interaction !is ListItemInteraction.Toggleable
-    val background = if (highlight) colors.selectedContainerColor else colors.containerColor
-    val foreground = if (highlight) colors.selectedContentColor else colors.contentColor
-    val leading = if (highlight) colors.selectedLeadingContentColor else colors.leadingContentColor
-    val trailing = if (highlight) colors.selectedTrailingContentColor else colors.trailingContentColor
-    val supporting = if (highlight) colors.selectedSupportingContentColor else colors.supportingContentColor
-    val itemColors = ListItemDefaults.segmentedColors(
-        containerColor = background,
-        disabledContainerColor = colors.containerColor,
-        selectedContainerColor = background,
-        contentColor = foreground,
-        selectedContentColor = foreground,
-        leadingContentColor = leading,
-        selectedLeadingContentColor = leading,
-        trailingContentColor = trailing,
-        selectedTrailingContentColor = trailing,
-        supportingContentColor = supporting,
-        selectedSupportingContentColor = supporting,
+    val itemShapes = ListItemDefaults.shapes(
+        shape = shapes.shape,
+        pressedShape = StandaloneListShape,
+        selectedShape = shapes.shape,
+        focusedShape = shapes.shape,
+        hoveredShape = shapes.shape,
     )
-    val start: (@Composable () -> Unit)? = leadingContent?.let { slot -> { slot { 0f } } }
-    val end: (@Composable () -> Unit)? = trailingContent?.let { slot -> { slot { 0f } } }
+    val highlight = selected && interaction !is ListItemInteraction.Toggleable
+    val itemColors = resolveSettingsItemColors(colors = colors, highlight = highlight)
     val row = modifier.fadeDuringSliderPeek().fillMaxWidth().semantics {
         if (selected) this.selected = true
         when (interaction) {
@@ -82,34 +72,77 @@ internal fun MaterialSettingsItem(
             ListItemInteraction.Static -> Unit
         }
     }
+    val haptics = AperireHaptics.current
+    val currentContent by rememberUpdatedState(content)
+    // Preserve child subtree state when an item toggles between Static and interactive SegmentedListItem overloads.
+    val stableContent = remember { movableContentOf { currentContent() } }
     MaterialTheme(typography = SettingsTypography) {
         when (interaction) {
             ListItemInteraction.Static -> SegmentedListItem(
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,
-                leadingContent = start, trailingContent = end, supportingContent = supportingContent, content = content,
+                leadingContent = leadingContent, trailingContent = trailingContent,
+                supportingContent = supportingContent, content = stableContent,
             )
             is ListItemInteraction.Clickable -> SegmentedListItem(
-                onClick = interaction.onClick, onLongClick = interaction.onLongClick, interactionSource = interactionSource,
+                onClick = {
+                    val onClick = interaction.onClick ?: return@SegmentedListItem
+                    haptics.click()
+                    onClick()
+                },
+                // SegmentedListItem delegates long-press to combinedClickable(hapticFeedbackEnabled = true); avoid duplicate haptics.
+                onLongClick = interaction.onLongClick,
+                interactionSource = interactionSource,
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,
-                leadingContent = start, trailingContent = end, supportingContent = supportingContent, content = content,
+                leadingContent = leadingContent, trailingContent = trailingContent,
+                supportingContent = supportingContent, content = stableContent,
             )
             is ListItemInteraction.Selectable -> SegmentedListItem(
-                selected = interaction.selected, onClick = interaction.onClick, interactionSource = interactionSource,
+                selected = interaction.selected,
+                onClick = {
+                    haptics.click()
+                    interaction.onClick()
+                },
+                interactionSource = interactionSource,
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,
-                leadingContent = start, trailingContent = end, supportingContent = supportingContent, content = content,
+                leadingContent = leadingContent, trailingContent = trailingContent,
+                supportingContent = supportingContent, content = stableContent,
             )
             is ListItemInteraction.Toggleable -> SegmentedListItem(
-                checked = interaction.checked, onCheckedChange = interaction.onCheckedChange, interactionSource = interactionSource,
+                checked = interaction.checked,
+                onCheckedChange = { next ->
+                    haptics.toggle(next)
+                    interaction.onCheckedChange(next)
+                },
+                interactionSource = interactionSource,
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,
-                leadingContent = start, trailingContent = end, supportingContent = supportingContent, content = content,
+                leadingContent = leadingContent, trailingContent = trailingContent,
+                supportingContent = supportingContent, content = stableContent,
             )
         }
     }
 }
+
+@Composable
+private fun resolveSettingsItemColors(
+    colors: AperireListItemColors,
+    highlight: Boolean,
+) = ListItemDefaults.segmentedColors(
+    containerColor = if (highlight) colors.selectedContainerColor else colors.containerColor,
+    disabledContainerColor = colors.containerColor,
+    selectedContainerColor = if (highlight) colors.selectedContainerColor else colors.containerColor,
+    contentColor = if (highlight) colors.selectedContentColor else colors.contentColor,
+    selectedContentColor = if (highlight) colors.selectedContentColor else colors.contentColor,
+    leadingContentColor = if (highlight) colors.selectedLeadingContentColor else colors.leadingContentColor,
+    selectedLeadingContentColor = if (highlight) colors.selectedLeadingContentColor else colors.leadingContentColor,
+    trailingContentColor = if (highlight) colors.selectedTrailingContentColor else colors.trailingContentColor,
+    selectedTrailingContentColor = if (highlight) colors.selectedTrailingContentColor else colors.trailingContentColor,
+    supportingContentColor = if (highlight) colors.selectedSupportingContentColor else colors.supportingContentColor,
+    selectedSupportingContentColor = if (highlight) colors.selectedSupportingContentColor else colors.supportingContentColor,
+)
 
 @Composable
 internal fun SettingsDropdownRow(
@@ -117,10 +150,10 @@ internal fun SettingsDropdownRow(
     subtitle: String?,
     value: String,
     enabled: Boolean,
-    modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)?,
     valueIcon: (@Composable () -> Unit)?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val style = SettingsTypography.labelSmall
     val measurer = rememberTextMeasurer()
@@ -130,20 +163,31 @@ internal fun SettingsDropdownRow(
     }
     val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val budget = maxWidth * ValueWidthFraction
-        val iconWidth = if (valueIcon == null) 0.dp else 24.dp + ValueIconGap
-        val startWidth = if (leading == null) 0.dp else 24.dp + LeadingGap
-        val stacked = valueWidth + iconWidth > budget || titleWidth + startWidth + budget + 48.dp > maxWidth
+        val iconWidth = if (valueIcon == null) 0.dp else ValueIconSlotWidth
+        val startWidth = if (leading == null) 0.dp else LeadingSlotWidth
+        val availableRowWidth = (maxWidth - SettingsRowHorizontalPadding - startWidth - TitleValueMinGap).coerceAtLeast(0.dp)
+        val maxValueFraction = if (subtitle == null) ValueWidthFractionNoSubtitle else ValueWidthFractionWithSubtitle
+        val valueBudget = (maxWidth * maxValueFraction).coerceAtMost(availableRowWidth)
+        val totalValueWidth = valueWidth + iconWidth + ValueMeasureBuffer
+        val stacked = totalValueWidth > valueBudget || titleWidth + totalValueWidth > availableRowWidth
         val valueSlot: @Composable () -> Unit = {
             Row(
-                modifier = if (stacked) Modifier else Modifier.widthIn(max = budget),
+                modifier = if (stacked) Modifier else Modifier.widthIn(max = valueBudget),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (valueIcon != null) {
                     valueIcon()
                     Spacer(Modifier.width(ValueIconGap))
                 }
-                Text(value, style = style, color = color, textAlign = if (stacked) TextAlign.Start else TextAlign.End)
+                Text(
+                    text = value,
+                    style = style,
+                    color = color,
+                    maxLines = if (stacked) Int.MAX_VALUE else 1,
+                    softWrap = stacked,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = if (stacked) TextAlign.Start else TextAlign.End,
+                )
             }
         }
         AperireListItem(

@@ -45,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -70,7 +72,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -105,6 +106,7 @@ import com.dollchestra.aperire.ui.components.book.BookImportOriginStatusGlyph
 import com.dollchestra.aperire.ui.components.book.CoverBlurBackdrop
 import com.dollchestra.aperire.ui.components.book.CoverBlurScrim
 import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
+import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
@@ -117,8 +119,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuColumn
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.rememberPressStateIndication
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -132,6 +132,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ripple
 
 internal object BookDetailDefaults {
     val HeaderCardTopMargin = 8.dp
@@ -200,6 +201,7 @@ private data class BookDetailBackdropKey(
 
 @Stable
 internal class BookDetailCollapseState(
+    progress: MutableFloatState,
     val minSheetTopPx: Float,
     val headerCardTopPx: Float,
     val heroTopPaddingPx: Float,
@@ -217,23 +219,20 @@ internal class BookDetailCollapseState(
     var heroHeightPx by mutableFloatStateOf(0f)
         private set
 
-    var collapseOffsetPx by mutableFloatStateOf(0f)
-        internal set
+    var collapseProgress by progress
+        private set
+
+    var collapseOffsetPx: Float
+        get() = collapseProgress * maxCollapsePx
+        private set(value) {
+            val max = maxCollapsePx
+            collapseProgress = if (max > 0f) (value / max).coerceIn(0f, 1f) else 0f
+        }
 
     private val heroCoverHeightPx: Float = heroCoverWidthPx / BUNKOBON_ASPECT_RATIO
     val coverTargetScale: Float = if (heroCoverHeightPx > 0f) coverSlotHeightPx / heroCoverHeightPx else 1f
     val coverDeltaY: Float = (coverSlotTopPx + coverSlotHeightPx / 2f) - (heroTopPaddingPx + heroCoverHeightPx / 2f)
     val ctaPinnedTopPx: Float = coverSlotTopPx + coverSlotHeightPx - ctaPinnedSizePx
-
-    private var viewportWidthPx: Float = 0f
-
-    val coverDeltaX: Float
-        get() {
-            val coverStartX = ((viewportWidthPx - heroCoverWidthPx) / 2f).coerceAtLeast(0f)
-            val slotW = coverSlotHeightPx * BUNKOBON_ASPECT_RATIO
-            val targetCenterX = coverSlotLeftPx + slotW / 2f
-            return targetCenterX - (coverStartX + heroCoverWidthPx / 2f)
-        }
 
     private val animatable = Animatable(0f)
     private var animationJob: Job? = null
@@ -245,12 +244,6 @@ internal class BookDetailCollapseState(
     val maxCollapsePx: Float
         get() = (heroHeightPx - minSheetTopPx).coerceAtLeast(0f)
 
-    val collapseProgress: Float
-        get() {
-            val max = maxCollapsePx
-            return if (max > 0f) (collapseOffsetPx / max).coerceIn(0f, 1f) else 0f
-        }
-
     val isExpanded: Boolean
         get() = collapseProgress <= COLLAPSE_HANDOFF_EPSILON
 
@@ -258,17 +251,7 @@ internal class BookDetailCollapseState(
         get() = collapseProgress >= 0.72f
 
     fun updateHeroHeight(heightPx: Float) {
-        if (heroHeightPx != heightPx) {
-            heroHeightPx = heightPx
-            val max = maxCollapsePx
-            if (collapseOffsetPx > max) {
-                collapseOffsetPx = max
-            }
-        }
-    }
-
-    fun updateViewportWidth(widthPx: Float) {
-        viewportWidthPx = widthPx
+        heroHeightPx = heightPx
     }
 
     fun cancelAnimation() {
@@ -488,11 +471,6 @@ internal fun BookDetailExpandedTwoPaneStage(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .aperireTopEdgeFade(
-                            scrollOffsetPxProvider = { leftScrollState.value.toFloat() },
-                            headerHeightPxProvider = { topBarBottomPx },
-                            topBarHeightPxProvider = { topBarBottomPx }
-                        )
                         .verticalScroll(leftScrollState)
                 ) {
                     BookDetailTwoPaneHeroViewport(
@@ -726,6 +704,10 @@ internal fun BookDetailSingleCover(
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     val coverAnchorKey = remember(book.id) { bookCoverAnchorKey(book.id) }
     val latestPeekCover by rememberUpdatedState(onPeekCoverBitmap)
+    val activeCoverTransition = LocalActiveCoverTransition.current
+    val handedOffToCarousel by remember(isMultiVolumeSeries, collapseState) {
+        derivedStateOf { isMultiVolumeSeries && collapseState?.isExpanded != false }
+    }
     var coverCoords by remember(book.id) { mutableStateOf<LayoutCoordinates?>(null) }
 
     if (!isMultiVolumeSeries) {
@@ -758,11 +740,11 @@ internal fun BookDetailSingleCover(
                 val scale = if (collapseState != null) lerp(1f, collapseState.coverTargetScale, t) else 1f
                 val shadowProgress = 1f - (t / 0.45f).coerceIn(0f, 1f)
                 val isHiddenForFlight = imageAnchorRegistry.activeHiddenKey == coverAnchorKey
-                val isHandedOffToCarousel = isMultiVolumeSeries && t <= COLLAPSE_HANDOFF_EPSILON
-                alpha = if (isHiddenForFlight || isHandedOffToCarousel) 0f else 1f
+                val isHiddenForCoverFlight = activeCoverTransition?.bookId == book.id &&
+                    activeCoverTransition.hideSourceFaceProvider()
+                alpha = if (isHiddenForFlight || isHiddenForCoverFlight || handedOffToCarousel) 0f else 1f
                 scaleX = scale
                 scaleY = scale
-                translationX = (collapseState?.coverDeltaX ?: 0f) * t
                 translationY = (collapseState?.coverDeltaY ?: 0f) * t
                 shadowElevation = 10.dp.toPx() * shadowProgress
                 ambientShadowColor = Color.Black.copy(alpha = 0.24f * shadowProgress)
@@ -806,6 +788,7 @@ internal fun BookDetailSingleCover(
             BookCover(
                 book = book,
                 skeuomorphic = false,
+                registerCoverAnchor = !handedOffToCarousel,
                 border = BorderStroke(1.dp, borderColor),
                 targetSizePx = heroCoverSizePx,
                 crossfadeMillis = 0,
@@ -841,9 +824,7 @@ internal fun BookDetailCollapsingStage(
             carouselContent ?: {},
             readCtaContent ?: {}
         ),
-        modifier = modifier.onSizeChanged { size ->
-            collapseState.updateViewportWidth(size.width.toFloat())
-        }
+        modifier = modifier,
     ) { measurables, constraints ->
         val heroPlaceable = measurables[BookDetailDefaults.SlotHero].firstOrNull()
             ?.measure(constraints.copy(minHeight = 0))
@@ -876,6 +857,8 @@ internal fun BookDetailCollapsingStage(
 
         val coverW = coverPlaceable?.width?.toFloat() ?: 0f
         val coverStartX = ((constraints.maxWidth - coverW) / 2f).coerceAtLeast(0f)
+        val pinnedCoverWidth = collapseState.coverSlotHeightPx * BUNKOBON_ASPECT_RATIO
+        val pinnedCoverX = collapseState.coverSlotLeftPx + (pinnedCoverWidth - coverW) / 2f
         val coverStartY = collapseState.heroTopPaddingPx
 
         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -895,7 +878,8 @@ internal fun BookDetailCollapsingStage(
             sheetPlaceable?.placeRelative(0, currentSheetTop, zIndex = 2f)
             pinnedCardPlaceable?.placeRelative(0, collapseState.headerCardTopPx.roundToInt(), zIndex = 3f)
             if (!hasCarousel || !isExpanded) {
-                coverPlaceable?.placeRelative(coverStartX.roundToInt(), coverStartY.roundToInt(), zIndex = 4f)
+                val coverX = lerp(coverStartX, pinnedCoverX, progress)
+                coverPlaceable?.placeRelative(coverX.roundToInt(), coverStartY.roundToInt(), zIndex = 4f)
             }
             if (readCtaPlaceable != null && measuredHeroHeight > 0f) {
                 val ctaStartTop = measuredHeroHeight - collapseState.heroBottomPaddingPx - collapseState.ctaHeightPx
@@ -987,7 +971,7 @@ internal fun BookDetailMorphingReadCta(
                     }
                     .clickable(
                         interactionSource = interactionSource,
-                        indication = rememberPressStateIndication(color = contentColor),
+                        indication = ripple(color = contentColor),
                         onClick = onClick
                     )
             ) {
@@ -1954,7 +1938,14 @@ private fun BookDetailMoreDropdownMenu(
     }
     val destructiveActions = buildList {
         if (onReleaseLocalFile != null) {
-            add(AperireMenuAction(releaseLocalFileLabel, onClick = onReleaseLocalFile, icon = AperireIcons.FolderDelete, destructive = true))
+            add(
+                AperireMenuAction(
+                    releaseLocalFileLabel,
+                    onClick = onReleaseLocalFile,
+                    icon = AperireIcons.FolderDelete,
+                    destructive = true,
+                ),
+            )
         }
         if (onRequestRemove != null) {
             add(AperireMenuAction(removeFromShelfLabel, onClick = onRequestRemove, icon = AperireIcons.Delete, destructive = true))

@@ -364,4 +364,57 @@ class BookshelfDragSelectionTest {
         assertTrue(controller.isAutoScrolling)
         assertEquals(-320f, controller.currentAutoScrollVelocityPxPerSec, 0.01f)
     }
+
+    @Test
+    fun controller_ignoresLayoutShiftUnderStationaryFingerBeforeSlop() {
+        val controller = BookshelfDragSelectionController()
+        val items = (1L..6L).map { BookshelfDisplayItem.SingleBook(testBook(it)) }
+        var selection = emptySet<Long>()
+        var crossedCount = 0
+
+        controller.activePointerId = PointerId(11L)
+        controller.latestPointerPosition = Offset(50f, 150f)
+        controller.startFromLongPress(
+            anchorIndex = 0,
+            items = items,
+            currentSelection = selection,
+            onSelectionChange = { selection = it },
+            onDragActiveChange = {},
+        )
+        assertEquals(setOf(1L), selection)
+
+        // Simulate top bar collapsing on selection entry: items shift upward so index 3 now sits under the stationary finger.
+        val shiftedBounds = listOf(
+            DragSelectItemBounds(0, 0f, 20f, 100f, 110f),
+            DragSelectItemBounds(1, 100f, 20f, 200f, 110f),
+            DragSelectItemBounds(2, 200f, 20f, 300f, 110f),
+            DragSelectItemBounds(3, 0f, 115f, 100f, 205f),
+        )
+        controller.updatePointer(
+            position = Offset(51f, 151f),
+            dragActivationSlopPx = 12f,
+            items = items,
+            visibleBounds = shiftedBounds,
+            currentSelection = selection,
+            onSelectionChange = { selection = it },
+            onItemCross = { crossedCount++ },
+        )
+        assertEquals(setOf(1L), selection)
+        assertFalse(controller.isAutoScrollEligible)
+        assertEquals(0, crossedCount)
+
+        // Once the user intentionally drags past touch slop, range selection engages normally.
+        controller.updatePointer(
+            position = Offset(50f, 175f),
+            dragActivationSlopPx = 12f,
+            items = items,
+            visibleBounds = shiftedBounds,
+            currentSelection = selection,
+            onSelectionChange = { selection = it },
+            onItemCross = { crossedCount++ },
+        )
+        assertEquals(setOf(1L, 2L, 3L, 4L), selection)
+        assertTrue(controller.isAutoScrollEligible)
+        assertEquals(1, crossedCount)
+    }
 }

@@ -11,17 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -44,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.AppWarmupCoordinator
 import com.dollchestra.aperire.R
-import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.library.ReadingDayCluster
@@ -67,12 +62,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireBotanicalAtmosphereBac
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBotanicalAtmosphereForeground
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireBotanicalAtmosphereState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -269,7 +260,6 @@ fun HistoryContent(
             }
             actions()
         },
-        featherEnabled = false,
         bottomInset = AperireBottomInset.MainFloatingBar,
         contentWidth = AperireContentWidth.Custom(AdaptiveBreakpoints.EditorialContentMaxWidth),
         contentHorizontalPadding = 0.dp,
@@ -286,13 +276,14 @@ fun HistoryContent(
                 state = listState,
                 contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .aperireTopEdgeFade(
-                        scrollOffsetPxProvider = { listState.headerFeatherScrollOffsetPx() },
-                    )
+                modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "history_stats_hero_card", contentType = "history_stats_hero_card") {
+                    val heroPinnable = LocalPinnableContainer.current
+                    DisposableEffect(heroPinnable) {
+                        val handle = heroPinnable?.pin()
+                        onDispose { handle?.release() }
+                    }
                     HistoryStatsHeroCard(
                         summary = statistics,
                         atmosphereState = atmosphereState,
@@ -352,20 +343,15 @@ fun HistoryContent(
     }
 
     if (showCalendarDialog && hasHistory) {
-        val recordedDays = remember(timeline) {
-            timeline.asSequence().filter { it.nodes.isNotEmpty() }.map { it.dateEpochDay }.toSet()
-        }
-        androidx.compose.runtime.key(recordedDays) {
-            HistoryDatePicker(
-                recordedDays = recordedDays,
-                focusedDay = calendarFocusedEpochDay,
-                onDismiss = { showCalendarDialog = false },
-                onConfirm = { day ->
-                    showCalendarDialog = false
-                    jumpToTimelineDay(day)
-                },
-            )
-        }
+        HistoryCalendarDialog(
+            timeline = timeline,
+            focusedDay = calendarFocusedEpochDay,
+            onDismiss = { showCalendarDialog = false },
+            onSelectDay = { day ->
+                showCalendarDialog = false
+                jumpToTimelineDay(day)
+            },
+        )
     }
 
     pendingPurgeBook?.let { targetBook ->
@@ -399,52 +385,6 @@ private suspend fun scrollToTimelineCluster(
         listState.scrollToItem(preSnapIndex)
     }
     listState.animateScrollToItem(index = targetItemIndex)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HistoryDatePicker(
-    recordedDays: Set<Long>,
-    focusedDay: Long?,
-    onDismiss: () -> Unit,
-    onConfirm: (Long) -> Unit,
-) {
-    val dates = remember(recordedDays) { HistorySelectableDates(recordedDays) }
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = dates.initialMillis(focusedDay),
-        yearRange = dates.yearRange,
-        selectableDates = dates,
-    )
-    val selectedDay = state.selectedDateMillis?.let(dates::recordedDay)
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(enabled = selectedDay != null, onClick = { selectedDay?.let(onConfirm) }) {
-                Text(stringResource(DesignSystemR.string.action_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(DesignSystemR.string.action_cancel)) }
-        },
-    ) {
-        DatePicker(state = state)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-internal class HistorySelectableDates(private val days: Set<Long>) : SelectableDates {
-    private val years = days.mapTo(mutableSetOf()) { LocalDate.ofEpochDay(it).year }
-    val yearRange = years.min()..years.max()
-    private val latest = days.max()
-
-    // DatePicker uses midnight UTC for each local calendar date.
-    fun initialMillis(focusedDay: Long?): Long = TimeUnit.DAYS.toMillis(focusedDay?.takeIf(days::contains) ?: latest)
-
-    fun recordedDay(utcMillis: Long): Long? = Math.floorDiv(utcMillis, TimeUnit.DAYS.toMillis(1)).takeIf(days::contains)
-
-    override fun isSelectableDate(utcTimeMillis: Long): Boolean = recordedDay(utcTimeMillis) != null
-
-    override fun isSelectableYear(year: Int): Boolean = year in years
 }
 
 private fun resolveFocusedEpochDay(

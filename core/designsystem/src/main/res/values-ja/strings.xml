@@ -4,6 +4,10 @@
     <string name="action_cancel">キャンセル</string>
     <string name="action_back">戻る</string>
     <string name="action_reset">デフォルトに戻す</string>
+    <string name="action_clear">クリア</string>
+
+    <string name="text_field_show_secret">表示</string>
+    <string name="text_field_hide_secret">非表示</string>
 
     <string name="search_filter_all">すべて</string>
     <string name="search_filter_clear">%1$sをクリア</string>

@@ -1,13 +1,10 @@
 
 package com.dollchestra.aperire.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -60,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
+import com.dollchestra.aperire.ui.components.hasSystemClipboardOverlay
 import com.dollchestra.aperire.data.diagnostics.AppLog
 import com.dollchestra.aperire.data.diagnostics.DiagnosticPreviewContent
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -121,18 +120,13 @@ fun DiagnosticLogsScreen(
     val currentResources by rememberUpdatedState(resources)
 
     fun copyTextToClipboard(text: String) {
-        runCatching {
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
-            clipboard?.setPrimaryClip(ClipData.newPlainText("Aperire Diagnostics", text))
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        currentResources.getString(R.string.developer_msg_log_copied),
-                    )
-                }
+        val copied = context.copyTextToClipboard("Aperire Diagnostics", text, toastMessage = null)
+        if (copied && !hasSystemClipboardOverlay()) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    currentResources.getString(R.string.developer_msg_log_copied),
+                )
             }
-        }.onFailure { error ->
-            AppLog.w(DiagnosticLogsDefaults.TAG, "Failed to copy diagnostic log", error)
         }
     }
 

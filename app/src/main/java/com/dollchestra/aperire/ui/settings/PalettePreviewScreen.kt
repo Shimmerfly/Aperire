@@ -1,12 +1,7 @@
 
 package com.dollchestra.aperire.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
-import android.util.Log
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -69,6 +64,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.ColorSpecVersion
@@ -83,7 +79,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireColorPickerDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -152,7 +147,7 @@ fun PalettePreviewScreen(
     settings: AppearanceSettings,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     val context = LocalContext.current
     val onCopyColor = remember(context) { { hex: String -> copyColorToClipboard(context, hex) } }
     val currentSeedColor = remember(settings.seedColorHex, context) {
@@ -1196,20 +1191,11 @@ private fun ColorScheme.inverseRoleTiles(): List<RoleTileSpec> = listOf(
 )
 
 private fun copyColorToClipboard(context: Context, hex: String) {
-    runCatching {
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        val clip = ClipData.newPlainText(context.getString(R.string.palette_preview_clipboard_label), hex)
-        clipboard?.setPrimaryClip(clip)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.palette_preview_copied, hex),
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }.onFailure { e ->
-        Log.w(PalettePreviewDefaults.TAG, "Failed to copy color to clipboard", e)
-    }
+    context.copyTextToClipboard(
+        label = context.getString(R.string.palette_preview_clipboard_label),
+        text = hex,
+        toastMessage = context.getString(R.string.palette_preview_copied, hex),
+    )
 }
 
 @Preview(name = "Palette Preview Screen Preview", showBackground = true)

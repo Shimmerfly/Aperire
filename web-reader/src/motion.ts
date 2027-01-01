@@ -1,5 +1,9 @@
-import { isNativePageTurnAnimation, type PageTurnAnimationType } from './types';
+import type { PageTurnAnimationType } from './types';
 import { getViewportWidth } from './utils';
+
+function skipsWebMotion(animType: PageTurnAnimationType): boolean {
+    return animType === 'none' || animType === 'cover' || animType === 'fade' || animType === 'curl';
+}
 
 export interface TransitionOptions {
     duration?: number;
@@ -116,7 +120,7 @@ export function applyDragFollow(
     animType: PageTurnAnimationType,
     baseTranslateY: number = 0
 ): void {
-    if (animType === 'none' || isNativePageTurnAnimation(animType)) return;
+    if (skipsWebMotion(animType)) return;
     bumpStageGeneration(stage);
     cancelActiveAnimations(stage);
     setStageWillChange(stage, 'transform');
@@ -253,7 +257,7 @@ export function executePageTurnTransition(options: PageTurnOptions): Promise<voi
     const toTranslateY = isVerticalAxis ? -toOffsetX : 0;
 
     // cover/fade/curl 由 NativePageTurnController 负责，Web 侧回退时零延迟直达终态
-    if (animType === 'none' || isNativePageTurnAnimation(animType)) {
+    if (skipsWebMotion(animType)) {
         resetAnimationLayers(stage, toTranslateX, toTranslateY);
         onCommitTarget?.(toOffsetX);
         return Promise.resolve();
@@ -321,7 +325,7 @@ export function executeSpringBackTransition(options: SpringBackOptions): Promise
 
     if (isCurrentGeneration && !isCurrentGeneration()) return Promise.resolve();
 
-    if (animType === 'none' || isNativePageTurnAnimation(animType)) {
+    if (skipsWebMotion(animType)) {
         resetAnimationLayers(stage, baseTranslateX, baseTranslateY);
         return Promise.resolve();
     }

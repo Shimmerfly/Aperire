@@ -318,20 +318,20 @@ internal class BookshelfDragSelectionController {
 
         if (!active.hasMovedPastSlop) {
             val delta = position - active.startPointerPosition
-            if (delta.getDistanceSquared() >= dragActivationSlopPx * dragActivationSlopPx) {
-                active.hasMovedPastSlop = true
+            if (delta.getDistanceSquared() < dragActivationSlopPx * dragActivationSlopPx) {
+                // Entering selection mode collapses the top bar and shifts grid content upward under a stationary finger;
+                // require real pointer travel past touch slop before extending the drag-selection range.
+                autoScrollVelocityPxPerSec = 0f
+                isAutoScrolling = false
+                return
             }
-        }
-
-        val targetIndex = hitIndex?.coerceIn(0, items.lastIndex.coerceAtLeast(0)) ?: active.currentIndex
-        if (targetIndex != active.anchorIndex) {
             active.hasMovedPastSlop = true
         }
 
-        val effectiveVelocity = if (active.hasMovedPastSlop) velocity else 0f
-        autoScrollVelocityPxPerSec = effectiveVelocity
-        isAutoScrolling = effectiveVelocity != 0f &&
-            (scrollable == null || scrollable.canScrollInVelocityDirection(effectiveVelocity))
+        val targetIndex = hitIndex?.coerceIn(0, items.lastIndex.coerceAtLeast(0)) ?: active.currentIndex
+        autoScrollVelocityPxPerSec = velocity
+        isAutoScrolling = velocity != 0f &&
+            (scrollable == null || scrollable.canScrollInVelocityDirection(velocity))
 
         if (targetIndex != active.currentIndex && items.isNotEmpty()) {
             active.currentIndex = targetIndex

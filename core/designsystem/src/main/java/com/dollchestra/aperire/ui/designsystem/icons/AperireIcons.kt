@@ -145,7 +145,6 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMemory
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMenu
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMenuBook
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMerge
-import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMoreHoriz
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMoreVert
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolMyLocation
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolNewReleases
@@ -221,6 +220,8 @@ import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTravelExpl
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTroubleshoot
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolTune
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUndo
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUnfoldLess
+import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUnfoldMore
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUpgrade
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolUpload
 import com.dollchestra.aperire.ui.designsystem.icons.symbols.getSymbolViewAgenda
@@ -373,7 +374,6 @@ object AperireIcons {
     val Menu: ImageVector get() = getSymbolMenu()
     val MenuBook: ImageVector get() = getSymbolMenuBook()
     val Merge: ImageVector get() = getSymbolMerge()
-    val MoreHoriz: ImageVector get() = getSymbolMoreHoriz()
     val MoreVert: ImageVector get() = getSymbolMoreVert()
     val MyLocation: ImageVector get() = getSymbolMyLocation()
     val NewReleases: ImageVector get() = getSymbolNewReleases()
@@ -449,6 +449,8 @@ object AperireIcons {
     val Troubleshoot: ImageVector get() = getSymbolTroubleshoot()
     val Tune: ImageVector get() = getSymbolTune()
     val Undo: ImageVector get() = getSymbolUndo()
+    val UnfoldLess: ImageVector get() = getSymbolUnfoldLess()
+    val UnfoldMore: ImageVector get() = getSymbolUnfoldMore()
     val Upgrade: ImageVector get() = getSymbolUpgrade()
     val Upload: ImageVector get() = getSymbolUpload()
     val ViewAgenda: ImageVector get() = getSymbolViewAgenda()

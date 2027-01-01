@@ -31,7 +31,15 @@
     <string name="history_calendar_month_empty">今月の読書記録はありません</string>
     <string name="history_calendar_prev_month">先月</string>
     <string name="history_calendar_next_month">来月</string>
+    <string name="history_calendar_prev_year">前年</string>
+    <string name="history_calendar_next_year">翌年</string>
     <string name="history_calendar_jump_month">月を選択</string>
+    <string name="history_calendar_switch_to_input">日付を入力</string>
+    <string name="history_calendar_switch_to_calendar">カレンダーから選択</string>
+    <string name="history_calendar_input_label">日付</string>
+    <string name="history_calendar_input_format_error">YYYY-MM-DD 形式で入力してください</string>
+    <string name="history_calendar_input_no_record">この日の読書記録はありません</string>
+    <string name="history_calendar_input_range">記録期間：%1$s – %2$s</string>
     <string name="history_calendar_day_summary">%1$s · %2$s</string>
     <string name="history_locator_placeholder">本・章・日付で移動…</string>
     <string name="history_locator_filter_time">時間帯</string>

@@ -1,7 +1,6 @@
 package com.dollchestra.aperire.ui.settings
 
 import android.graphics.Typeface
-import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -17,6 +16,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -128,8 +129,8 @@ fun CustomCssEditorScreen(
     modifier: Modifier = Modifier,
     viewModel: ReaderSettingsViewModel = viewModel()
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbarHostState = remember { SnackbarHostState() }
     val isDark = MaterialTheme.colorScheme.isDark
     val colorScheme = remember(isDark) {
         if (isDark) SchemeDarcula() else SchemeEclipse()
@@ -153,19 +154,17 @@ fun CustomCssEditorScreen(
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.cssSaveEvent.collect { event ->
-                when (event) {
-                    CssSaveResult.Saved -> {
-                        Toast.makeText(context, savedToastMessage, Toast.LENGTH_SHORT).show()
-                    }
+                val message = when (event) {
+                    CssSaveResult.Saved -> savedToastMessage
                     CssSaveResult.Reset -> {
                         currentDraft = DEFAULT_CSS_TEMPLATE
                         editorHolder.editor?.setText(DEFAULT_CSS_TEMPLATE)
-                        Toast.makeText(context, resetToastMessage, Toast.LENGTH_SHORT).show()
+                        resetToastMessage
                     }
-                    CssSaveResult.Error -> {
-                        Toast.makeText(context, saveFailedToastMessage, Toast.LENGTH_SHORT).show()
-                    }
+                    CssSaveResult.Error -> saveFailedToastMessage
                 }
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
             }
         }
     }
@@ -191,6 +190,7 @@ fun CustomCssEditorScreen(
         title = stringResource(R.string.css_editor_title),
         onBack = onBack,
         contentWidth = AperireContentWidth.FullBleed,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         actions = {
             IconButton(
                 onClick = { viewModel.resetCustomCss() },

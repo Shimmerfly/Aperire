@@ -3,10 +3,7 @@
 package com.dollchestra.aperire.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,12 +21,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -41,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -54,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -64,15 +62,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTabPager
+import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
@@ -127,7 +127,8 @@ import kotlinx.coroutines.flow.map
 private const val DOCK_HIDE_SLIDE_DIVISOR = 3f
 private const val DOCK_SELECTION_HIDE_SCALE = 0.92f
 private const val DOCK_HIDE_UNPLACE_THRESHOLD = 0.99f
-private val DOCK_SEARCH_INPUT_SPACING = 8.dp
+private val DOCK_SEARCH_INPUT_SPACING = 6.dp
+private val DOCK_SEARCH_LEADING_PADDING = 4.dp
 private val DOCK_SEARCH_TRAILING_PADDING = 12.dp
 private val DOCK_SEARCH_STRIP_ITEM_SPACING = 8.dp
 private val DOCK_SELECTION_HIDE_SLIDE = 20.dp
@@ -267,18 +268,27 @@ fun MainScreen(
     LaunchedEffect(isSplashCleared, isBookshelfInitialRevealDone) {
         if (!isSplashCleared || !isBookshelfInitialRevealDone) return@LaunchedEffect
         AppWarmupCoordinator.onStartupRevealCompleted(context)
+        historyViewModel.warmupTimeline()
     }
 
     val focusManager = LocalFocusManager.current
-
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val currentIsTopActiveProvider by rememberUpdatedState(isTopActiveProvider)
     val backPolicy = MainBackNavigationPolicy(
         selectedTab = selectedTab,
         isSearchOpen = isSearchActive,
     )
-    val onSearchClose: () -> Unit = remember(bookshelfViewModel, historyViewModel, discoverViewModel) {
+    val onSearchClose: () -> Unit = remember(
+        bookshelfViewModel,
+        historyViewModel,
+        discoverViewModel,
+        focusManager,
+        keyboardController,
+    ) {
         {
+            keyboardController?.hide()
+            focusManager.clearFocus(force = true)
             isSearchActive = false
             when (currentSelectedTab) {
                 MainNavTab.Bookshelf -> bookshelfViewModel.clearSearch()
@@ -609,7 +619,11 @@ fun MainScreen(
         mainScreenAlphaProvider = mainScreenAlphaProvider,
         navBarHideProgressProvider = navBarHideProgressProvider,
     ) {
-        MainTabPages(selectedTab = selectedTab) { tab ->
+        MainTabPages(
+            selectedTab = selectedTab,
+            visibleTabs = visibleTabs,
+            prewarmAdjacentPages = isSplashCleared && isBookshelfInitialRevealDone,
+        ) { tab ->
             val isVisibleProvider: () -> Boolean = remember(tab) { { tab == selectedTabState.value } }
             val isTabAmbientActive by remember(tab, selectedTab, currentIsTopActiveProvider) {
                 derivedStateOf {
@@ -626,8 +640,12 @@ fun MainScreen(
                         isVisibleProvider = { true },
                     )
             ) {
+                val parentAnchorVisible = LocalCoverAnchorVisibleProvider.current
+                val tabAnchorVisibleProvider = remember(parentAnchorVisible, isVisibleProvider) {
+                    { parentAnchorVisible() && isVisibleProvider() }
+                }
                 CompositionLocalProvider(
-                    LocalCoverAnchorVisibleProvider provides isVisibleProvider,
+                    LocalCoverAnchorVisibleProvider provides tabAnchorVisibleProvider,
                     LocalMainSearchBar provides LocalMainSearchBar.current.takeIf { tab == selectedTab },
                     LocalMainSearchAction provides LocalMainSearchAction.current.takeIf { tab == selectedTab },
                 ) {
@@ -883,20 +901,19 @@ private fun prepareBookNavigation(
 internal fun MainTabPages(
     selectedTab: MainNavTab,
     modifier: Modifier = Modifier,
+    visibleTabs: List<MainNavTab> = MainNavTab.entries,
+    prewarmAdjacentPages: Boolean = false,
     content: @Composable (MainNavTab) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    AnimatedContent(
-        targetState = selectedTab,
-        modifier = modifier.fillMaxSize(),
-        transitionSpec = {
-            val direction = if (targetState.ordinal > initialState.ordinal) SlideDirection.Start else SlideDirection.End
-            val slide = motion.defaultSpatialSpec<IntOffset>()
-            (slideIntoContainer(direction, slide) togetherWith slideOutOfContainer(direction, slide)).using(null)
-        },
-        label = "main_tab_pages",
+    AperireTabPager(
+        selectedTab = selectedTab,
+        tabs = visibleTabs,
+        beyondViewportPageCount = if (prewarmAdjacentPages) 1 else 0,
+        modifier = modifier,
     ) { tab ->
-        content(tab)
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            content(tab)
+        }
     }
 }
 
@@ -909,17 +926,18 @@ private fun MainNavigationBar(
     bookCount: Int,
     selectedTab: MainNavTab,
     visibleTabs: List<MainNavTab>,
-    modifier: Modifier = Modifier,
     onTabSelected: (MainNavTab) -> Unit,
     onTabPrewarm: (MainNavTab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = AperireHaptics.current
+    val currentOnTabPrewarm by rememberUpdatedState(onTabPrewarm)
     NavigationBar(modifier = modifier) {
         visibleTabs.forEach { tab ->
             key(tab) {
                 val source = remember { MutableInteractionSource() }
                 val pressed by source.collectIsPressedAsState()
-                LaunchedEffect(pressed) { if (pressed) onTabPrewarm(tab) }
+                LaunchedEffect(pressed) { if (pressed) currentOnTabPrewarm(tab) }
                 NavigationBarItem(
                     selected = tab == selectedTab,
                     onClick = {
@@ -968,13 +986,18 @@ private fun MainSearchBar(
     searchState: DockSearchInputState,
     autoFocusOnOpen: Boolean,
     modifier: Modifier = Modifier,
-    trailingContent: (@Composable RowScope.() -> Unit)?,
-    accessoryContent: (@Composable RowScope.() -> Unit)?,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    accessoryContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
-    val query = searchState.query
+    val textFieldState = rememberSyncedTextFieldState(
+        value = searchState.query,
+        onValueChange = searchState.onQueryChange,
+    )
+    val latestOnSubmit by rememberUpdatedState(searchState.onSubmit)
     LaunchedEffect(autoFocusOnOpen) {
         if (autoFocusOnOpen) focusRequester.requestFocus()
     }
@@ -982,30 +1005,37 @@ private fun MainSearchBar(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 4.dp)
-                .background(colors.surfaceContainerHigh, CircleShape).padding(end = DOCK_SEARCH_TRAILING_PADDING),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .background(colors.surfaceContainerHigh, CircleShape)
+                .padding(start = DOCK_SEARCH_LEADING_PADDING, end = DOCK_SEARCH_TRAILING_PADDING),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DOCK_SEARCH_INPUT_SPACING),
         ) {
-            IconButton(onClick = searchState.onClose, modifier = Modifier.size(48.dp)) {
+            IconButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus(force = true)
+                    searchState.onClose()
+                },
+            ) {
                 Icon(AperireIcons.ArrowBack, contentDescription = stringResource(R.string.search_close))
             }
             BasicTextField(
-                value = query,
-                onValueChange = searchState.onQueryChange,
-                singleLine = true,
+                state = textFieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        searchState.onSubmit()
-                        focusManager.clearFocus()
-                    },
-                ),
-                decorationBox = { innerTextField ->
+                onKeyboardAction = {
+                    latestOnSubmit()
+                    focusManager.clearFocus()
+                },
+                decorator = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
+                        if (textFieldState.text.isEmpty()) {
                             Text(
                                 text = searchState.placeholder,
                                 style = MaterialTheme.typography.bodyLarge,

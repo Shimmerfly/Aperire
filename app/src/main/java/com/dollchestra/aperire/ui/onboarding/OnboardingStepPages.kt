@@ -6,10 +6,11 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -57,10 +58,9 @@ import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.CloudServiceType
-import com.dollchestra.aperire.domain.system.DarkModePreference
+import com.dollchestra.aperire.ui.components.DarkModeButtonGroup
 import com.dollchestra.aperire.ui.components.cloud.CloudDirectoryListSection
 import com.dollchestra.aperire.ui.components.cloud.DirectoryListSection
-import com.dollchestra.aperire.ui.components.icon
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
@@ -72,7 +72,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemSubtitle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemTitle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -208,7 +207,7 @@ internal fun OnboardingWelcomeStep(
                 .fillMaxWidth()
                 .height(OnboardingStepDefaults.WelcomeMonographStageHeight)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     onClick = onNudgeMonograph,
                 ),
@@ -289,9 +288,10 @@ internal fun OnboardingWelcomeStep(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             OnboardingStepDefaults.SupportedFormats.forEachIndexed { index, format ->
                 if (index > 0) {
@@ -299,6 +299,8 @@ internal fun OnboardingWelcomeStep(
                         text = "/",
                         style = MaterialTheme.typography.labelSmall,
                         color = colorScheme.outlineVariant,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 Text(
@@ -308,6 +310,8 @@ internal fun OnboardingWelcomeStep(
                     ),
                     fontWeight = FontWeight.SemiBold,
                     color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -384,7 +388,7 @@ internal fun OnboardingAppearanceStep(
     onSpecimenSlotCenterY: (Float) -> Unit,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     val context = LocalContext.current
     var showCustomColorDialog by remember { mutableStateOf(false) }
 
@@ -414,13 +418,9 @@ internal fun OnboardingAppearanceStep(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AperireSectionHeader(title = stringResource(R.string.appearance_theme_mode))
-            AperireButtonGroup(
-                items = DarkModePreference.entries,
-                selectedItem = settings.darkMode,
-                onSelectItem = { onAction(OnboardingAction.SelectDarkMode(it)) },
-                itemIcon = { it.icon },
-                itemLabel = { stringResource(it.labelRes) },
-                modifier = Modifier.fillMaxWidth(),
+            DarkModeButtonGroup(
+                selectedMode = settings.darkMode,
+                onSelectMode = { onAction(OnboardingAction.SelectDarkMode(it)) },
             )
         }
 
@@ -971,7 +971,7 @@ internal fun OnboardingStoragePermissionsStep(
     uiState: OnboardingUiState,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     val configuredCloudServices = remember(uiState.accountsState) {
         CloudServiceType.entries.filterTo(LinkedHashSet()) { it.isConfiguredIn(uiState.accountsState) }
     }

@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,9 +14,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -42,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h915dp-xxhdpi")
@@ -163,11 +170,55 @@ class MainScreenContentUiTest {
     }
 
     @Test
-    fun bookshelfAndHistoryUseMatchingSlideAndRebound() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun adjacentHistoryArtworkStaysInsideItsPageBeforeAndAfterTabSwitch() {
         var selected by mutableStateOf(MainNavTab.Bookshelf)
         composeRule.setContent {
             AperireTheme {
-                MainTabPages(selectedTab = selected) { tab ->
+                MainTabPages(
+                    selectedTab = selected,
+                    visibleTabs = listOf(MainNavTab.Bookshelf, MainNavTab.History),
+                    prewarmAdjacentPages = true,
+                    modifier = Modifier.testTag("pages"),
+                ) { tab ->
+                    if (tab == MainNavTab.History) {
+                        Box(Modifier.fillMaxSize().drawBehind {
+                            drawRect(Color.Red, topLeft = Offset(-size.width / 2f, 0f), size = size)
+                        })
+                    } else {
+                        Box(Modifier.fillMaxSize().background(Color.White))
+                    }
+                }
+            }
+        }
+        fun pagePixels() = composeRule.onNodeWithTag("pages").captureToImage().toPixelMap()
+        fun assertPlainShelf() {
+            val pixels = pagePixels()
+            assertTrue(pixels[pixels.width * 3 / 4, pixels.height / 2] == Color.White)
+        }
+        assertPlainShelf()
+        composeRule.runOnIdle { selected = MainNavTab.History }
+        val history = pagePixels()
+        assertTrue(history[history.width / 4, history.height / 2] == Color.Red)
+        composeRule.runOnIdle { selected = MainNavTab.Bookshelf }
+        assertPlainShelf()
+    }
+
+    @Test
+    fun bookshelfAndHistoryUseMatchingSlideAndRebound() {
+        var selected by mutableStateOf(MainNavTab.Bookshelf)
+        var historyDisposeCount = 0
+        composeRule.setContent {
+            AperireTheme {
+                MainTabPages(
+                    selectedTab = selected,
+                    prewarmAdjacentPages = true,
+                ) { tab ->
+                    if (tab == MainNavTab.History) {
+                        androidx.compose.runtime.DisposableEffect(Unit) {
+                            onDispose { historyDisposeCount += 1 }
+                        }
+                    }
                     Box(Modifier.fillMaxSize().testTag(tab.name))
                 }
             }
@@ -192,6 +243,7 @@ class MainScreenContentUiTest {
         history.indices.forEach { frame ->
             assertTrue("Asymmetric page offset at frame $frame", abs(history[frame] + bookshelf[frame]) < 1f)
         }
+        assertTrue("Pinned History tab must not be disposed on tab switch", historyDisposeCount == 0)
     }
 
     @Test
@@ -211,26 +263,41 @@ class MainScreenContentUiTest {
         }
         val home = MainNavTab.Bookshelf
         val resting = bounds(home)
+
+        // Adjacent tab slide + interruptible mid-flight reversal (must NOT snap/flash back to 0)
+        composeRule.mainClock.autoAdvance = false
+        selected = MainNavTab.History
+        advanceFrames(5)
+        assertTrue(
+            "Forward: ${bounds(home)} / ${bounds(MainNavTab.History)}",
+            bounds(home).left < resting.left && bounds(MainNavTab.History).left > resting.left,
+        )
+        assertTrue(abs((bounds(home).right - bounds(MainNavTab.History).left).value) < 1f)
+        // Interrupt mid-flight back to home: must remain smoothly moving, never flash directly to resting
+        selected = home
+        advanceFrames(2)
+        assertTrue("Interrupted reversal should not flash back to resting", bounds(home).left < resting.left)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(bounds(home) == resting)
+
+        // Full slide to History and Settings and smooth return back to home
         for (tab in listOf(MainNavTab.History, MainNavTab.Settings)) {
-            composeRule.mainClock.autoAdvance = false
-            selected = tab
-            advanceFrames(5)
-            assertTrue("Forward: ${bounds(home)} / ${bounds(tab)}", bounds(home).left < resting.left && bounds(tab).left > resting.left)
-            assertTrue(abs((bounds(home).right - bounds(tab).left).value) < 1f)
             composeRule.mainClock.autoAdvance = true
+            selected = tab
             composeRule.waitForIdle()
             assertTrue(bounds(tab) == resting)
+
             composeRule.mainClock.autoAdvance = false
             selected = home
             advanceFrames(4)
-            assertTrue("Return: ${bounds(home)} / ${bounds(tab)}", bounds(home).left < resting.left && bounds(tab).left > resting.left)
+            assertTrue("Return should be moving right from $tab", bounds(tab).left > resting.left)
             selected = tab
             composeRule.mainClock.advanceTimeByFrame()
             selected = home
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
             assertTrue(bounds(home) == resting)
-            composeRule.onNodeWithTag(tab.name).assertDoesNotExist()
         }
     }
 

@@ -46,7 +46,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -158,7 +157,7 @@ fun StorageSettingsContent(
     onAction: (StorageSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-) = AperireSettingsStyle {
+) {
     val isOperationIdle = uiState.isIdle
     val isActionEnabled = isOperationIdle || uiState.operation is StorageOperationState.CalculatingStorage
     val isAutoBackupRunning = uiState.isAutoBackupRunning

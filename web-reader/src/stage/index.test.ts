@@ -1333,18 +1333,28 @@ describe('StageManager Async Initialization, stageEpoch Guard & Seek Race Elimin
             data: { forward: false, tapFractionX: 0.5, tapFractionY: 0.5 }
         });
 
-        // Slide mode at page 1 of chapter 1: boundary backward routes to PAGE_TURN_REQUEST while mid-chapter forward stays in Web
+        // Slide mode at page 1 of chapter 1: both boundary backward and mid-chapter forward route to PAGE_TURN_REQUEST
         harness.outboundEvents.length = 0;
         readerStore.update('layout', { mode: 'paged', animation: 'slide', progression: 'ltr' });
         manager.handleDragEnd(220, 120);
         manager.handleDragEnd(-220, 120);
 
         expect(turnPrevSpy).not.toHaveBeenCalled();
-        expect(turnNextSpy).toHaveBeenCalledTimes(1);
+        expect(turnNextSpy).not.toHaveBeenCalled();
         expect(harness.outboundEvents).toContainEqual({
             type: 'PAGE_TURN_REQUEST',
             data: { forward: false, tapFractionX: 0.5, tapFractionY: 0.5 }
         });
+        expect(harness.outboundEvents).toContainEqual({
+            type: 'PAGE_TURN_REQUEST',
+            data: { forward: true, tapFractionX: 0.5, tapFractionY: 0.5 }
+        });
+
+        // None mode stays in Web
+        harness.outboundEvents.length = 0;
+        readerStore.update('layout', { mode: 'paged', animation: 'none', progression: 'ltr' });
+        manager.handleDragEnd(-220, 120);
+        expect(turnNextSpy).toHaveBeenCalledTimes(1);
 
         turnNextSpy.mockRestore();
         turnPrevSpy.mockRestore();

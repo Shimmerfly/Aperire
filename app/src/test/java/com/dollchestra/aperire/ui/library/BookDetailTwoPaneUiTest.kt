@@ -2,12 +2,16 @@ package com.dollchestra.aperire.ui.library
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -16,6 +20,7 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.ReadingProgress
+import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,6 +64,30 @@ class BookDetailTwoPaneUiTest {
             charset = "UTF-8"
         )
     )
+
+    @Test
+    fun descriptionToggleOnlyAppearsWhenCollapsedTextIsTruncated() {
+        val fourLines = "One\nTwo\nThree\nFour"
+        val description = mutableStateOf(fourLines)
+        val expanded = mutableStateOf(false)
+        val expand = context.getString(R.string.book_detail_expand_description)
+        val collapse = context.getString(R.string.book_detail_collapse_description)
+        composeRule.setContent {
+            AperireTheme {
+                BookDescriptionRow(description.value, expanded.value) { expanded.value = !expanded.value }
+            }
+        }
+
+        composeRule.onNodeWithText(fourLines).assertHasNoClickAction()
+        composeRule.onNodeWithText(expand).assertDoesNotExist()
+        composeRule.runOnIdle { description.value = "$fourLines\nFive" }
+        composeRule.onNodeWithText(expand).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(collapse).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(expand).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.runOnIdle { description.value = "Brief" }
+        composeRule.onNodeWithText("Brief").assertHasNoClickAction()
+        composeRule.onNodeWithText(collapse).assertDoesNotExist()
+    }
 
     @Test
     fun tabletLandscape_topBarScopedToLeftPaneAndRightPanelAlignsToTop() {

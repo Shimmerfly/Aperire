@@ -1,8 +1,5 @@
 package com.dollchestra.aperire.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
+import com.dollchestra.aperire.ui.components.hasSystemClipboardOverlay
 import com.dollchestra.aperire.data.diagnostics.AppLog
 import com.dollchestra.aperire.domain.system.ReaderMemoryConfig
 import com.dollchestra.aperire.domain.system.ReaderMemoryPolicy
@@ -41,7 +40,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -95,16 +93,11 @@ fun DeveloperOptionsScreen(
             viewModel.uiEvents.collect { event ->
                 when (event) {
                     is DeveloperOptionsUiEvent.CopyToClipboard -> {
-                        runCatching {
-                            val clipboard = context.getSystemService(ClipboardManager::class.java)
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("Aperire Diagnostics", event.text))
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar(currentResources.getString(event.feedbackRes))
-                                }
+                        val copied = context.copyTextToClipboard("Aperire Diagnostics", event.text, toastMessage = null)
+                        if (copied && !hasSystemClipboardOverlay()) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(currentResources.getString(event.feedbackRes))
                             }
-                        }.onFailure { error ->
-                            AppLog.w(DeveloperOptionsDefaults.TAG, "Failed to copy diagnostic summary", error)
                         }
                     }
 
@@ -157,7 +150,7 @@ fun DeveloperOptionsContent(
     snackbarHostState: SnackbarHostState,
     onAction: (DeveloperOptionsAction) -> Unit,
     modifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     val context = LocalContext.current
     var showResetEngineDialog by remember { mutableStateOf(false) }
     var showResetPrefsDialog by remember { mutableStateOf(false) }

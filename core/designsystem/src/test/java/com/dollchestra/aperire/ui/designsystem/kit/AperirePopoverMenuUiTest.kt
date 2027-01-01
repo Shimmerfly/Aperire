@@ -392,4 +392,65 @@ class AperirePopoverMenuUiTest {
         assertEquals("B", selected)
         assertEquals(false, expanded)
     }
+
+    @Test
+    fun singleChoiceMenuGroupAlignsSelectedAndUnselectedLabels() {
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    AperirePopoverMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = listOf("Selected Option", "Unselected Option"),
+                            selectedOption = "Selected Option",
+                            onSelect = {},
+                            labelProvider = { it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val selectedLeft = composeRule.onNodeWithText("Selected Option").fetchSemanticsNode().boundsInRoot.left
+        val unselectedLeft = composeRule.onNodeWithText("Unselected Option").fetchSemanticsNode().boundsInRoot.left
+        assertEquals(selectedLeft, unselectedLeft, 0.5f)
+    }
+
+    @Test
+    fun menuPositionRemainsFrozenWhileClosingWhenAnchorShifts() {
+        var frozen = false
+        lateinit var provider: AperireMenuPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                provider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.End,
+                    isFrozen = { frozen },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val windowSize = IntSize(1080, 1920)
+        val menuSize = IntSize(400, 300)
+        val initialPosition = provider.calculatePosition(
+            anchorBounds = IntRect(600, 300, 960, 380),
+            windowSize = windowSize,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        frozen = true
+        val closingPosition = provider.calculatePosition(
+            anchorBounds = IntRect(600, 1650, 960, 1730),
+            windowSize = windowSize,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        assertEquals(initialPosition, closingPosition)
+        assertEquals(false, provider.isAbove())
+    }
 }

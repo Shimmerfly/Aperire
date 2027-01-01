@@ -6,11 +6,12 @@ import android.content.res.Resources
 import android.net.Uri
 import android.view.View
 import android.view.ViewTreeObserver
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,13 +66,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -83,7 +82,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dollchestra.aperire.R
-import com.dollchestra.aperire.data.AppDataRegistry
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
+import com.dollchestra.aperire.ui.components.showToast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,7 +102,6 @@ import com.dollchestra.aperire.domain.reader.BookSearchOptions
 import com.dollchestra.aperire.domain.reader.BookSearchState
 import com.dollchestra.aperire.domain.reader.ChapterSeekMode
 import com.dollchestra.aperire.domain.reader.ChineseConversionMode
-import com.dollchestra.aperire.domain.reader.DEFAULT_DOCK_ACTION_ORDER
 import com.dollchestra.aperire.domain.reader.JumpTrailDisplayMode
 import com.dollchestra.aperire.domain.reader.PageMode
 import com.dollchestra.aperire.domain.reader.ReaderDockAction
@@ -121,12 +120,10 @@ import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.domain.reader.TtsPlaybackStatus
 import com.dollchestra.aperire.domain.reader.UserFootnotePatchDto
 import com.dollchestra.aperire.domain.reader.WritingMode
-import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchor
 import com.dollchestra.aperire.ui.components.book.BookImagePreview
 import com.dollchestra.aperire.ui.components.book.BookImageViewer
-import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
@@ -134,20 +131,25 @@ import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgres
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.navigation.findActivity
 import com.dollchestra.aperire.ui.reader.chrome.BookmarkNoteEditorSheet
-import com.dollchestra.aperire.ui.reader.chrome.DockActionItem
 import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorRequest
 import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorSheet
-import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnPanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderAppearancePanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderAppearancePanelActions
+import com.dollchestra.aperire.ui.reader.chrome.ReaderAppearancePanelState
 import com.dollchestra.aperire.ui.reader.chrome.ReaderAutoTurnSheet
 import com.dollchestra.aperire.ui.reader.chrome.formatAutoScrollLinesPerSec
-import com.dollchestra.aperire.ui.reader.chrome.ReaderBrightnessPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderBottomBarMode
+import com.dollchestra.aperire.ui.reader.chrome.ReaderDeckNavCallbacks
+import com.dollchestra.aperire.ui.reader.chrome.ReaderDeckProgressData
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDock
 import com.dollchestra.aperire.ui.reader.chrome.ReaderDockPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderFootnotePopoverOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderJumpTrailOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationSheet
 import com.dollchestra.aperire.ui.reader.chrome.ReaderNavigationTab
+import com.dollchestra.aperire.ui.reader.chrome.ReaderPlaybackPanel
+import com.dollchestra.aperire.ui.reader.chrome.ReaderPlaybackPanelCallbacks
+import com.dollchestra.aperire.ui.reader.chrome.ReaderPlaybackTab
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchCapsuleFlightOverlay
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchDockContent
 import com.dollchestra.aperire.ui.reader.chrome.ReaderSearchSheet
@@ -157,10 +159,12 @@ import com.dollchestra.aperire.ui.reader.chrome.ReaderSideEdgeRails
 import com.dollchestra.aperire.ui.reader.chrome.SideEdgeTokens
 import com.dollchestra.aperire.ui.reader.chrome.ReaderStatusBarMetrics
 import com.dollchestra.aperire.ui.reader.chrome.ReaderStatusBarOverlay
+import com.dollchestra.aperire.ui.reader.chrome.ReaderToolGridItem
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTopBar
+import com.dollchestra.aperire.ui.reader.chrome.ReaderTopBarActions
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsDockContent
-import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsPanel
 import com.dollchestra.aperire.ui.reader.chrome.ReaderTtsSheet
+import com.dollchestra.aperire.ui.reader.engine.LocalReaderContentInsets
 import com.dollchestra.aperire.ui.reader.engine.LocalSnapshotObstructionTracker
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvas
 import com.dollchestra.aperire.ui.reader.engine.ReaderCanvasState
@@ -178,6 +182,8 @@ import kotlinx.coroutines.launch
 private val SCROLL_EDGE_FADE_SIZE = 28.dp
 private const val ONLINE_LOADING_DELAY_MS = 250L
 private const val TTS_DOCK_HANDOFF_TIMEOUT_MS = 1_500L
+private const val CHROME_SCRIM_ALPHA_LIGHT = 0.10f
+private const val CHROME_SCRIM_ALPHA_DARK = 0.24f
 
 // region 1. Entry & Orchestration
 @Composable
@@ -196,7 +202,7 @@ fun ReaderScreen(
     isCoverFlightActive: Boolean = false,
     isTransitionTargetVisible: Boolean = true,
     isParentTransitioning: Boolean = false,
-    onCoverChapterChanged: (Boolean) -> Unit = {},
+    onReaderPageChanged: (ReaderUiState) -> Unit = {},
     appDarkTheme: Boolean? = null,
     onInitialContentReady: () -> Unit = {},
 ) {
@@ -270,6 +276,7 @@ fun ReaderScreen(
     var showAutoTurnSpeedHud by remember { mutableStateOf(false) }
     var pendingTtsDockHandoff by remember { mutableStateOf(false) }
     var isSearchSheetDismissingToDock by remember { mutableStateOf(false) }
+    var isSliderPeeking by remember { mutableStateOf(false) }
     val searchCapsuleFlightState = rememberReaderSearchCapsuleFlightState()
 
     LaunchedEffect(autoTurnSpeedHudEpoch) {
@@ -299,6 +306,9 @@ fun ReaderScreen(
     LaunchedEffect(chromeMode) {
         if (chromeMode !is ReaderChromeMode.Modal.Search) {
             isSearchSheetDismissingToDock = false
+        }
+        if (chromeMode !is ReaderChromeMode.Controls) {
+            isSliderPeeking = false
         }
     }
 
@@ -369,6 +379,9 @@ fun ReaderScreen(
         ReaderChromeControlsActions(
             onToggleBookmark = viewModel::toggleBookmarkAtCurrentOffset,
             onCycleThemeMode = viewModel::cycleThemeMode,
+            onSelectTheme = viewModel::selectTheme,
+            onUpdateFontSizeSp = viewModel::updateFontSizeSp,
+            onCycleQuickFontPreset = viewModel::cycleQuickFontPreset,
             onTogglePageMode = viewModel::togglePageMode,
             onJumpBack = viewModel::jumpBack,
             onToggleBookStyle = viewModel::toggleBookStyle,
@@ -382,7 +395,6 @@ fun ReaderScreen(
             onSwitchChapter = { index, offset ->
                 viewModel.switchChapter(chapterIndex = index, targetCharOffset = offset, isJump = false)
             },
-            onUpdateDockActionOrder = viewModel::updateDockActionOrder,
             onToggleAutoTurnRunning = {
                 val nextRunning = !viewModel.autoTurnState.value.isRunning
                 viewModel.setAutoTurnRunning(nextRunning)
@@ -496,7 +508,6 @@ fun ReaderScreen(
 
     ReadingThemeProvider(settings = settings) {
         val readingColors = LocalReadingColors.current
-        val clipboardManager = LocalClipboardManager.current
         val resources = LocalResources.current
 
         val isCoverChapter = when (uiState.contentState) {
@@ -578,13 +589,12 @@ fun ReaderScreen(
                         val selectedText = (chromeMode as? ReaderChromeMode.TextSelection)
                             ?.event?.selectedText.orEmpty()
                         if (selectedText.isNotBlank()) {
-                            clipboardManager.setText(AnnotatedString(selectedText))
                             haptics.confirm()
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.reader_selection_copied_toast),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            context.copyTextToClipboard(
+                                label = "reader_selection",
+                                text = selectedText,
+                                toastMessage = resources.getString(R.string.reader_selection_copied_toast),
+                            )
                         }
                         chromeMode = chromeMode.reduce(ChromeEvent.ClearSelection)
                         engineController?.clearSelection()
@@ -599,8 +609,14 @@ fun ReaderScreen(
             },
         )
 
-        val latestOnCoverChapterChanged by rememberUpdatedState(onCoverChapterChanged)
-        LaunchedEffect(isCoverChapter) { latestOnCoverChapterChanged(isCoverChapter) }
+        val latestOnReaderPageChanged by rememberUpdatedState(onReaderPageChanged)
+        val pageConfirmed = isContentReady && uiState.navigationPhase is ReaderNavigationPhase.Idle
+        LaunchedEffect(
+            uiState.book?.id, pageConfirmed, isCoverChapter,
+            uiState.currentChapterIndex, uiState.currentPage, uiState.totalPages,
+        ) {
+            if (pageConfirmed) latestOnReaderPageChanged(uiState)
+        }
 
         val latestOnInitialContentReady by rememberUpdatedState(onInitialContentReady)
         val notifyInitialContentReady: () -> Unit = {
@@ -1022,13 +1038,12 @@ fun ReaderScreen(
                         canvasBoundsInRoot = canvasBoundsInRoot,
                         settings = settings,
                         onCopy = { text ->
-                            clipboardManager.setText(AnnotatedString(text))
                             if (settings.hapticFeedback) haptics.confirm()
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.reader_footnote_copied_toast),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            context.copyTextToClipboard(
+                                label = "reader_footnote",
+                                text = text,
+                                toastMessage = resources.getString(R.string.reader_footnote_copied_toast),
+                            )
                         },
                         onJumpToSource = if (uiState.currentChapterIndex in uiState.chapters.indices) {
                             { anchorId ->
@@ -1087,11 +1102,7 @@ fun ReaderScreen(
                             val key = tapped.footnoteKey ?: return@ReaderFootnotePopoverOverlay
                             chromeMode = chromeMode.reduce(ChromeEvent.DismissModal)
                             modalsActions.onRestoreNativeFootnote(uiState.currentChapterIndex, key)
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.reader_footnote_restored_toast),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            context.showToast(resources.getString(R.string.reader_footnote_restored_toast))
                         },
                         onDismiss = { chromeMode = chromeMode.reduce(ChromeEvent.DismissModal) }
                     )
@@ -1113,6 +1124,16 @@ fun ReaderScreen(
                 onBack = handleBack
             )
 
+            val targetScrimAlpha = when {
+                !isControlsVisible || !isContentReady || isSliderPeeking -> 0f
+                readingColors.isDark -> CHROME_SCRIM_ALPHA_DARK
+                else -> CHROME_SCRIM_ALPHA_LIGHT
+            }
+            val scrimAlpha by animateFloatAsState(
+                targetValue = targetScrimAlpha,
+                animationSpec = tween(durationMillis = 180),
+                label = "reader_controls_scrim_alpha",
+            )
             AnimatedVisibility(
                 visible = isControlsVisible && isContentReady,
                 enter = fadeIn(animationSpec = tween(durationMillis = 150)),
@@ -1121,11 +1142,12 @@ fun ReaderScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(Color.Black.copy(alpha = scrimAlpha))
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = {
                                     if (latestChromeMode is ReaderChromeMode.Controls) {
-                                        chromeMode = latestChromeMode.reduce(ChromeEvent.HandleBack)
+                                        chromeMode = latestChromeMode.reduce(ChromeEvent.DismissControls)
                                     }
                                 }
                             )
@@ -1159,6 +1181,8 @@ fun ReaderScreen(
                     chromeMode = chromeMode,
                     bottomBarMode = bottomBarMode,
                     isActionsReady = isActionsReady,
+                    isSliderPeeking = isSliderPeeking,
+                    onSliderPeekChange = { isSliderPeeking = it },
                     currentChapterTitle = currentChapterTitle,
                     brightnessPreview = BrightnessPreviewState(
                         followSystem = previewFollowSystemBrightness,
@@ -1172,7 +1196,7 @@ fun ReaderScreen(
                             previewEyeCareWarmth = warmth
                         }
                     ),
-                    chromeBackProgressState = chromeBackProgressState,
+                    chromeBackProgressState = if (isJumpTrailMenuOpen) null else chromeBackProgressState,
                     engineController = engineController,
                     actions = chromeControlsActions,
                     onPrevSearchMatch = { viewModel.stepSearchMatch(-1) },
@@ -1347,6 +1371,9 @@ private data class BrightnessPreviewState(
 private data class ReaderChromeControlsActions(
     val onToggleBookmark: () -> Unit,
     val onCycleThemeMode: () -> Unit,
+    val onSelectTheme: (String) -> Unit,
+    val onUpdateFontSizeSp: (Float) -> Unit,
+    val onCycleQuickFontPreset: () -> Unit,
     val onTogglePageMode: () -> Unit,
     val onJumpBack: () -> ReadingAnchor?,
     val onToggleBookStyle: () -> Unit,
@@ -1358,7 +1385,6 @@ private data class ReaderChromeControlsActions(
     val onAddOnlineBookToShelf: suspend () -> Result<Long>,
     val onSeekToGlobalProgress: (Float) -> Unit,
     val onSwitchChapter: (chapterIndex: Int, targetCharOffset: Int) -> Unit,
-    val onUpdateDockActionOrder: (List<ReaderDockAction>) -> Unit,
     val onToggleAutoTurnRunning: () -> Unit,
     val onStopAutoTurn: () -> Unit,
     val onCommitAutoTurnInterval: (Int) -> Unit,
@@ -1673,6 +1699,7 @@ private fun ReaderStatusBarHost(
         metrics = metrics,
         settings = settings,
         isVerticalWriting = isVerticalWriting,
+        renderDecorInContent = true,
         readingTimerSnapshot = readingTimerSnapshot,
         content = content
     )
@@ -1683,9 +1710,16 @@ private fun ReaderScrollEdgeFadeMask(
     backgroundColor: Color,
     isVerticalWriting: Boolean
 ) {
+    val contentInsets = LocalReaderContentInsets.current
     Spacer(
         modifier = Modifier
             .fillMaxSize()
+            .padding(
+                start = if (isVerticalWriting) contentInsets.left else 0.dp,
+                top = contentInsets.top,
+                end = if (isVerticalWriting) contentInsets.right else 0.dp,
+                bottom = contentInsets.bottom,
+            )
             .drawWithCache {
                 val fadePx = SCROLL_EDGE_FADE_SIZE.toPx()
                 if (isVerticalWriting) {
@@ -1811,9 +1845,11 @@ private fun BoxScope.ReaderChromeControlsOverlay(
     chromeMode: ReaderChromeMode,
     bottomBarMode: ReaderBottomBarMode,
     isActionsReady: Boolean,
+    isSliderPeeking: Boolean,
+    onSliderPeekChange: (Boolean) -> Unit,
     currentChapterTitle: String,
     brightnessPreview: BrightnessPreviewState,
-    chromeBackProgressState: PredictiveBackProgressState,
+    chromeBackProgressState: PredictiveBackProgressState?,
     engineController: ReaderEngineHandle?,
     actions: ReaderChromeControlsActions,
     onPrevSearchMatch: () -> Unit,
@@ -1836,26 +1872,13 @@ private fun BoxScope.ReaderChromeControlsOverlay(
 
     val isControlsVisible = chromeMode is ReaderChromeMode.Controls
     val activeDockPanel = (chromeMode as? ReaderChromeMode.Controls)?.activePanel ?: ReaderDockPanel.Progress
-    val onboardingStore = remember(context) { AppDataRegistry.onboardingSettingsStore(context) }
-    val shouldAutoPeekDockReorder by onboardingStore.shouldAutoPeekDockReorder.collectAsState()
-    val isCustomDockOrder = settings.dockActionOrder != DEFAULT_DOCK_ACTION_ORDER
-    LaunchedEffect(isCustomDockOrder) {
-        if (isCustomDockOrder) {
-            onboardingStore.markDockReorderDiscovered()
-        }
-    }
     val bookmarks by bookmarksFlow.collectAsState()
     val isCurrentBookmarked = remember(bookmarks, uiState.currentChapterIndex, uiState.currentCharOffset) {
         bookmarks.any { it.matchesPlainBookmarkOffset(uiState.currentChapterIndex, uiState.currentCharOffset) }
     }
 
-    val dockActions = remember(
+    val toolsItems = remember(
         isActionsReady,
-        chromeMode,
-        isCurrentBookTtsActive,
-        autoTurnState.isRunning,
-        settings.dockActionOrder,
-        settings.themeMode,
         settings.pageMode,
         settings.overrideBookFont,
         settings.overrideBookLayout,
@@ -1866,32 +1889,24 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         settings.chineseConversion,
         isCurrentlyLandscape,
         isSystemAutoRotateEnabled,
-        brightnessPreview.followSystem,
-        isCurrentBookmarked,
         uiState.illustrations,
-        uiState.canJumpBack,
         uiState.isCurrentChapterCover,
         uiState.book,
-        resources
+        resources,
     ) {
         if (!isActionsReady) {
             emptyList()
         } else {
-            buildReaderDockActions(
+            buildReaderToolsGridItems(
                 context = context,
                 resources = resources,
                 uiState = uiState,
                 settings = settings,
                 isCurrentlyLandscape = isCurrentlyLandscape,
                 isSystemAutoRotateEnabled = isSystemAutoRotateEnabled,
-                autoTurnRunning = autoTurnState.isRunning,
-                chromeMode = chromeMode,
-                isCurrentBookTtsActive = isCurrentBookTtsActive,
-                isCurrentBookmarked = isCurrentBookmarked,
-                brightnessPreview = brightnessPreview,
                 actions = actions,
                 onResetGalleryAnchor = onResetGalleryAnchor,
-                onChromeEvent = onChromeEvent
+                onChromeEvent = onChromeEvent,
             )
         }
     }
@@ -1900,62 +1915,111 @@ private fun BoxScope.ReaderChromeControlsOverlay(
         uiState = uiState,
         onNavigateToBookDetail = onNavigateToBookDetail,
         onNavigateToDiscoverWorkDetail = onNavigateToDiscoverWorkDetail,
-        onDismissControls = { onChromeEvent(ChromeEvent.DismissControls) }
+        onDismissControls = { onChromeEvent(ChromeEvent.DismissControls) },
     )
+    val totalChapters = uiState.chapters.size.coerceAtLeast(1)
+    val chapterOrdinal = (uiState.currentChapterIndex + 1).coerceIn(1, totalChapters)
+    val formattedPercent = remember(uiState.currentProgressPercent) {
+        String.format(java.util.Locale.US, "%.1f%%", (uiState.currentProgressPercent * 100f).coerceIn(0f, 100f))
+    }
+    val topBarSubtitle = remember(uiState.book?.author, chapterOrdinal, totalChapters, formattedPercent, resources) {
+        val author = uiState.book?.author?.trim().orEmpty()
+        if (author.isNotEmpty()) {
+            resources.getString(
+                R.string.reader_top_subtitle_author_chapter_progress,
+                author,
+                chapterOrdinal,
+                totalChapters,
+                formattedPercent,
+            )
+        } else {
+            resources.getString(
+                R.string.reader_top_subtitle_chapter_progress,
+                chapterOrdinal,
+                totalChapters,
+                formattedPercent,
+            )
+        }
+    }
 
     ReaderTopBar(
         visible = isControlsVisible,
         title = uiState.book?.title.orEmpty(),
+        subtitle = topBarSubtitle,
+        isPeeking = isSliderPeeking,
         onBack = onBack,
         backProgressState = chromeBackProgressState,
         isBackTarget = { activeDockPanel == ReaderDockPanel.Progress },
-        onOpenDetail = openDetailAction,
-        showAddToShelf = uiState.isEphemeralOnline,
-        isAddingToShelf = uiState.isAddingToShelf,
-        onAddToShelf = {
-            screenScope.launch {
-                val msgRes = if (actions.onAddOnlineBookToShelf().isSuccess) {
-                    R.string.reader_added_to_shelf_toast
-                } else {
-                    R.string.reader_add_to_shelf_failed_toast
+        topBarActions = ReaderTopBarActions(
+            onSearch = { onChromeEvent(ChromeEvent.OpenSearch) },
+            isBookmarked = isCurrentBookmarked,
+            onToggleBookmark = actions.onToggleBookmark,
+            onOpenDetail = openDetailAction,
+            onOpenGallery = {
+                openGalleryEntry(context, resources, uiState, onResetGalleryAnchor, onChromeEvent)
+            },
+            onOpenNote = { onChromeEvent(ChromeEvent.OpenBookmarkNoteEditor()) },
+            showAddToShelf = uiState.isEphemeralOnline,
+            isAddingToShelf = uiState.isAddingToShelf,
+            onAddToShelf = {
+                screenScope.launch {
+                    val msgRes = if (actions.onAddOnlineBookToShelf().isSuccess) {
+                        R.string.reader_added_to_shelf_toast
+                    } else {
+                        R.string.reader_add_to_shelf_failed_toast
+                    }
+                    context.showToast(resources.getString(msgRes))
                 }
-                Toast.makeText(context, resources.getString(msgRes), Toast.LENGTH_SHORT).show()
-            }
-        },
-        modifier = Modifier.align(Alignment.TopCenter)
+            },
+        ),
+        modifier = Modifier.align(Alignment.TopCenter),
     )
 
     ReaderDock(
         visible = isControlsVisible,
         barMode = bottomBarMode,
         currentChapterTitle = currentChapterTitle,
-        currentProgressPercent = uiState.currentProgressPercent,
-        currentChapterIndex = uiState.currentChapterIndex,
-        chapters = uiState.chapters,
-        chapterBreakpoints = uiState.chapterBreakpoints,
-        visibleDividers = uiState.visibleDividers,
-        canPrevChapter = uiState.currentChapterIndex > 0,
-        canNextChapter = uiState.currentChapterIndex < uiState.chapters.lastIndex,
         onProgressChange = actions.onSeekToGlobalProgress,
-        onPrevChapter = {
-            if (uiState.currentChapterIndex > 0) {
-                actions.onSwitchChapter(uiState.currentChapterIndex - 1, 0)
-            }
-        },
-        onNextChapter = {
-            if (uiState.currentChapterIndex < uiState.chapters.lastIndex) {
-                actions.onSwitchChapter(uiState.currentChapterIndex + 1, 0)
-            }
-        },
-        actions = dockActions,
+        progressData = ReaderDeckProgressData(
+            currentChapterTitle = currentChapterTitle,
+            currentProgressPercent = uiState.currentProgressPercent,
+            currentChapterIndex = uiState.currentChapterIndex,
+            chapters = uiState.chapters,
+            chapterBreakpoints = uiState.chapterBreakpoints,
+            visibleDividers = uiState.visibleDividers,
+            canPrevChapter = uiState.currentChapterIndex > 0,
+            canNextChapter = uiState.currentChapterIndex < uiState.chapters.lastIndex,
+            canJumpBack = uiState.canJumpBack,
+            onProgressChange = actions.onSeekToGlobalProgress,
+            onPrevChapter = {
+                if (uiState.currentChapterIndex > 0) {
+                    actions.onSwitchChapter(uiState.currentChapterIndex - 1, 0)
+                }
+            },
+            onNextChapter = {
+                if (uiState.currentChapterIndex < uiState.chapters.lastIndex) {
+                    actions.onSwitchChapter(uiState.currentChapterIndex + 1, 0)
+                }
+            },
+            onJumpBack = { performJumpBackWithToast(context, resources, actions.onJumpBack) },
+        ),
         activePanel = activeDockPanel,
-        onSelectPanel = { onChromeEvent(ChromeEvent.SelectDockPanel(it)) },
-        onReorderActions = { updatedOrder ->
-            onboardingStore.markDockReorderDiscovered()
-            actions.onUpdateDockActionOrder(updatedOrder)
+        onSelectPanel = { nextPanel ->
+            if (nextPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.Brightness)) {
+                syncSystemBrightnessIfNeeded(
+                    context = context,
+                    isBrightnessPanelOpen = activeDockPanel == nextPanel,
+                    brightnessPreview = brightnessPreview,
+                )
+            }
+            onChromeEvent(ChromeEvent.SelectDockPanel(nextPanel))
         },
-        shouldAutoPeekReorder = shouldAutoPeekDockReorder && !isCustomDockOrder,
-        onConsumeReorderPeek = onboardingStore::recordDockReorderPeekShown,
+        navCallbacks = ReaderDeckNavCallbacks(
+            onOpenToc = { onChromeEvent(ChromeEvent.OpenNavigation(ReaderNavigationTab.Toc)) },
+            onOpenSettings = { onChromeEvent(ChromeEvent.OpenSettings) },
+            isPlaybackActive = isCurrentBookTtsActive || autoTurnState.isRunning,
+        ),
+        toolsItems = toolsItems,
         backProgressState = chromeBackProgressState,
         actionConfigContent = { action ->
             ReaderDockActionConfigContent(
@@ -1971,8 +2035,10 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 brightnessPreview = brightnessPreview,
                 engineController = engineController,
                 actions = actions,
+                onSliderPeekChange = onSliderPeekChange,
+                onOpenTypographySettings = { onChromeEvent(ChromeEvent.OpenSettings) },
                 onOpenAutoTurnSettings = { onChromeEvent(ChromeEvent.OpenAutoTurnSettings) },
-                onOpenTtsSettings = { onChromeEvent(ChromeEvent.OpenTtsSettings) }
+                onOpenTtsSettings = { onChromeEvent(ChromeEvent.OpenTtsSettings) },
             )
         },
         searchDockContent = {
@@ -1982,7 +2048,7 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 onOpenSheet = { onChromeEvent(ChromeEvent.OpenSearch) },
                 onPrevMatch = onPrevSearchMatch,
                 onNextMatch = onNextSearchMatch,
-                onCloseSearch = onCloseSearch
+                onCloseSearch = onCloseSearch,
             )
         },
         readAloudDockContent = {
@@ -1991,13 +2057,13 @@ private fun BoxScope.ReaderChromeControlsOverlay(
                 isPreparingOverride = isTtsPreparingOverride,
                 onOpenPanel = { onChromeEvent(ChromeEvent.OpenReadAloud) },
                 onTogglePlayPause = actions.onToggleTtsPlayPause,
-                onStop = actions.onStopTts
+                onStop = actions.onStopTts,
             )
         },
         onCapsuleBoundsOnScreen = onCapsuleBoundsOnScreen,
         capsuleAlphaProvider = capsuleAlphaProvider,
         suppressEnterAnimation = suppressDockEnterAnimation,
-        modifier = Modifier.align(Alignment.BottomCenter)
+        modifier = Modifier.align(Alignment.BottomCenter),
     )
 }
 
@@ -2015,48 +2081,71 @@ private fun ReaderDockActionConfigContent(
     brightnessPreview: BrightnessPreviewState,
     engineController: ReaderEngineHandle?,
     actions: ReaderChromeControlsActions,
+    onSliderPeekChange: (Boolean) -> Unit,
+    onOpenTypographySettings: () -> Unit,
     onOpenAutoTurnSettings: () -> Unit,
-    onOpenTtsSettings: () -> Unit
+    onOpenTtsSettings: () -> Unit,
 ) {
     when (action) {
-        ReaderDockAction.AutoTurn -> ReaderAutoTurnPanel(
-            settings = settings,
-            sessionState = autoTurnState,
-            timerRemainingFlow = autoTurnTimerRemainingSec,
-            onToggleRunning = actions.onToggleAutoTurnRunning,
-            onStop = actions.onStopAutoTurn,
-            onCommitIntervalSeconds = actions.onCommitAutoTurnInterval,
-            onCommitScrollSpeed = actions.onCommitAutoScrollSpeed,
-            onOpenSettings = onOpenAutoTurnSettings
-        )
-        ReaderDockAction.ReadAloud -> ReaderTtsPanel(
-            state = ttsState,
-            sleepTimerRemainingFlow = ttsSleepTimerRemainingSec,
-            isCurrentBookActive = isCurrentBookTtsActive,
-            onTogglePlayPause = actions.onToggleTtsPlayPause,
-            onStop = actions.onStopTts,
-            onPrevSentence = actions.onSkipTtsPreviousSentence,
-            onNextSentence = actions.onSkipTtsNextSentence,
-            onLocateCurrentSentence = {
-                val highlight = activeTtsHighlight ?: return@ReaderTtsPanel
-                if (highlight.chapterIndex != uiState.currentChapterIndex &&
-                    highlight.chapterIndex in uiState.chapters.indices
-                ) {
-                    actions.onSwitchChapter(highlight.chapterIndex, highlight.blockIndex)
-                } else {
-                    engineController?.locateTtsHighlight(highlight)
-                }
+        ReaderDockAction.AutoTurn,
+        ReaderDockAction.ReadAloud -> ReaderPlaybackPanel(
+            initialTab = if (action == ReaderDockAction.AutoTurn) {
+                ReaderPlaybackTab.AutoTurn
+            } else {
+                ReaderPlaybackTab.ReadAloud
             },
-            onOpenSettings = onOpenTtsSettings
+            settings = settings,
+            ttsState = ttsState,
+            ttsSleepTimerRemainingFlow = ttsSleepTimerRemainingSec,
+            isCurrentBookTtsActive = isCurrentBookTtsActive,
+            autoTurnState = autoTurnState,
+            autoTurnTimerRemainingFlow = autoTurnTimerRemainingSec,
+            callbacks = ReaderPlaybackPanelCallbacks(
+                onToggleTtsPlayPause = actions.onToggleTtsPlayPause,
+                onStopTts = actions.onStopTts,
+                onPrevTtsSentence = actions.onSkipTtsPreviousSentence,
+                onNextTtsSentence = actions.onSkipTtsNextSentence,
+                onLocateTtsSentence = {
+                    val highlight = activeTtsHighlight ?: return@ReaderPlaybackPanelCallbacks
+                    if (highlight.chapterIndex != uiState.currentChapterIndex &&
+                        highlight.chapterIndex in uiState.chapters.indices
+                    ) {
+                        actions.onSwitchChapter(highlight.chapterIndex, highlight.blockIndex)
+                    } else {
+                        engineController?.locateTtsHighlight(highlight)
+                    }
+                },
+                onOpenTtsSettings = onOpenTtsSettings,
+                onToggleAutoTurnRunning = actions.onToggleAutoTurnRunning,
+                onStopAutoTurn = actions.onStopAutoTurn,
+                onCommitAutoTurnInterval = actions.onCommitAutoTurnInterval,
+                onCommitAutoScrollSpeed = actions.onCommitAutoScrollSpeed,
+                onOpenAutoTurnSettings = onOpenAutoTurnSettings,
+            ),
         )
-        ReaderDockAction.Brightness -> ReaderBrightnessPanel(
-            followSystem = brightnessPreview.followSystem,
-            brightness = brightnessPreview.brightness,
-            eyeCareWarmth = brightnessPreview.eyeCareWarmth,
-            onPreviewBrightness = brightnessPreview.onPreview,
-            onCommitBrightness = actions.onUpdateBrightness,
-            onPreviewEyeCareWarmth = brightnessPreview.onPreviewEyeCareWarmth,
-            onCommitEyeCareWarmth = actions.onUpdateEyeCareWarmth
+        ReaderDockAction.Brightness -> ReaderAppearancePanel(
+            state = ReaderAppearancePanelState(
+                followSystemBrightness = brightnessPreview.followSystem,
+                brightness = brightnessPreview.brightness,
+                eyeCareWarmth = brightnessPreview.eyeCareWarmth,
+                selectedThemeId = settings.selectedThemeId,
+                themeMode = settings.themeMode,
+                fontSizeSp = settings.fontSizeSp,
+                fontPreset = settings.fontPreset,
+                settings = settings,
+            ),
+            actions = ReaderAppearancePanelActions(
+                onPreviewBrightness = brightnessPreview.onPreview,
+                onCommitBrightness = actions.onUpdateBrightness,
+                onPreviewEyeCareWarmth = brightnessPreview.onPreviewEyeCareWarmth,
+                onCommitEyeCareWarmth = actions.onUpdateEyeCareWarmth,
+                onSelectTheme = actions.onSelectTheme,
+                onCycleThemeMode = actions.onCycleThemeMode,
+                onUpdateFontSizeSp = actions.onUpdateFontSizeSp,
+                onCycleQuickFontPreset = actions.onCycleQuickFontPreset,
+                onOpenTypographySettings = onOpenTypographySettings,
+                onSliderPeekChange = onSliderPeekChange,
+            ),
         )
         else -> Unit
     }
@@ -2066,7 +2155,7 @@ private fun resolveOpenDetailAction(
     uiState: ReaderUiState,
     onNavigateToBookDetail: ((Long) -> Unit)?,
     onNavigateToDiscoverWorkDetail: ((extensionId: String, workId: String) -> Unit)?,
-    onDismissControls: () -> Unit
+    onDismissControls: () -> Unit,
 ): (() -> Unit)? {
     val extId = uiState.onlineExtensionId
     val workId = uiState.onlineWorkId
@@ -2085,221 +2174,102 @@ private fun resolveOpenDetailAction(
     }
 }
 
-private fun buildReaderDockActions(
+private fun buildReaderToolsGridItems(
     context: Context,
     resources: Resources,
     uiState: ReaderUiState,
     settings: ReadingSettings,
     isCurrentlyLandscape: Boolean,
     isSystemAutoRotateEnabled: Boolean,
-    autoTurnRunning: Boolean,
-    chromeMode: ReaderChromeMode,
-    isCurrentBookTtsActive: Boolean,
-    isCurrentBookmarked: Boolean,
-    brightnessPreview: BrightnessPreviewState,
     actions: ReaderChromeControlsActions,
     onResetGalleryAnchor: () -> Unit,
-    onChromeEvent: (ChromeEvent) -> Unit
-): List<DockActionItem> {
-    val activeDockPanel = (chromeMode as? ReaderChromeMode.Controls)?.activePanel ?: ReaderDockPanel.Progress
-    val isBrightnessPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.Brightness)
-    val isAutoTurnPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.AutoTurn)
-    val isReadAloudPanelOpen = activeDockPanel == ReaderDockPanel.ActionConfig(ReaderDockAction.ReadAloud)
-
-    fun togglePanel(action: ReaderDockAction, isOpen: Boolean) {
-        val nextPanel = if (isOpen) ReaderDockPanel.Progress else ReaderDockPanel.ActionConfig(action)
-        onChromeEvent(ChromeEvent.SelectDockPanel(nextPanel))
-    }
-
+    onChromeEvent: (ChromeEvent) -> Unit,
+): List<ReaderToolGridItem> {
     val isScrollPageMode = settings.pageMode == PageMode.Scroll
-    val pageModeLabel = resources.getString(
-        if (isScrollPageMode) R.string.reader_settings_page_mode_scroll else R.string.reader_settings_page_mode_paged
-    )
-    val themeModeLabel = resources.getString(settings.themeMode.labelRes)
-    val autoTurnDesc = resources.getString(R.string.reader_action_auto_turn)
-    val readAloudDesc = resources.getString(R.string.reader_action_read_aloud)
-    val brightnessDesc = resources.getString(R.string.reader_action_brightness)
-    val searchDesc = resources.getString(R.string.reader_action_search)
-    val bookStyleDesc = resources.getString(R.string.reader_action_book_style)
-    val keepScreenOnDesc = resources.getString(R.string.reader_action_keep_screen_on)
-    val oneHandedModeDesc = resources.getString(R.string.reader_action_one_handed_mode)
-    val screenOrientationLabel = resources.getString(
-        settings.screenOrientation.dockLabelRes(isSystemAutoRotateEnabled)
-    )
-    val writingModeLabel = resources.getString(settings.writingMode.dockLabelRes())
-    val chineseConversionLabel = resources.getString(settings.chineseConversion.dockLabelRes())
-
-    val builders: Map<ReaderDockAction, DockActionItem> = mapOf(
-        ReaderDockAction.Toc to DockActionItem.SheetLauncher(
-            action = ReaderDockAction.Toc,
-            icon = AperireIcons.Toc,
-            contentDescription = resources.getString(R.string.reader_toc),
-            isSheetOpen = chromeMode is ReaderChromeMode.Modal.Navigation,
-            onClick = { onChromeEvent(ChromeEvent.OpenNavigation(ReaderNavigationTab.Toc)) }
-        ),
-        ReaderDockAction.Gallery to DockActionItem.SheetLauncher(
-            action = ReaderDockAction.Gallery,
-            icon = AperireIcons.PhotoLibrary,
-            contentDescription = resources.getString(R.string.reader_action_gallery),
-            isSheetOpen = chromeMode is ReaderChromeMode.Modal.Gallery,
-            onClick = {
-                openGalleryEntry(context, resources, uiState, onResetGalleryAnchor, onChromeEvent)
-            }
-        ),
-        ReaderDockAction.AutoTurn to DockActionItem.PanelLauncher(
-            action = ReaderDockAction.AutoTurn,
-            icon = if (autoTurnRunning) AperireIcons.AutoplayFilled else AperireIcons.Autoplay,
-            contentDescription = autoTurnDesc,
-            label = autoTurnDesc,
-            isPanelOpen = isAutoTurnPanelOpen,
-            isHighlighted = isAutoTurnPanelOpen || autoTurnRunning,
-            onOpenPanel = { togglePanel(ReaderDockAction.AutoTurn, isAutoTurnPanelOpen) }
-        ),
-        ReaderDockAction.ReadAloud to DockActionItem.PanelLauncher(
-            action = ReaderDockAction.ReadAloud,
-            icon = AperireIcons.Headphones,
-            contentDescription = readAloudDesc,
-            label = readAloudDesc,
-            isPanelOpen = isReadAloudPanelOpen,
-            isHighlighted = isReadAloudPanelOpen || isCurrentBookTtsActive,
-            onOpenPanel = { togglePanel(ReaderDockAction.ReadAloud, isReadAloudPanelOpen) }
-        ),
-        ReaderDockAction.Bookmark to DockActionItem.ToggleShortcut(
-            action = ReaderDockAction.Bookmark,
-            inactiveIcon = AperireIcons.BookmarkBorder,
-            activeIcon = AperireIcons.Bookmark,
-            contentDescription = resources.getString(R.string.reader_action_bookmark),
-            isActive = isCurrentBookmarked,
-            onToggle = actions.onToggleBookmark
-        ),
-        ReaderDockAction.Note to DockActionItem.SheetLauncher(
-            action = ReaderDockAction.Note,
+    val isFollowingBookStyle = !settings.overrideBookFont && !settings.overrideBookLayout
+    return listOf(
+        ReaderToolGridItem(
+            id = "note",
+            label = resources.getString(R.string.reader_action_note),
+            sublabel = resources.getString(R.string.reader_tool_state_current_page),
             icon = AperireIcons.EditNote,
-            contentDescription = resources.getString(R.string.reader_action_note),
-            isSheetOpen = chromeMode is ReaderChromeMode.Modal.BookmarkNoteEditor,
-            onClick = { onChromeEvent(ChromeEvent.OpenBookmarkNoteEditor()) }
+            onClick = { onChromeEvent(ChromeEvent.OpenBookmarkNoteEditor()) },
         ),
-        ReaderDockAction.Settings to DockActionItem.SheetLauncher(
-            action = ReaderDockAction.Settings,
-            icon = AperireIcons.Tune,
-            contentDescription = resources.getString(R.string.reader_settings),
-            isSheetOpen = chromeMode is ReaderChromeMode.Modal.Settings,
-            onClick = { onChromeEvent(ChromeEvent.OpenSettings) }
+        ReaderToolGridItem(
+            id = "gallery",
+            label = resources.getString(R.string.reader_action_gallery),
+            sublabel = resources.getString(R.string.reader_tool_state_gallery),
+            icon = AperireIcons.PhotoLibrary,
+            onClick = { openGalleryEntry(context, resources, uiState, onResetGalleryAnchor, onChromeEvent) },
         ),
-        ReaderDockAction.ThemeMode to DockActionItem.CycleShortcut(
-            action = ReaderDockAction.ThemeMode,
-            icon = settings.themeMode.dockIcon(),
-            contentDescription = resources.getString(R.string.appearance_theme_mode_toggle, themeModeLabel),
-            label = themeModeLabel,
-            onCycle = actions.onCycleThemeMode
-        ),
-        ReaderDockAction.Brightness to DockActionItem.PanelLauncher(
-            action = ReaderDockAction.Brightness,
-            icon = if (brightnessPreview.followSystem) AperireIcons.BrightnessAuto else AperireIcons.BrightnessHigh,
-            contentDescription = brightnessDesc,
-            label = brightnessDesc,
-            isPanelOpen = isBrightnessPanelOpen,
-            onOpenPanel = {
-                syncSystemBrightnessIfNeeded(context, isBrightnessPanelOpen, brightnessPreview)
-                togglePanel(ReaderDockAction.Brightness, isBrightnessPanelOpen)
-            }
-        ),
-        ReaderDockAction.PageMode to DockActionItem.CycleShortcut(
-            action = ReaderDockAction.PageMode,
+        ReaderToolGridItem(
+            id = "page_mode",
+            label = resources.getString(R.string.reader_settings_page_mode),
+            sublabel = resources.getString(
+                if (isScrollPageMode) R.string.reader_settings_page_mode_scroll else R.string.reader_settings_page_mode_paged,
+            ),
             icon = if (isScrollPageMode) AperireIcons.ViewDay else AperireIcons.ViewCarousel,
-            contentDescription = pageModeLabel,
-            label = pageModeLabel,
-            onCycle = actions.onTogglePageMode
+            active = isScrollPageMode,
+            onClick = actions.onTogglePageMode,
         ),
-        ReaderDockAction.Search to DockActionItem.SheetLauncher(
-            action = ReaderDockAction.Search,
-            icon = AperireIcons.Search,
-            contentDescription = searchDesc,
-            label = searchDesc,
-            isSheetOpen = chromeMode is ReaderChromeMode.Modal.Search,
-            onClick = { onChromeEvent(ChromeEvent.OpenSearch) }
+        ReaderToolGridItem(
+            id = "book_style",
+            label = resources.getString(R.string.reader_action_book_style),
+            sublabel = resources.getString(
+                if (isFollowingBookStyle) R.string.reader_tool_state_following_book else R.string.reader_tool_state_overridden,
+            ),
+            icon = if (isFollowingBookStyle) AperireIcons.StyleFilled else AperireIcons.Style,
+            active = isFollowingBookStyle,
+            onClick = actions.onToggleBookStyle,
         ),
-        ReaderDockAction.JumpBack to DockActionItem.SheetLauncher(
-            action = ReaderDockAction.JumpBack,
-            icon = AperireIcons.Undo,
-            contentDescription = resources.getString(R.string.reader_action_jump_back),
-            enabled = uiState.canJumpBack,
-            dismissOnInvoke = false,
-            onClick = { performJumpBackWithToast(context, resources, actions.onJumpBack) }
+        ReaderToolGridItem(
+            id = "chinese_conversion",
+            label = resources.getString(R.string.reader_settings_chinese_conversion),
+            sublabel = resources.getString(settings.chineseConversion.dockLabelRes()),
+            icon = settings.chineseConversion.dockIcon(),
+            active = settings.chineseConversion != ChineseConversionMode.None,
+            onClick = actions.onCycleChineseConversion,
         ),
-        ReaderDockAction.BookStyle to DockActionItem.ToggleShortcut(
-            action = ReaderDockAction.BookStyle,
-            inactiveIcon = AperireIcons.Style,
-            activeIcon = AperireIcons.StyleFilled,
-            contentDescription = bookStyleDesc,
-            label = bookStyleDesc,
-            isActive = !settings.overrideBookFont && !settings.overrideBookLayout,
-            onToggle = actions.onToggleBookStyle
+        ReaderToolGridItem(
+            id = "writing_mode",
+            label = resources.getString(R.string.reader_settings_writing_mode),
+            sublabel = resources.getString(settings.writingMode.dockLabelRes()),
+            icon = settings.writingMode.dockIcon(),
+            active = settings.writingMode != WritingMode.Auto,
+            onClick = actions.onCycleWritingMode,
         ),
-        ReaderDockAction.KeepScreenOn to DockActionItem.ToggleShortcut(
-            action = ReaderDockAction.KeepScreenOn,
-            inactiveIcon = AperireIcons.Aod,
-            activeIcon = AperireIcons.AodFilled,
-            contentDescription = keepScreenOnDesc,
-            label = keepScreenOnDesc,
-            isActive = settings.keepScreenOn,
-            onToggle = actions.onToggleKeepScreenOn
-        ),
-        ReaderDockAction.OneHandedMode to DockActionItem.ToggleShortcut(
-            action = ReaderDockAction.OneHandedMode,
-            inactiveIcon = AperireIcons.PanToolAlt,
-            activeIcon = AperireIcons.PanToolAltFilled,
-            contentDescription = oneHandedModeDesc,
-            label = oneHandedModeDesc,
-            isActive = settings.oneHandedMode,
-            onToggle = actions.onToggleOneHandedMode
-        ),
-        ReaderDockAction.ScreenOrientation to DockActionItem.CycleShortcut(
-            action = ReaderDockAction.ScreenOrientation,
+        ReaderToolGridItem(
+            id = "screen_orientation",
+            label = resources.getString(R.string.reader_settings_screen_orientation),
+            sublabel = resources.getString(settings.screenOrientation.dockLabelRes(isSystemAutoRotateEnabled)),
             icon = settings.screenOrientation.dockIcon(
                 isCurrentlyLandscape = isCurrentlyLandscape,
-                isSystemAutoRotateEnabled = isSystemAutoRotateEnabled
+                isSystemAutoRotateEnabled = isSystemAutoRotateEnabled,
             ),
-            contentDescription = resources.getString(
-                R.string.reader_action_screen_orientation_desc,
-                screenOrientationLabel
-            ),
-            label = screenOrientationLabel,
-            isHighlighted = settings.screenOrientation != ScreenOrientation.System,
-            onCycle = {
-                actions.onCycleScreenOrientation(isCurrentlyLandscape, isSystemAutoRotateEnabled)
-            }
+            active = settings.screenOrientation != ScreenOrientation.System,
+            onClick = { actions.onCycleScreenOrientation(isCurrentlyLandscape, isSystemAutoRotateEnabled) },
         ),
-        ReaderDockAction.WritingMode to DockActionItem.CycleShortcut(
-            action = ReaderDockAction.WritingMode,
-            icon = settings.writingMode.dockIcon(),
-            contentDescription = resources.getString(
-                R.string.reader_action_writing_mode_desc,
-                writingModeLabel
+        ReaderToolGridItem(
+            id = "keep_screen_on",
+            label = resources.getString(R.string.reader_action_keep_screen_on),
+            sublabel = resources.getString(
+                if (settings.keepScreenOn) R.string.reader_tool_state_on else R.string.reader_tool_state_system,
             ),
-            label = writingModeLabel,
-            isHighlighted = settings.writingMode != WritingMode.Auto,
-            onCycle = actions.onCycleWritingMode
+            icon = if (settings.keepScreenOn) AperireIcons.AodFilled else AperireIcons.Aod,
+            active = settings.keepScreenOn,
+            onClick = actions.onToggleKeepScreenOn,
         ),
-        ReaderDockAction.ChineseConversion to DockActionItem.CycleShortcut(
-            action = ReaderDockAction.ChineseConversion,
-            icon = settings.chineseConversion.dockIcon(),
-            contentDescription = resources.getString(
-                R.string.reader_action_chinese_conversion_desc,
-                chineseConversionLabel
+        ReaderToolGridItem(
+            id = "one_handed_mode",
+            label = resources.getString(R.string.reader_action_one_handed_mode),
+            sublabel = resources.getString(
+                if (settings.oneHandedMode) R.string.reader_tool_state_on else R.string.reader_tool_state_off,
             ),
-            label = chineseConversionLabel,
-            isHighlighted = settings.chineseConversion != ChineseConversionMode.None,
-            onCycle = actions.onCycleChineseConversion
-        )
+            icon = if (settings.oneHandedMode) AperireIcons.PanToolAltFilled else AperireIcons.PanToolAlt,
+            active = settings.oneHandedMode,
+            onClick = actions.onToggleOneHandedMode,
+        ),
     )
-    return settings.dockActionOrder.mapNotNull { builders[it] }
-}
-
-private fun DarkModePreference.dockIcon(): ImageVector = when (this) {
-    DarkModePreference.System -> AperireIcons.Routine
-    DarkModePreference.Light -> AperireIcons.LightMode
-    DarkModePreference.Dark -> AperireIcons.DarkMode
 }
 
 private fun ScreenOrientation.dockIcon(
@@ -2361,7 +2331,7 @@ private fun openGalleryEntry(
         onResetGalleryAnchor()
         onChromeEvent(ChromeEvent.OpenGallery(preview))
     } else {
-        Toast.makeText(context, resources.getString(R.string.reader_no_illustrations), Toast.LENGTH_SHORT).show()
+        context.showToast(resources.getString(R.string.reader_no_illustrations))
     }
 }
 
@@ -2382,7 +2352,7 @@ private fun performJumpBackWithToast(
 ) {
     val restored = onJumpBack() ?: return
     val label = restored.chapterTitle.ifBlank { resources.getString(R.string.reader_action_jump_back) }
-    Toast.makeText(context, resources.getString(R.string.reader_jump_back_toast, label), Toast.LENGTH_SHORT).show()
+    context.showToast(resources.getString(R.string.reader_jump_back_toast, label))
 }
 
 private fun resolveGalleryEntryPreview(uiState: ReaderUiState): BookImagePreview? {
@@ -2673,13 +2643,11 @@ private fun ReaderModalsHost(
                 out.write(markdown.toByteArray(Charsets.UTF_8))
             } != null
         }.getOrDefault(false)
-        Toast.makeText(
-            modalContext,
+        modalContext.showToast(
             modalResources.getString(
                 if (written) R.string.reader_notes_export_markdown_success else R.string.reader_notes_export_markdown_failed
             ),
-            Toast.LENGTH_SHORT
-        ).show()
+        )
     }
 
     if (navMode != null) {
@@ -2722,11 +2690,7 @@ private fun ReaderModalsHost(
             onExportNotesMarkdown = {
                 val hasExportable = navBookmarks.any { it.hasNote || it.isInlineFootnote }
                 if (!hasExportable) {
-                    Toast.makeText(
-                        modalContext,
-                        modalResources.getString(R.string.reader_notes_export_empty_toast),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    modalContext.showToast(modalResources.getString(R.string.reader_notes_export_empty_toast))
                 } else {
                     val safeTitle = (uiState.book?.title.orEmpty().ifBlank { "notes" })
                         .replace(Regex("""[\\/:*?"<>|]"""), "_")

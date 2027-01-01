@@ -45,6 +45,31 @@ class PageTurnMathTest {
     }
 
     @Test
+    fun curlEdge_tracksTheFoldInBothDirectionsWithoutReversingAtTheCorners() {
+        for ((width, height) in listOf(1080f to 2400f, 2400f to 1080f, 720f to 3200f)) {
+            for (anchor in listOf(0.08f, 0.5f, 0.92f)) {
+                var previousTop = width
+                var previousBottom = width
+                for (step in 0..100) {
+                    val progress = step / 100f
+                    val right = PageTurnMath.computeCurlGeometry(width, height, progress, true, anchor)
+                    val left = PageTurnMath.computeCurlGeometry(width, height, progress, false, anchor)
+                    val top = right.edgeXAt(0f)
+                    val bottom = right.edgeXAt(height)
+                    assertTrue(top <= previousTop + 0.001f)
+                    assertTrue(bottom <= previousBottom + 0.001f)
+                    assertEquals(width, top + left.edgeXAt(0f), 0.001f)
+                    assertEquals(width, bottom + left.edgeXAt(height), 0.001f)
+                    if (step == 0 || step == 100) assertEquals(0f, right.radius, 0f)
+                    previousTop = top
+                    previousBottom = bottom
+                }
+                assertTrue(previousTop <= 0f && previousBottom <= 0f)
+            }
+        }
+    }
+
+    @Test
     fun curlGeometry_convergesCleanlyAtBoundariesAndRespectsCenterDeadzone() {
         val start = PageTurnMath.computeCurlGeometry(
             viewportWidth = 1080f,

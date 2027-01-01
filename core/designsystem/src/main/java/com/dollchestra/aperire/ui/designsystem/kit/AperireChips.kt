@@ -626,7 +626,6 @@ private fun ChipRemoveActionIcon(
             .clip(CircleShape)
             .clickable(
                 role = Role.Button,
-                onClickLabel = contentDescription,
                 onClick = onClick,
             ),
     ) {

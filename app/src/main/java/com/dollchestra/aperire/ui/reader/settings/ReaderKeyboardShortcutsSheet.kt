@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -118,7 +117,7 @@ internal fun ReaderKeyboardShortcutsContent(
     onOverridesChange: (Map<ReaderShortcutAction, List<KeyShortcutBinding>>) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-) = AperireSettingsStyle {
+) {
     var recordingAction by remember { mutableStateOf<ReaderShortcutAction?>(null) }
     var lastCapturedKeyCode by remember { mutableStateOf<Int?>(null) }
     var captureNotice by remember { mutableStateOf<ShortcutCaptureNotice?>(null) }

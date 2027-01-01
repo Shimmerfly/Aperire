@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -38,10 +39,46 @@ import kotlin.math.roundToInt
 
 private const val SURFACE_TONE_DELTA = 5.0
 private const val ON_SURFACE_BG_BLEND_RATIO = 0.3f
+private const val CHROME_BORDER_ALPHA = 0.55f
 private val EYE_CARE_WARM_TINT = Color(0xFFFF9329)
 private const val EYE_CARE_MAX_ALPHA_LIGHT = 0.26f
 private const val EYE_CARE_MAX_ALPHA_DARK = 0.18f
 private const val EYE_CARE_MIN_VISIBLE_WARMTH = 0.001f
+
+@Immutable
+data class ReaderChromePalette(
+    val surface: Color,
+    val surfaceElevated: Color,
+    val surfaceSubtle: Color,
+    val border: Color,
+    val content: Color,
+    val muted: Color,
+    val trackInactive: Color,
+)
+
+@Composable
+fun rememberReaderChromePalette(): ReaderChromePalette {
+    val colorScheme = MaterialTheme.colorScheme
+    return remember(
+        colorScheme.surfaceContainer,
+        colorScheme.surfaceContainerHigh,
+        colorScheme.surfaceContainerLow,
+        colorScheme.surfaceContainerHighest,
+        colorScheme.outlineVariant,
+        colorScheme.onSurface,
+        colorScheme.onSurfaceVariant,
+    ) {
+        ReaderChromePalette(
+            surface = colorScheme.surfaceContainer,
+            surfaceElevated = colorScheme.surfaceContainerHigh,
+            surfaceSubtle = colorScheme.surfaceContainerLow,
+            border = colorScheme.outlineVariant.copy(alpha = CHROME_BORDER_ALPHA),
+            content = colorScheme.onSurface,
+            muted = colorScheme.onSurfaceVariant,
+            trackInactive = colorScheme.surfaceContainerHighest,
+        )
+    }
+}
 
 @Immutable
 data class ReadingColors(

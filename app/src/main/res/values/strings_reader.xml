@@ -709,4 +709,31 @@
     <string name="reader_md_author_prefix">Author</string>
     <string name="reader_md_pinned_heading">Pinned</string>
     <string name="reader_md_chapter_prefix">Chapter</string>
+
+    <!-- Grounded Reader Chrome & TOC Controls -->
+    <string name="reader_nav_appearance">Display</string>
+    <string name="reader_nav_tools">Tools</string>
+    <string name="reader_top_more_options">More options</string>
+    <string name="reader_top_subtitle_chapter_progress">Ch. %1$d/%2$d · %3$s</string>
+    <string name="reader_top_subtitle_author_chapter_progress">%1$s · Ch. %2$d/%3$d · %4$s</string>
+    <string name="reader_jump_back_short">Return</string>
+    <string name="reader_appearance_more_typography">More</string>
+    <string name="reader_appearance_font_decrease">Decrease font size</string>
+    <string name="reader_appearance_font_increase">Increase font size</string>
+    <string name="reader_appearance_warmth_off_short">Warmth off</string>
+    <string name="reader_tool_state_on">On</string>
+    <string name="reader_tool_state_off">Off</string>
+    <string name="reader_tool_state_system">System</string>
+    <string name="reader_tool_state_following_book">Original</string>
+    <string name="reader_tool_state_overridden">Custom</string>
+    <string name="reader_tool_state_current_page">Current page</string>
+    <string name="reader_tool_state_gallery">Gallery</string>
+    <string name="reader_toc_collapse_all">Collapse all</string>
+    <string name="reader_toc_expand_all">Expand all</string>
+    <string name="reader_toc_reverse_order">Reverse order</string>
+    <string name="reader_toc_volume_picker_title">Jump to volume</string>
+    <plurals name="reader_toc_volume_chapters_count">
+        <item quantity="one">%1$d ch</item>
+        <item quantity="other">%1$d ch</item>
+    </plurals>
 </resources>

@@ -80,11 +80,13 @@ class StageTransitionTest {
     fun `startForwardOpen completes and resets immediately when slide animation ends`() {
         val controller = createController()
         val widthPx = 1080f
+        val density = 3f
+        val expectedDriftPx = ACTIVITY_OFFSET_DP * density
 
         controller.startForwardOpen(
             exitingBottomKey = "bottom",
             enteringTopKey = "top",
-            context = StageTransitionContext(widthPx = widthPx, darkTheme = true, isRtl = false),
+            context = StageTransitionContext(widthPx = widthPx, darkTheme = true, isRtl = false, density = density),
         )
 
         assertTrue(controller.isActive)
@@ -96,8 +98,8 @@ class StageTransitionTest {
         assertFalse(controller.isExiting("bottom"))
         assertEquals("bottom", controller.bottomKey)
         assertEquals("top", controller.topKey)
-        assertEquals(widthPx, controller.topTransform.translationX, 0.01f)
-        assertEquals(1f, controller.topTransform.alpha, 0.0001f)
+        assertEquals(expectedDriftPx, controller.topTransform.translationX, 0.01f)
+        assertEquals(0f, controller.topTransform.alpha, 0.0001f)
         assertEquals(0f, controller.bottomTransform.translationX, 0.01f)
         assertEquals(1f, controller.bottomTransform.alpha, 0.0001f)
 
@@ -114,50 +116,61 @@ class StageTransitionTest {
     }
 
     @Test
-    fun `forward and backward transitions keep both pages opaque without uncovered edge gaps`() {
+    fun `forward and backward transitions use 96dp drift and delayed fade`() {
         val controller = createController()
         val widthPx = 1080f
+        val density = 3f
+        val driftPx = ACTIVITY_OFFSET_DP * density
 
         controller.startForwardOpen(
             exitingBottomKey = "bottom",
             enteringTopKey = "top",
-            context = StageTransitionContext(widthPx = widthPx, darkTheme = true, isRtl = false),
+            context = StageTransitionContext(widthPx = widthPx, darkTheme = true, isRtl = false, density = density),
         )
 
         idleMainLooper()
-        // 首帧等待目标页屏外完成冷组合，保持初始位置与零遮罩，次帧起平滑推进。
         frameClock.advanceFrame(16_000_000L)
         idleMainLooper()
-        assertEquals(widthPx, controller.topTransform.translationX, 0.01f)
+        assertEquals(driftPx, controller.topTransform.translationX, 0.01f)
         assertEquals(0f, controller.scrimAlpha, 0.0001f)
 
+        var sawPartialOpenFade = false
+        var sawFullOpenFade = false
         repeat(20) {
             frameClock.advanceFrame(16_000_000L)
             idleMainLooper()
-            assertEquals(1f, controller.topTransform.alpha, 0.0001f)
             assertEquals(1f, controller.bottomTransform.alpha, 0.0001f)
-            assertTrue(controller.topTransform.translationX <= widthPx + controller.bottomTransform.translationX + 0.01f)
-            assertTrue(controller.scrimAlpha > 0f)
+            assertEquals(0f, controller.scrimAlpha, 0.0001f)
+            assertTrue(controller.topTransform.translationX in 0f..driftPx + 0.01f)
+            if (controller.topTransform.alpha in 0.01f..0.99f) sawPartialOpenFade = true
+            if (controller.topTransform.alpha >= 0.999f) sawFullOpenFade = true
         }
+        assertTrue(sawPartialOpenFade)
+        assertTrue(sawFullOpenFade)
         drainAllAnimations(controller)
 
         var finishedCount = 0
         controller.startBackwardClose(
             enteringBottomKey = "bottom",
             exitingTopKey = "top",
-            context = StageTransitionContext(widthPx = widthPx, darkTheme = true, isRtl = false),
+            context = StageTransitionContext(widthPx = widthPx, darkTheme = true, isRtl = false, density = density),
             onFinished = { finishedCount++ },
         )
 
         idleMainLooper()
+        var sawPartialCloseFade = false
+        var sawZeroCloseFade = false
         repeat(20) {
             frameClock.advanceFrame(16_000_000L)
             idleMainLooper()
-            assertEquals(1f, controller.topTransform.alpha, 0.0001f)
             assertEquals(1f, controller.bottomTransform.alpha, 0.0001f)
-            assertTrue(controller.topTransform.translationX <= widthPx + controller.bottomTransform.translationX + 0.01f)
-            assertTrue(controller.scrimAlpha > 0f)
+            assertEquals(0f, controller.scrimAlpha, 0.0001f)
+            assertTrue(controller.topTransform.translationX in 0f..driftPx + 0.01f)
+            if (controller.topTransform.alpha in 0.01f..0.99f) sawPartialCloseFade = true
+            if (controller.topTransform.alpha <= 0.001f) sawZeroCloseFade = true
         }
+        assertTrue(sawPartialCloseFade)
+        assertTrue(sawZeroCloseFade)
         drainAllAnimations(controller)
         assertEquals(1, finishedCount)
         assertEquals(0f, controller.scrimAlpha, 0.0001f)

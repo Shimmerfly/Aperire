@@ -41,7 +41,6 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -250,7 +249,7 @@ private fun ExportOptionsToggleGroup(
     onConvertTxtToEpubChange: (Boolean) -> Unit,
     onInjectCoverChange: (Boolean) -> Unit,
     onIncludeNotesChange: (Boolean) -> Unit,
-) = AperireSettingsStyle {
+) {
     AperireListGroup(modifier = Modifier.fillMaxWidth()) {
         item(key = "file_name_preview") {
             AperireListItem(

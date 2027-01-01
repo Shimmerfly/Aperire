@@ -2,8 +2,8 @@ package com.dollchestra.aperire.domain.reader
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * 翻页动效的底层双页物理编排模式：
@@ -29,7 +29,9 @@ data class CurlGeometry(
     val radius: Float,
     val shadowStrength: Float,
     val visualRevealFraction: Float
-)
+) {
+    fun edgeXAt(y: Float): Float = foldOriginX + (radius - (y - foldOriginY) * foldNormalY) / foldNormalX
+}
 
 object PageTurnMath {
     const val COMMIT_PROGRESS_THRESHOLD = 0.24f
@@ -37,9 +39,9 @@ object PageTurnMath {
     const val FLING_CANCEL_VELOCITY_DP = 420f
     const val FLING_MIN_PROGRESS = 0.03f
 
-    private const val MIN_CURL_RADIUS_RATIO = 0.055f
-    private const val MAX_CURL_RADIUS_RATIO = 0.125f
-    private const val MAX_TILT_RADIANS = 0.34f // ~19.5 deg
+    private const val MAX_CURL_RADIUS_RATIO = 0.055f
+    private const val MAX_CURL_SLOPE = 0.34f
+    private const val MAX_CURL_EDGE_SPREAD = 0.56f
     private const val CENTER_DEADZONE_HALF = 0.18f
 
     /**
@@ -126,6 +128,18 @@ object PageTurnMath {
     }
 
     /**
+     * 计算 Slide 模式下底层实时页与顶层快照无缝拼接的水平位移像素。
+     */
+    fun computeSlideUnderlayOffsetPx(
+        visualRevealFraction: Float,
+        viewportWidth: Float,
+        fromRightEdge: Boolean,
+    ): Float {
+        val snapshotOffset = computeCoverOffsetPx(visualRevealFraction, viewportWidth, fromRightEdge)
+        return if (fromRightEdge) snapshotOffset + viewportWidth else snapshotOffset - viewportWidth
+    }
+
+    /**
      * 计算拖拽释放后剩余动画时长（ms），按剩余距离与脱手速度平滑缩放。
      */
     fun computeSettleDurationMs(
@@ -164,34 +178,25 @@ object PageTurnMath {
         val f = visualRevealFraction.coerceIn(0f, 1f)
         val yFrac = anchorYFraction.coerceIn(0.08f, 0.92f)
 
-        // 柱面半径在起手与末尾略收紧，中段舒展，呈现出纸张自然弧度。
-        val radiusEnvelope = sin(f * PI).toFloat().coerceIn(0f, 1f)
-        val radius = w * (MIN_CURL_RADIUS_RATIO + (MAX_CURL_RADIUS_RATIO - MIN_CURL_RADIUS_RATIO) * radiusEnvelope)
-
-        // 中段设死区防微抖，靠近顶/底边角产生自然斜角；进度超过 0.72 后平滑归正以利落离场。
+        val envelope = if (f == 1f) 0f else sin(f * PI).toFloat()
+        val radius = minOf(w, h) * MAX_CURL_RADIUS_RATIO * envelope
         val centeredY = yFrac - 0.5f
         val effectiveOffset = when {
             abs(centeredY) <= CENTER_DEADZONE_HALF -> 0f
             centeredY > 0f -> (centeredY - CENTER_DEADZONE_HALF) / (0.5f - CENTER_DEADZONE_HALF)
             else -> (centeredY + CENTER_DEADZONE_HALF) / (0.5f - CENTER_DEADZONE_HALF)
         }.coerceIn(-1f, 1f)
-        val tiltEnvelope = (sin(f.coerceIn(0f, 0.85f) / 0.85f * PI).toFloat()).coerceIn(0f, 1f)
-        val rawTilt = effectiveOffset * MAX_TILT_RADIANS * tiltEnvelope
-        val angle = if (fromRightEdge) rawTilt else -rawTilt
+        // 约束上下端点的横向差，长屏上拖动书角时折线两端也沿同一方向移动。
+        val slope = effectiveOffset * minOf(MAX_CURL_SLOPE, MAX_CURL_EDGE_SPREAD * w / h) * envelope
+        val inverseLength = 1f / sqrt(1f + slope * slope)
+        val normalX = if (fromRightEdge) inverseLength else -inverseLength
+        val normalY = slope * inverseLength
 
-        val cosA = cos(angle)
-        val sinA = sin(angle)
-        val normalX = if (fromRightEdge) cosA else -cosA
-        val normalY = sinA
-
-        // 起卷位置保证 f=0 时整页在折轴内侧，f=1 时卷轴与投影彻底滑出对侧视口外。
-        val extraClearance = radius * 1.45f + w * 0.06f
-        val foldOriginX = if (fromRightEdge) {
-            w - f * (w + extraClearance)
-        } else {
-            f * (w + extraClearance)
-        }
+        // 进度定位的是可见纸边（d = radius），而折轴位于纸边内侧一个半径处。
+        val travel = f * (w + 1f)
+        val edgeAtCenter = if (fromRightEdge) w - travel else travel
         val foldOriginY = h * yFrac
+        val foldOriginX = edgeAtCenter - (radius + (foldOriginY - h * 0.5f) * normalY) / normalX
 
         // 在 f 接近 0 或 1 的两端柔化投影强度，避免起手/落位瞬间出现阴影闪烁。
         val enterFade = (f / 0.06f).coerceIn(0f, 1f)

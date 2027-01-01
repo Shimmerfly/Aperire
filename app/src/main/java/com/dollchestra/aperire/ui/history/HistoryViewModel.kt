@@ -114,7 +114,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(SUBSCRIPTION_STOP_TIMEOUT_MS),
+            started = SharingStarted.Lazily,
             initialValue = HistoryUiState(),
         )
 
@@ -136,7 +136,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(SUBSCRIPTION_STOP_TIMEOUT_MS),
+        started = SharingStarted.Lazily,
         initialValue = HistoryLocatorState(),
     )
 

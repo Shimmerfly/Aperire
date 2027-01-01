@@ -26,26 +26,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,12 +45,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,7 +70,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal const val REMOTE_LOOKUP_SHEET_HEIGHT_FRACTION = 0.85f
-private val SEARCH_BAR_HEIGHT = 46.dp
 private val SUGGESTION_CHIP_HEIGHT = 30.dp
 private val SUGGESTION_CHIP_MAX_WIDTH = 180.dp
 private const val SHIMMER_DURATION_MS = 1200
@@ -103,108 +90,6 @@ internal sealed interface RemoteImageLoadState {
     data object Loading : RemoteImageLoadState
     data class Loaded(val image: DecodedRemoteImage) : RemoteImageLoadState
     data object Failed : RemoteImageLoadState
-}
-
-@Composable
-internal fun RemoteLookupSearchBar(
-    query: String,
-    placeholder: String,
-    clearContentDescription: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val haptics = AperireHaptics.current
-    val textFieldState = rememberTextFieldState(initialText = query)
-    val lastSyncedQuery = remember { arrayOf(query) }
-    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
-
-    LaunchedEffect(query) {
-        if (query != lastSyncedQuery[0]) {
-            lastSyncedQuery[0] = query
-            if (textFieldState.text.toString() != query) {
-                textFieldState.setTextAndPlaceCursorAtEnd(query)
-            }
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }.collect { current ->
-            if (current != lastSyncedQuery[0]) {
-                lastSyncedQuery[0] = current
-                latestOnQueryChange(current)
-            }
-        }
-    }
-
-    Surface(
-        shape = PillShape,
-        color = defaultListContainerColor(),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(SEARCH_BAR_HEIGHT),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 14.dp, end = 6.dp),
-        ) {
-            Icon(
-                imageVector = AperireIcons.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.weight(1f),
-            ) {
-                if (textFieldState.text.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    state = textFieldState,
-                    enabled = enabled,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { onSubmit() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (textFieldState.text.isNotEmpty()) {
-                IconButton(
-                    onClick = {
-                        haptics.click()
-                        lastSyncedQuery[0] = ""
-                        textFieldState.clearText()
-                        onQueryChange("")
-                    },
-                    enabled = enabled,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.Close,
-                        contentDescription = clearContentDescription,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

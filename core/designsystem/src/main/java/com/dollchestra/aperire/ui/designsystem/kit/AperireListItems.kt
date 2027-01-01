@@ -4,11 +4,8 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,27 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,14 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.AlignmentLine
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.LastBaseline
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.MeasurePolicy
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
@@ -64,11 +43,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
@@ -77,23 +52,11 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
-private const val LeadingIconPressScaleDelta = 0.08f
-private const val DropdownPillPressScaleDelta = 0.05f
-private const val RadioPressScaleDelta = 0.06f
 private const val ExpandedChevronRotation = 180f
 private const val ExpandableDividerAlpha = 0.45f
-private val NavigationArrowPressNudge = 2.5.dp
-private val LeadingIconContainerSize = 38.dp
-private val LeadingIconSize = 20.dp
 private val ListItemHorizontalPadding = 16.dp
-private val ListItemVerticalPadding = 10.dp
-private val ListItemSlotSpacing = 12.dp
-private val ListItemTextLineGap = 2.dp
 private val ListItemOneLineMinHeight = 60.dp
-private val ListItemTwoLineMinHeight = 72.dp
-private val ListItemThreeLineMinHeight = 88.dp
 private val DefaultDropdownMenuWidth = 200.dp
 private val DefaultExpandChevronSize = 20.dp
 private val DefaultExpandableItemHeaderPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -107,17 +70,12 @@ fun AperireSectionHeader(
     modifier: Modifier = Modifier,
     animateNumbers: Boolean = false,
 ) {
-    val padding = if (LocalSettingsStyle.current) {
-        PaddingValues(start = ListItemHorizontalPadding, bottom = AperireListSpacing.SettingsHeaderGap)
-    } else {
-        PaddingValues(start = 6.dp, top = 8.dp, bottom = 4.dp)
-    }
     SectionHeaderText(
         title = title,
         animateNumbers = animateNumbers,
         modifier = modifier
             .fadeDuringSliderPeek()
-            .padding(padding),
+            .padding(start = ListItemHorizontalPadding, bottom = AperireListSpacing.SettingsHeaderGap),
     )
 }
 
@@ -127,7 +85,7 @@ internal fun SectionHeaderText(
     modifier: Modifier = Modifier,
     animateNumbers: Boolean = false,
 ) {
-    val style = if (LocalSettingsStyle.current) SettingsTypography.titleSmallEmphasized else MaterialTheme.typography.labelLarge
+    val style = SettingsTypography.titleSmallEmphasized
     if (animateNumbers) {
         AperireTickerText(
             text = title,
@@ -153,7 +111,7 @@ fun AperireListItemTitle(
     text: String,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    fontWeight: FontWeight = if (LocalSettingsStyle.current) FontWeight.Normal else FontWeight.Medium,
+    fontWeight: FontWeight = FontWeight.Normal,
     color: Color = Color.Unspecified,
 ) {
     val resolvedColor = if (color == Color.Unspecified) {
@@ -165,7 +123,7 @@ fun AperireListItemTitle(
     Text(
         text = text,
         modifier = modifier,
-        style = if (LocalSettingsStyle.current) SettingsTypography.bodyLarge else MaterialTheme.typography.bodyLarge,
+        style = SettingsTypography.bodyLarge,
         fontWeight = fontWeight,
         color = resolvedColor,
     )
@@ -182,7 +140,7 @@ fun AperireListItemSubtitle(
     Text(
         text = text,
         modifier = modifier,
-        style = if (LocalSettingsStyle.current) SettingsTypography.bodyMedium else MaterialTheme.typography.bodySmall,
+        style = SettingsTypography.bodyMedium,
         color = resolvedColor,
     )
 }
@@ -211,7 +169,6 @@ fun AperireNavigationItem(
     val shapes = currentListItemShapes()
     val contentAlpha = if (enabled) 1f else ListDisabledAlpha
     val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val itemColors = if (selected) {
         aperireListColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -228,19 +185,8 @@ fun AperireNavigationItem(
         colors = itemColors,
         enabled = enabled,
         selected = false,
-        rippleColor = if (selected) selectedContent else MaterialTheme.colorScheme.primary,
-        animatePressProgress = (icon != null && leadingContent == null) || trailingIcon != null,
-        leadingContent = leadingContent?.let { slot -> { _ -> slot() } } ?: icon?.let { iconVector ->
-            { pressProgress ->
-                ListPressLeadingIcon(
-                    icon = iconVector,
-                    pressProgressProvider = pressProgress,
-                    enabled = enabled,
-                    containerColor = if (selected) MaterialTheme.colorScheme.surfaceBright
-                    else MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (selected) MaterialTheme.colorScheme.onSurface else selectedContent,
-                )
-            }
+        leadingContent = leadingContent ?: icon?.let { iconVector ->
+            { ListLeadingIcon(icon = iconVector, enabled = enabled) }
         },
         supportingContent = subtitle?.let { text ->
             {
@@ -256,20 +202,14 @@ fun AperireNavigationItem(
             }
         },
         trailingContent = trailingIcon?.let { resolvedTrailingIcon ->
-            { pressProgress ->
+            {
                 Icon(
                     imageVector = resolvedTrailingIcon,
                     contentDescription = null,
                     tint = if (selected) {
                         selectedContent.copy(alpha = contentAlpha)
                     } else {
-                        val scheme = MaterialTheme.colorScheme
-                        val tint = if (LocalSettingsStyle.current) scheme.onSurfaceVariant else scheme.outline
-                        tint.copy(alpha = contentAlpha)
-                    },
-                    modifier = Modifier.graphicsLayer {
-                        val nudge = NavigationArrowPressNudge.toPx() * pressProgress()
-                        translationX = if (isRtl) -nudge else nudge
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
                     },
                 )
             }
@@ -296,7 +236,6 @@ fun AperireSwitchItem(
     enabled: Boolean = true,
 ) {
     val shapes = currentListItemShapes()
-    val haptics = AperireHaptics.current
     val defaultContainer = defaultListContainerColor()
     val defaultContent = MaterialTheme.colorScheme.onSurface
     val switchColors = aperireListColors(
@@ -311,27 +250,17 @@ fun AperireSwitchItem(
     AperireListItemSurface(
         interaction = ListItemInteraction.Toggleable(
             checked = checked,
-            onCheckedChange = { next ->
-                haptics.toggle(next)
-                onCheckedChange(next)
-            },
+            onCheckedChange = onCheckedChange,
         ),
         shapes = shapes,
         colors = switchColors,
         enabled = enabled,
         selected = false,
-        animatePressProgress = icon != null && leadingContent == null,
-        leadingContent = leadingContent?.let { slot -> { _ -> slot() } } ?: icon?.let { iconVector ->
-            { pressProgress ->
-                ListPressLeadingIcon(
-                    icon = iconVector,
-                    pressProgressProvider = pressProgress,
-                    enabled = enabled,
-                )
-            }
+        leadingContent = leadingContent ?: icon?.let { iconVector ->
+            { ListLeadingIcon(icon = iconVector, enabled = enabled) }
         },
         supportingContent = subtitle?.let { { AperireListItemSubtitle(it, enabled) } },
-        trailingContent = { _ ->
+        trailingContent = {
             // Clear switch semantics so the row exposes a single toggleable node while keeping direct switch clicks & ripple.
             AperireSwitch(
                 checked = checked,
@@ -361,132 +290,35 @@ fun <T> AperireDropdownItem(
     pillLeadingContent: (@Composable () -> Unit)? = null,
     itemLeadingContent: (@Composable (T) -> Unit)? = null,
 ) {
-    val haptics = AperireHaptics.current
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
 
-    if (LocalSettingsStyle.current) {
-        Box(modifier = modifier.fillMaxWidth()) {
-            SettingsDropdownRow(
-                title = title,
-                subtitle = subtitle,
-                value = if (options.isEmpty()) "" else labelProvider(selectedValue),
-                enabled = effectiveEnabled,
-                leading = leadingContent ?: icon?.let { vector ->
-                    { Icon(vector, contentDescription = null, tint = listSubtitleColor(effectiveEnabled)) }
-                },
-                valueIcon = pillLeadingContent,
-                onClick = {
-                    haptics.click()
-                    expanded = true
-                },
-            )
-            AperirePopoverMenu(
-                expanded = expanded && effectiveEnabled,
-                onDismissRequest = { expanded = false },
-                alignment = PopoverAlignment.End,
-                width = DefaultDropdownMenuWidth,
-            ) {
-                AperireSingleChoiceMenuGroup(
-                    options = options,
-                    selectedOption = selectedValue,
-                    onSelect = onSelectOption,
-                    labelProvider = labelProvider,
-                    leadingIcon = itemLeadingContent,
-                )
-            }
-        }
-        return
-    }
-
-    val arrowRotationState = animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = MotionTokens.SmoothPlacementFloat,
-        label = "list_dropdown_arrow",
-    )
-    val pillAlpha = if (effectiveEnabled) 1f else ListDisabledAlpha
-
-    AperireListItemSurface(
-        interaction = ListItemInteraction.Clickable(
-            onClick = {
-                if (effectiveEnabled) {
-                    haptics.click()
-                    expanded = true
-                }
+    Box(modifier = modifier.fillMaxWidth()) {
+        SettingsDropdownRow(
+            title = title,
+            subtitle = subtitle,
+            value = if (options.isEmpty()) "" else labelProvider(selectedValue),
+            enabled = effectiveEnabled,
+            leading = leadingContent ?: icon?.let { vector ->
+                { ListLeadingIcon(icon = vector, enabled = effectiveEnabled) }
             },
-        ),
-        shapes = currentListItemShapes(),
-        colors = aperireListColors(),
-        enabled = effectiveEnabled,
-        animatePressProgress = true,
-        leadingContent = leadingContent?.let { slot -> { _ -> slot() } } ?: icon?.let { iconVector ->
-            { pressProgress ->
-                ListPressLeadingIcon(
-                    icon = iconVector,
-                    pressProgressProvider = pressProgress,
-                    enabled = effectiveEnabled,
-                )
-            }
-        },
-        supportingContent = subtitle?.let { { AperireListItemSubtitle(it, effectiveEnabled) } },
-        trailingContent = { pressProgress ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                pillLeadingContent?.invoke()
-
-                Box {
-                    Surface(
-                        shape = PillShape,
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = pillAlpha),
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = pillAlpha),
-                        modifier = Modifier.graphicsLayer {
-                            val scale = 1f - DropdownPillPressScaleDelta * pressProgress()
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = labelProvider(selectedValue),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = AperireIcons.ArrowDropDown,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .graphicsLayer { rotationZ = arrowRotationState.value },
-                            )
-                        }
-                    }
-
-                    AperirePopoverMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                        alignment = PopoverAlignment.End,
-                        width = DefaultDropdownMenuWidth,
-                    ) {
-                        AperireSingleChoiceMenuGroup(
-                            options = options,
-                            selectedOption = selectedValue,
-                            onSelect = onSelectOption,
-                            labelProvider = labelProvider,
-                            leadingIcon = itemLeadingContent,
-                        )
-                    }
-                }
-            }
-        },
-        modifier = modifier,
-    ) {
-        AperireListItemTitle(title, effectiveEnabled)
+            valueIcon = pillLeadingContent,
+            onClick = { expanded = true },
+        )
+        AperirePopoverMenu(
+            expanded = expanded && effectiveEnabled,
+            onDismissRequest = { expanded = false },
+            alignment = PopoverAlignment.End,
+            width = DefaultDropdownMenuWidth,
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = options,
+                selectedOption = selectedValue,
+                onSelect = onSelectOption,
+                labelProvider = labelProvider,
+                leadingIcon = itemLeadingContent,
+            )
+        }
     }
 }
 
@@ -513,20 +345,8 @@ fun AperireRadioItem(
         colors = aperireListColors(),
         enabled = enabled,
         selected = selected,
-        rippleColor = if (selected) selectedContent else MaterialTheme.colorScheme.primary,
-        animatePressProgress = true,
         leadingContent = icon?.let { iconVector ->
-            { pressProgress ->
-                ListPressLeadingIcon(
-                    icon = iconVector,
-                    pressProgressProvider = pressProgress,
-                    enabled = enabled,
-                    containerColor = if (selected) MaterialTheme.colorScheme.surfaceBright
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (selected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            { ListLeadingIcon(icon = iconVector, enabled = enabled) }
         },
         supportingContent = subtitle?.let { text ->
             {
@@ -541,16 +361,11 @@ fun AperireRadioItem(
                 )
             }
         },
-        trailingContent = { pressProgress ->
+        trailingContent = {
             RadioButton(
                 selected = selected,
                 onClick = null,
                 enabled = enabled,
-                modifier = Modifier.graphicsLayer {
-                    val scale = 1f - RadioPressScaleDelta * pressProgress()
-                    scaleX = scale
-                    scaleY = scale
-                },
             )
         },
         modifier = modifier,
@@ -558,11 +373,6 @@ fun AperireRadioItem(
         AperireListItemTitle(
             text = title,
             enabled = enabled,
-            fontWeight = when {
-                LocalSettingsStyle.current -> FontWeight.Normal
-                selected -> FontWeight.Bold
-                else -> FontWeight.Medium
-            },
             color = if (selected) selectedContent.copy(alpha = contentAlpha) else Color.Unspecified,
         )
     }
@@ -584,13 +394,12 @@ fun AperireListItem(
     content: @Composable () -> Unit,
 ) {
     val resolvedColors = colors ?: aperireListColors()
-    val hapticLongClick = rememberHapticLongClick(onLongClick)
-    val interaction = if (onClick == null && hapticLongClick == null) {
+    val interaction = if (onClick == null && onLongClick == null) {
         ListItemInteraction.Static
     } else {
         ListItemInteraction.Clickable(
-            onClick = onClick ?: {},
-            onLongClick = hapticLongClick,
+            onClick = onClick,
+            onLongClick = onLongClick,
         )
     }
 
@@ -600,11 +409,9 @@ fun AperireListItem(
         colors = resolvedColors,
         enabled = enabled,
         selected = selected,
-        rippleColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
-        animatePressProgress = false,
         interactionSource = interactionSource,
-        leadingContent = leadingContent?.let { slot -> { _ -> slot() } },
-        trailingContent = trailingContent?.let { slot -> { _ -> slot() } },
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
         supportingContent = supportingContent,
         modifier = modifier,
         content = content,
@@ -724,30 +531,13 @@ fun AperireExpandableItem(
     val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
-    val shapes = currentListItemShapes()
     val restShape = LocalListItemShape.current ?: StandaloneListShape
     val pressState = rememberListItemPressState(
         interactionSource = interactionSource,
         restShape = restShape,
-        pressedShape = if (expanded) restShape else shapes.pressedShape,
+        pressedShape = if (expanded) restShape else StandaloneListShape,
         enabled = enabled,
-        rippleColor = colorScheme.primary,
     )
-    val headerRipple = if (expanded) {
-        val headerOnlyShape = remember(restShape) {
-            RoundedCornerShape(
-                topStart = restShape.topStart,
-                topEnd = restShape.topEnd,
-                bottomStart = CornerSize(0.dp),
-                bottomEnd = CornerSize(0.dp),
-            )
-        }
-        rememberLuminousRipple(shape = headerOnlyShape, color = colorScheme.primary)
-    } else {
-        pressState.ripple
-    }
-    val resolvedContainerColor = if (enabled || LocalSettingsStyle.current) containerColor
-    else containerColor.copy(alpha = ListDisabledAlpha)
     val resolvedChevronTint = if (enabled) chevronTint else chevronTint.copy(alpha = ListDisabledAlpha)
 
     Column(
@@ -755,7 +545,7 @@ fun AperireExpandableItem(
             .fadeDuringSliderPeek()
             .fillMaxWidth()
             .clip(pressState.activeShape)
-            .background(resolvedContainerColor),
+            .background(containerColor),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -779,7 +569,7 @@ fun AperireExpandableItem(
                 }
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = ripple(color = colorScheme.primary),
                     enabled = enabled,
                     role = Role.Button,
                     onClick = {
@@ -787,7 +577,6 @@ fun AperireExpandableItem(
                         onToggle()
                     },
                 )
-                .indication(interactionSource, headerRipple)
                 .heightIn(min = ListItemOneLineMinHeight)
                 .padding(headerPadding),
         ) {
@@ -835,7 +624,7 @@ internal sealed interface ListItemInteraction {
     data object Static : ListItemInteraction
 
     data class Clickable(
-        val onClick: () -> Unit,
+        val onClick: (() -> Unit)? = null,
         val onLongClick: (() -> Unit)? = null,
         val role: Role? = null,
     ) : ListItemInteraction
@@ -861,318 +650,38 @@ internal fun AperireListItemSurface(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selected: Boolean = false,
-    rippleColor: Color = MaterialTheme.colorScheme.primary,
-    animatePressProgress: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
-    leadingContent: (@Composable (pressProgress: () -> Float) -> Unit)? = null,
-    trailingContent: (@Composable (pressProgress: () -> Float) -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (LocalSettingsStyle.current) {
-        MaterialSettingsItem(
-            interaction = interaction,
-            shapes = shapes,
-            colors = colors,
-            enabled = enabled,
-            selected = selected,
-            modifier = modifier,
-            interactionSource = interactionSource,
-            leadingContent = leadingContent,
-            trailingContent = trailingContent,
-            supportingContent = supportingContent,
-            content = content,
-        )
-        return
-    }
-    val containerColor = colors.resolveContainerColor(enabled, selected)
-    val contentColor = colors.resolveContentColor(enabled, selected)
-    val leadingColor = colors.resolveLeadingColor(enabled, selected)
-    val supportingColor = colors.resolveSupportingColor(enabled, selected)
-    val trailingColor = colors.resolveTrailingColor(enabled, selected)
-
-    val restShape = if (selected) shapes.selectedShape else shapes.shape
-    val pressedShape = if (selected) shapes.selectedShape else shapes.pressedShape
-
-    val activeShape: androidx.compose.ui.graphics.Shape
-    val pressProgressProvider: () -> Float
-    val surfaceInteractionModifier: Modifier
-
-    if (interaction is ListItemInteraction.Static) {
-        activeShape = restShape
-        pressProgressProvider = { 0f }
-        surfaceInteractionModifier = if (selected) Modifier.semantics { this.selected = true } else Modifier
-    } else {
-        val resolvedSource = interactionSource ?: remember { MutableInteractionSource() }
-        val pressState = rememberListItemPressState(
-            interactionSource = resolvedSource,
-            restShape = restShape,
-            pressedShape = pressedShape,
-            enabled = enabled,
-            rippleColor = rippleColor,
-            animatePressProgress = animatePressProgress,
-        )
-        activeShape = pressState.activeShape
-        pressProgressProvider = { pressState.pressProgress.value }
-        surfaceInteractionModifier = buildListItemInteractionModifier(
-            interaction = interaction,
-            interactionSource = resolvedSource,
-            enabled = enabled,
-            selected = selected,
-        ).indication(resolvedSource, pressState.ripple)
-    }
-
-    Box(
-        modifier = modifier
-            .fadeDuringSliderPeek()
-            .fillMaxWidth()
-            .clip(activeShape)
-            .background(containerColor)
-            .then(surfaceInteractionModifier),
-    ) {
-        Layout(
-            content = {
-                leadingContent?.let { slot ->
-                    Box(modifier = Modifier.layoutId(ListItemSlot.Leading)) {
-                        CompositionLocalProvider(LocalContentColor provides leadingColor) {
-                            slot(pressProgressProvider)
-                        }
-                    }
-                }
-                Box(modifier = Modifier.layoutId(ListItemSlot.Content)) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides contentColor,
-                        LocalTextStyle provides MaterialTheme.typography.bodyLarge,
-                        content = content,
-                    )
-                }
-                supportingContent?.let { slot ->
-                    Box(modifier = Modifier.layoutId(ListItemSlot.Supporting)) {
-                        CompositionLocalProvider(
-                            LocalContentColor provides supportingColor,
-                            LocalTextStyle provides MaterialTheme.typography.bodySmall,
-                            content = slot,
-                        )
-                    }
-                }
-                trailingContent?.let { slot ->
-                    Box(modifier = Modifier.layoutId(ListItemSlot.Trailing)) {
-                        CompositionLocalProvider(LocalContentColor provides trailingColor) {
-                            slot(pressProgressProvider)
-                        }
-                    }
-                }
-            },
-            measurePolicy = ListItemMeasurePolicy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-private enum class ListItemSlot {
-    Leading,
-    Content,
-    Supporting,
-    Trailing,
-}
-
-// MeasurePolicy applies vertical padding only to the text block so 48dp interactive slots (Switch/IconButton)
-// fit inside the 60dp single-line tier without inflating row height, while baseline checks drive 60/72/88dp tiers.
-private val ListItemMeasurePolicy = MeasurePolicy { measurables, constraints ->
-    val horizontalPaddingPx = ListItemHorizontalPadding.roundToPx()
-    val verticalPaddingPx = ListItemVerticalPadding.roundToPx()
-    val slotSpacingPx = ListItemSlotSpacing.roundToPx()
-    val textLineGapPx = ListItemTextLineGap.roundToPx()
-
-    val innerMaxWidth = if (constraints.hasBoundedWidth) {
-        (constraints.maxWidth - horizontalPaddingPx * 2).coerceAtLeast(0)
-    } else {
-        Constraints.Infinity
-    }
-    val slotConstraints = Constraints(
-        minWidth = 0,
-        maxWidth = innerMaxWidth,
-        minHeight = 0,
-        maxHeight = constraints.maxHeight,
-    )
-
-    val leading = measurables.firstOrNull { it.layoutId == ListItemSlot.Leading }?.measure(slotConstraints)
-    val trailing = measurables.firstOrNull { it.layoutId == ListItemSlot.Trailing }?.measure(slotConstraints)
-
-    val leadingOccupied = leading?.let { it.width + slotSpacingPx } ?: 0
-    val trailingOccupied = trailing?.let { it.width + slotSpacingPx } ?: 0
-    val textMaxWidth = if (innerMaxWidth == Constraints.Infinity) {
-        Constraints.Infinity
-    } else {
-        (innerMaxWidth - leadingOccupied - trailingOccupied).coerceAtLeast(0)
-    }
-    val textConstraints = Constraints(
-        minWidth = 0,
-        maxWidth = textMaxWidth,
-        minHeight = 0,
-        maxHeight = constraints.maxHeight,
-    )
-
-    val content = measurables.first { it.layoutId == ListItemSlot.Content }.measure(textConstraints)
-    val supporting = measurables.firstOrNull { it.layoutId == ListItemSlot.Supporting }?.measure(textConstraints)
-
-    val textWidth = maxOf(content.width, supporting?.width ?: 0)
-    val textHeight = content.height + (supporting?.let { textLineGapPx + it.height } ?: 0)
-
-    val contentMultiLine = content.isMultiLineText()
-    val supportingMultiLine = supporting?.isMultiLineText() == true
-    val tierMinHeightPx = when {
-        supporting != null && (contentMultiLine || supportingMultiLine) -> ListItemThreeLineMinHeight.roundToPx()
-        supporting != null || contentMultiLine -> ListItemTwoLineMinHeight.roundToPx()
-        else -> ListItemOneLineMinHeight.roundToPx()
-    }
-
-    val maxSlotHeight = maxOf(leading?.height ?: 0, trailing?.height ?: 0)
-    val containerWidth = constraints.constrainWidth(
-        horizontalPaddingPx * 2 + leadingOccupied + textWidth + trailingOccupied,
-    )
-    val containerHeight = constraints.constrainHeight(
-        maxOf(tierMinHeightPx, textHeight + verticalPaddingPx * 2, maxSlotHeight),
-    )
-
-    layout(containerWidth, containerHeight) {
-        leading?.placeRelative(
-            x = horizontalPaddingPx,
-            y = (containerHeight - leading.height) / 2,
-        )
-        val textX = horizontalPaddingPx + leadingOccupied
-        val textTop = (containerHeight - textHeight) / 2
-        content.placeRelative(x = textX, y = textTop)
-        supporting?.placeRelative(
-            x = textX,
-            y = textTop + content.height + textLineGapPx,
-        )
-        trailing?.placeRelative(
-            x = containerWidth - horizontalPaddingPx - trailing.width,
-            y = (containerHeight - trailing.height) / 2,
-        )
-    }
-}
-
-private fun Placeable.isMultiLineText(): Boolean {
-    val first = this[FirstBaseline]
-    val last = this[LastBaseline]
-    return first != AlignmentLine.Unspecified && last != AlignmentLine.Unspecified && first != last
-}
-
-private fun AperireListItemColors.resolveContainerColor(enabled: Boolean, selected: Boolean): Color = when {
-    !enabled -> disabledContainerColor
-    selected -> selectedContainerColor
-    else -> containerColor
-}
-
-private fun AperireListItemColors.resolveContentColor(enabled: Boolean, selected: Boolean): Color = when {
-    !enabled -> disabledContentColor
-    selected -> selectedContentColor
-    else -> contentColor
-}
-
-private fun AperireListItemColors.resolveLeadingColor(enabled: Boolean, selected: Boolean): Color = when {
-    !enabled -> disabledContentColor
-    selected -> selectedLeadingContentColor
-    else -> leadingContentColor
-}
-
-private fun AperireListItemColors.resolveSupportingColor(enabled: Boolean, selected: Boolean): Color = when {
-    !enabled -> disabledSupportingContentColor
-    selected -> selectedSupportingContentColor
-    else -> supportingContentColor
-}
-
-private fun AperireListItemColors.resolveTrailingColor(enabled: Boolean, selected: Boolean): Color = when {
-    !enabled -> disabledTrailingContentColor
-    selected -> selectedTrailingContentColor
-    else -> trailingContentColor
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-private fun buildListItemInteractionModifier(
-    interaction: ListItemInteraction,
-    interactionSource: MutableInteractionSource,
-    enabled: Boolean,
-    selected: Boolean,
-): Modifier = when (interaction) {
-    is ListItemInteraction.Clickable -> {
-        val base = if (interaction.onLongClick != null) {
-            Modifier.combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = interaction.role,
-                onClick = interaction.onClick,
-                onLongClick = interaction.onLongClick,
-            )
-        } else {
-            Modifier.clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = interaction.role,
-                onClick = interaction.onClick,
-            )
-        }
-        if (selected) base.semantics { this.selected = true } else base
-    }
-
-    is ListItemInteraction.Selectable -> Modifier.selectable(
-        selected = interaction.selected,
-        interactionSource = interactionSource,
-        indication = null,
+    MaterialSettingsItem(
+        interaction = interaction,
+        shapes = shapes,
+        colors = colors,
         enabled = enabled,
-        role = interaction.role,
-        onClick = interaction.onClick,
-    )
-
-    is ListItemInteraction.Toggleable -> Modifier.toggleable(
-        value = interaction.checked,
+        selected = selected,
+        modifier = modifier,
         interactionSource = interactionSource,
-        indication = null,
-        enabled = enabled,
-        role = interaction.role,
-        onValueChange = interaction.onCheckedChange,
+        leadingContent = leadingContent,
+        trailingContent = trailingContent,
+        supportingContent = supportingContent,
+        content = content,
     )
-
-    ListItemInteraction.Static -> Modifier
 }
 
 @Composable
-private fun ListPressLeadingIcon(
+private fun ListLeadingIcon(
     icon: ImageVector,
-    pressProgressProvider: () -> Float,
     enabled: Boolean,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
-    if (LocalSettingsStyle.current) {
-        Icon(icon, contentDescription = null, tint = listSubtitleColor(enabled), modifier = Modifier.size(24.dp))
-        return
-    }
-    val alpha = if (enabled) 1f else ListDisabledAlpha
-    Surface(
-        shape = CircleShape,
-        color = containerColor.copy(alpha = containerColor.alpha * alpha),
-        modifier = Modifier
-            .size(LeadingIconContainerSize)
-            .graphicsLayer {
-                val scale = 1f - LeadingIconPressScaleDelta * pressProgressProvider()
-                scaleX = scale
-                scaleY = scale
-            },
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor.copy(alpha = contentColor.alpha * alpha),
-                modifier = Modifier.size(LeadingIconSize),
-            )
-        }
-    }
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = listSubtitleColor(enabled),
+        modifier = Modifier.size(24.dp),
+    )
 }
 
 // endregion

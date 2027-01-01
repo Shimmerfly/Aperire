@@ -471,7 +471,7 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         harness = new GestureTouchHarness();
         harness.install();
 
-        readerStore.update('layout', { mode: 'paged', animation: 'slide', scrollStepFraction: 0.9 });
+        readerStore.update('layout', { mode: 'paged', animation: 'none', scrollStepFraction: 0.9 });
         readerStore.update('gestures', {
             ...DEFAULT_READER_STATE.gestures,
             tapSidesToTurn: true,
@@ -691,7 +691,7 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
         expect(pageTurnReqSpy).toHaveBeenCalledTimes(2);
         expect(nextSpy).not.toHaveBeenCalled();
 
-        // Slide mode at page 1 (offset 0): boundary prev routes to Native PAGE_TURN_REQUEST; mid-chapter next stays local Web slide
+        // Slide mode at page 1 (offset 0): both boundary prev and mid-chapter next route to Native PAGE_TURN_REQUEST
         readerStore.update('layout', { mode: 'paged', animation: 'slide', progression: 'ltr' });
         pageTurnReqSpy.mockClear();
 
@@ -702,7 +702,15 @@ describe('WebReader Gestures Paged Touch & Slop Synchronization Tests', () => {
 
         harness.dispatchTouch('touchstart', [{ identifier: 10, clientX: 320, clientY: 400 }]);
         harness.dispatchTouch('touchend', [], [{ identifier: 10, clientX: 320, clientY: 400 }]);
-        expect(pageTurnReqSpy).toHaveBeenCalledTimes(1);
+        expect(pageTurnReqSpy).toHaveBeenCalledTimes(2);
+        expect(nextSpy).not.toHaveBeenCalled();
+
+        // None mode: mid-chapter next stays local Web turn
+        readerStore.update('layout', { mode: 'paged', animation: 'none', progression: 'ltr' });
+        pageTurnReqSpy.mockClear();
+        harness.dispatchTouch('touchstart', [{ identifier: 11, clientX: 320, clientY: 400 }]);
+        harness.dispatchTouch('touchend', [], [{ identifier: 11, clientX: 320, clientY: 400 }]);
+        expect(pageTurnReqSpy).not.toHaveBeenCalled();
         expect(nextSpy).toHaveBeenCalledTimes(1);
     });
 });
@@ -729,7 +737,7 @@ describe('WebReader Gestures Idempotency & Teardown Lifecycle Tests', () => {
         harness = new GestureTouchHarness();
         harness.install();
 
-        readerStore.update('layout', { mode: 'paged', animation: 'slide', scrollStepFraction: 0.9 });
+        readerStore.update('layout', { mode: 'paged', animation: 'none', scrollStepFraction: 0.9 });
         readerStore.update('gestures', {
             ...DEFAULT_READER_STATE.gestures,
             tapSidesToTurn: true,

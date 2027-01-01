@@ -53,7 +53,6 @@ import com.dollchestra.aperire.domain.system.WebDavConfig
 import com.dollchestra.aperire.domain.system.resolveUserProfile
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.PreviewAperireFormFactors
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
@@ -71,8 +70,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.LocalEmbeddedInDetailPane
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
-import com.dollchestra.aperire.ui.designsystem.kit.headerFeatherScrollOffsetPx
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -375,7 +372,7 @@ fun SettingsContent(
     contentWidth: AperireContentWidth = AperireContentWidth.Readable,
     actions: @Composable RowScope.() -> Unit = {},
     scrollToTopController: AperireDockScrollToTopController? = null,
-) = AperireSettingsStyle {
+) {
     val listState = rememberLazyListState()
     val isTwoPaneMaster = selectedDestination != null
     AperireDockScrollToTopEffect(
@@ -387,7 +384,6 @@ fun SettingsContent(
         title = stringResource(R.string.settings_global_title),
         tier = AperireTopBarTier.Primary,
         actions = actions,
-        featherEnabled = false,
         bottomInset = AperireBottomInset.MainFloatingBar,
         contentWidth = contentWidth,
         modifier = modifier,
@@ -396,11 +392,7 @@ fun SettingsContent(
             state = listState,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.Top,
-            modifier = Modifier
-                .fillMaxSize()
-                .aperireTopEdgeFade(
-                    scrollOffsetPxProvider = { listState.headerFeatherScrollOffsetPx() },
-                )
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (isShowingSearchResults) {
                 if (searchResults.isEmpty()) {

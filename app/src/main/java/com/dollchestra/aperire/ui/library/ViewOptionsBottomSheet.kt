@@ -36,7 +36,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDropdownItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOptionsSection
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSortOrderOption
@@ -66,7 +65,7 @@ fun ViewOptionsBottomSheet(
     onSubGroupByChange: (BookshelfGroupBy) -> Unit = {},
     onSubGroupStyleChange: (BookshelfSubGroupStyle) -> Unit = {},
     onReshuffleRandom: () -> Unit = {},
-) = AperireSettingsStyle {
+) {
     val effectiveSubGroupBy = sanitizeSubGroupBy(groupBy, subGroupBy)
     val subGroupOptions = groupBy.availableSubGroups()
     val isRoamMode = viewMode == BookshelfViewMode.Roam

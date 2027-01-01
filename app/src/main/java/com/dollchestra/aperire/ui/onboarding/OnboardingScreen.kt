@@ -89,7 +89,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.dollchestra.aperire.R
-import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.domain.library.BookManagementSettings
 import com.dollchestra.aperire.domain.system.AppLanguage
 import com.dollchestra.aperire.domain.system.AppearanceSettings
@@ -104,7 +103,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
-import com.dollchestra.aperire.ui.designsystem.kit.aperireTopEdgeFade
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -523,9 +521,7 @@ fun OnboardingContent(
                 OnboardingRunningHeader(
                     step = uiState.step,
                     stageProgress = { stageProgressState.value },
-                    expandedCloudService = uiState.expandedCloudService,
                     currentLanguage = uiState.currentLanguage,
-                    onBack = { onAction(OnboardingAction.PreviousStep) },
                     onSkip = { onAction(OnboardingAction.Skip) },
                     onSelectLanguage = { onAction(OnboardingAction.SelectLanguage(it)) },
                 )
@@ -571,9 +567,6 @@ fun OnboardingContent(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .aperireTopEdgeFade(
-                                scrollOffsetPxProvider = { scrollState.value.toFloat() },
-                            )
                             .verticalScroll(scrollState)
                             .padding(
                                 horizontal = OnboardingDefaults.HorizontalPadding,
@@ -640,15 +633,12 @@ fun OnboardingContent(
 private fun OnboardingRunningHeader(
     step: OnboardingStep,
     stageProgress: () -> Float,
-    expandedCloudService: CloudServiceType?,
     currentLanguage: AppLanguage,
-    onBack: () -> Unit,
     onSkip: () -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.isDark
-    val showBack = step != OnboardingStep.Welcome || expandedCloudService != null
     val totalSteps = OnboardingStep.entries.size
     var languageMenuExpanded by remember { mutableStateOf(false) }
 
@@ -665,20 +655,6 @@ private fun OnboardingRunningHeader(
                 .height(OnboardingDefaults.TopBarHeight)
                 .padding(horizontal = 12.dp),
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showBack,
-                enter = fadeIn(MotionTokens.smoothPlacement()),
-                exit = fadeOut(MotionTokens.smoothPlacement()),
-                modifier = Modifier.align(Alignment.CenterStart),
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = AperireIcons.ArrowBack,
-                        contentDescription = stringResource(DesignSystemR.string.action_back),
-                    )
-                }
-            }
-
             // 极简出版物页眉：衬线页码 + 章节名
             AnimatedContent(
                 targetState = step,

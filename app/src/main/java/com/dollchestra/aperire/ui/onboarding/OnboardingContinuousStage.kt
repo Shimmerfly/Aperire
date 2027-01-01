@@ -998,8 +998,8 @@ private fun Modifier.monographBookGestures(
     val tapImpulsePx = 12.dp.toPx()
 
     awaitEachGesture {
-        if (!interactiveProvider()) return@awaitEachGesture
         val down = awaitFirstDown(requireUnconsumed = false)
+        if (!interactiveProvider()) return@awaitEachGesture
         val halfW = (size.width * 0.5f).coerceAtLeast(1f)
         val halfH = (size.height * 0.5f).coerceAtLeast(1f)
         val normX = ((down.position.x - halfW) / halfW).coerceIn(-1f, 1f)
@@ -1390,8 +1390,8 @@ private fun Modifier.bookmarkCharmGestures(
     val spinSpeedThresholdPx = 520.dp.toPx()
 
     awaitEachGesture {
-        if (!interactiveProvider()) return@awaitEachGesture
         val down = awaitFirstDown(requireUnconsumed = false)
+        if (!interactiveProvider()) return@awaitEachGesture
         physics.onGrabDown()
 
         val velocityTracker = VelocityTracker()

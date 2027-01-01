@@ -34,7 +34,6 @@ import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
@@ -133,7 +132,7 @@ internal fun ReaderTtsSheetContent(
     onSelectEngine: (String) -> Unit,
     onSelectVoice: (String) -> Unit,
     modifier: Modifier = Modifier
-) = AperireSettingsStyle {
+) {
     val sleepTimerRemainingSec by sleepTimerRemainingFlow.collectAsState()
     val systemDefaultLabel = stringResource(R.string.reader_tts_system_default)
     val listPadding = PaddingValues(
@@ -459,10 +458,7 @@ private fun TtsSheetPickerPage(
                             AperireRadioItem(
                                 title = defaultLabel,
                                 selected = selectedId.isBlank(),
-                                onClick = {
-                                    haptics.click()
-                                    onSelect("")
-                                }
+                                onClick = { onSelect("") },
                             )
                         }
                         options.forEach { option ->
@@ -471,10 +467,7 @@ private fun TtsSheetPickerPage(
                                     title = option.title,
                                     subtitle = option.subtitle,
                                     selected = selectedId == option.id,
-                                    onClick = {
-                                        haptics.click()
-                                        onSelect(option.id)
-                                    }
+                                    onClick = { onSelect(option.id) },
                                 )
                             }
                         }

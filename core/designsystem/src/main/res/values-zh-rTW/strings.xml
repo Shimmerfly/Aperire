@@ -4,6 +4,10 @@
     <string name="action_cancel">取消</string>
     <string name="action_back">返回</string>
     <string name="action_reset">恢復預設</string>
+    <string name="action_clear">清除</string>
+
+    <string name="text_field_show_secret">顯示</string>
+    <string name="text_field_hide_secret">隱藏</string>
 
     <string name="search_filter_all">全部</string>
     <string name="search_filter_clear">清除%1$s篩選</string>

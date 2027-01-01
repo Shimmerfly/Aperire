@@ -33,7 +33,15 @@
     <string name="history_calendar_month_empty">No reading this month</string>
     <string name="history_calendar_prev_month">Previous month</string>
     <string name="history_calendar_next_month">Next month</string>
+    <string name="history_calendar_prev_year">Previous year</string>
+    <string name="history_calendar_next_year">Next year</string>
     <string name="history_calendar_jump_month">Select month</string>
+    <string name="history_calendar_switch_to_input">Enter date</string>
+    <string name="history_calendar_switch_to_calendar">Choose from calendar</string>
+    <string name="history_calendar_input_label">Date</string>
+    <string name="history_calendar_input_format_error">Use YYYY-MM-DD format</string>
+    <string name="history_calendar_input_no_record">No reading record on this date</string>
+    <string name="history_calendar_input_range">Recorded range: %1$s – %2$s</string>
     <string name="history_calendar_day_summary">%1$s · %2$s</string>
     <string name="history_locator_placeholder">Locate book, chapter, date…</string>
     <string name="history_locator_filter_time">Time of day</string>

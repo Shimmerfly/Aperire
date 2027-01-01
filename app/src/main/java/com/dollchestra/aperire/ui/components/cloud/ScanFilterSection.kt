@@ -38,7 +38,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -115,7 +114,7 @@ fun DirectoryListSection(
     onRemoveClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     persistedUris: Set<String> = emptySet(),
-) = AperireSettingsStyle {
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
@@ -140,7 +139,11 @@ fun DirectoryListSection(
                                     else -> AperireIcons.Folder
                                 },
                                 contentDescription = null,
-                                tint = if (isExcluded || isRevoked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (isExcluded || isRevoked) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 modifier = Modifier.size(24.dp),
                             )
                         },
@@ -204,7 +207,7 @@ fun CloudDirectoryListSection(
     onRemoveClick: (String) -> Unit,
     onConfigureCloudAccounts: () -> Unit,
     modifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),

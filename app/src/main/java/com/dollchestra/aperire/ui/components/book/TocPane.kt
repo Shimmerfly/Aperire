@@ -1,10 +1,13 @@
 package com.dollchestra.aperire.ui.components.book
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,15 +15,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,11 +48,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -66,11 +79,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollBubbleTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollHapticStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
+import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -89,6 +107,10 @@ private object TocPaneConfig {
     const val FLAT_TOC_HAPTIC_TARGET_BUCKETS = 20
     val RAIL_ITEM_MAX_WIDTH: Dp = 200.dp
     val FAST_SCROLL_BUBBLE_MAX_WIDTH: Dp = 220.dp
+    val ROW_SHAPE = RoundedCornerShape(10.dp)
+    val VOLUME_HEADER_SHAPE = RoundedCornerShape(10.dp)
+    val ACCENT_BAR_SHAPE = RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)
+    val ACCENT_BAR_WIDTH: Dp = 3.dp
 }
 
 data class FlatTocItem(
@@ -117,12 +139,38 @@ class TocNavigationState internal constructor(
     internal var currentReadingPos: Int by mutableIntStateOf(-1)
     internal var fastScrollAnchorIndex: Int? by mutableStateOf(null)
     internal var fastScrollState: AperireFastScrollState? by mutableStateOf(null)
+    var collapsedVolumeIds: Set<String> by mutableStateOf(emptySet())
+        internal set
+    var isReversed: Boolean by mutableStateOf(false)
+        internal set
     private var pinnedTopNodeId: String? by mutableStateOf(null)
     internal var isProgrammaticScrollRunning: Boolean = false
         private set
 
+    val visibleFlatItems: List<FlatTocItem> by derivedStateOf {
+        val base = flatItems
+        if (base.isEmpty()) return@derivedStateOf emptyList()
+        val filtered = if (collapsedVolumeIds.isEmpty()) {
+            base
+        } else {
+            base.filter { item ->
+                item.topLevelId !in collapsedVolumeIds || item.node.id == item.topLevelId
+            }
+        }
+        if (!isReversed) {
+            filtered
+        } else {
+            reverseTocItemsPreservingVolumeHeaders(filtered)
+        }
+    }
+
+    val areAllVolumesCollapsed: Boolean by derivedStateOf {
+        val collapsibleIds = topNodes.filter { it.hasChildren }.map { it.id }
+        collapsibleIds.isNotEmpty() && collapsibleIds.all { it in collapsedVolumeIds }
+    }
+
     val activeTopNodeId: String? by derivedStateOf {
-        val items = flatItems
+        val items = visibleFlatItems
         if (items.isEmpty()) return@derivedStateOf null
         val dragAnchor = fastScrollAnchorIndex
         if (dragAnchor != null) {
@@ -138,7 +186,7 @@ class TocNavigationState internal constructor(
                 !listState.canScrollBackward && listState.canScrollForward -> items.first().topLevelId
                 !listState.canScrollForward && listState.canScrollBackward -> items.last().topLevelId
                 !listState.canScrollBackward && !listState.canScrollForward ->
-                    items.getOrNull(currentReadingPos)?.topLevelId ?: items.first().topLevelId
+                    flatItems.getOrNull(currentReadingPos)?.topLevelId ?: items.first().topLevelId
                 else -> {
                     val fraction = (fastScrollState?.scrollFraction ?: 0f).coerceIn(0f, 1f)
                     val layoutInfo = listState.layoutInfo
@@ -153,14 +201,38 @@ class TocNavigationState internal constructor(
                 }
             }
         } else {
-            items.getOrNull(currentReadingPos)?.topLevelId ?: topNodes.firstOrNull()?.id
+            flatItems.getOrNull(currentReadingPos)?.topLevelId ?: topNodes.firstOrNull()?.id
         }
     }
 
     private var activeListScrollJob: Job? = null
 
+    fun toggleVolumeCollapsed(topNodeId: String) {
+        collapsedVolumeIds = if (topNodeId in collapsedVolumeIds) {
+            collapsedVolumeIds - topNodeId
+        } else {
+            collapsedVolumeIds + topNodeId
+        }
+    }
+
+    fun setAllVolumesCollapsed(collapsed: Boolean) {
+        collapsedVolumeIds = if (collapsed) {
+            topNodes.filter { it.hasChildren }.map { it.id }.toSet()
+        } else {
+            emptySet()
+        }
+    }
+
+    fun toggleReversed() {
+        isReversed = !isReversed
+        pinnedTopNodeId = null
+    }
+
     fun scrollToTopNode(targetNode: TocNode) {
-        val targetIndex = flatItems.indexOfFirst { it.node.id == targetNode.id }
+        if (targetNode.id in collapsedVolumeIds) {
+            collapsedVolumeIds = collapsedVolumeIds - targetNode.id
+        }
+        val targetIndex = visibleFlatItems.indexOfFirst { it.node.id == targetNode.id }
         if (targetIndex < 0) return
         pinnedTopNodeId = targetNode.id
         launchExclusiveListScroll {
@@ -169,10 +241,14 @@ class TocNavigationState internal constructor(
     }
 
     fun locateCurrentChapter() {
-        val targetPos = currentReadingPos
-        if (targetPos < 0) return
-        val targetScrollIndex = (targetPos - TocPaneConfig.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
-        pinnedTopNodeId = flatItems.getOrNull(targetPos)?.topLevelId
+        val currentItem = flatItems.getOrNull(currentReadingPos) ?: return
+        if (currentItem.topLevelId in collapsedVolumeIds) {
+            collapsedVolumeIds = collapsedVolumeIds - currentItem.topLevelId
+        }
+        val visiblePos = visibleFlatItems.indexOfFirst { it.node.id == currentItem.node.id }
+        if (visiblePos < 0) return
+        val targetScrollIndex = (visiblePos - TocPaneConfig.READING_CONTEXT_LEADING_ITEMS).coerceAtLeast(0)
+        pinnedTopNodeId = currentItem.topLevelId
         railRecenterSignal++
         launchExclusiveListScroll {
             listState.smoothJumpToItem(targetScrollIndex)
@@ -315,59 +391,50 @@ fun TocPane(
     val activeTocNodeId = remember(flatItems, currentChapterIndex, activeAnchorId) {
         resolveActiveTocNodeId(flatItems, currentChapterIndex, activeAnchorId)
     }
+    val displayedItems = remember(navigationState.flatItems, navigationState.visibleFlatItems, flatItems) {
+        navigationState.visibleFlatItems.ifEmpty { flatItems }
+    }
+    val volumeChapterCounts = remember(flatItems) { countVolumeChapters(flatItems) }
+    val currentReadingTopLevelId = remember(flatItems, activeTocNodeId) {
+        activeTocNodeId?.let { id -> flatItems.firstOrNull { it.node.id == id }?.topLevelId }
+    }
     var isFastScrolling by remember { mutableStateOf(false) }
-    val showLocatePill by remember(navigationState, showLocateFab) {
-        derivedStateOf {
-            val targetPos = navigationState.currentReadingPos
-            if (!showLocateFab || targetPos < 0) {
-                false
-            } else {
-                val visibleItems = navigationState.listState.layoutInfo.visibleItemsInfo
-                visibleItems.isNotEmpty() && visibleItems.none { it.index == targetPos }
-            }
-        }
-    }
-
-    val itemKindForIndex = remember(flatItems) {
-        { index: Int ->
-            if (flatItems.getOrNull(index)?.node?.targetChapterIndex == null) {
-                AperireFastScrollItemKind.SectionHeader
-            } else {
-                AperireFastScrollItemKind.Standard
-            }
-        }
-    }
-    val fastScrollState = navigationState.fastScrollState ?: rememberLazyListFastScrollState(
-        listState = navigationState.listState,
-        itemCount = flatItems.size,
-        itemKindForIndex = itemKindForIndex,
+    val showLocatePill by rememberLocatePillVisibility(
+        navigationState = navigationState,
+        showLocateFab = showLocateFab,
+        displayedItems = displayedItems,
+        activeTocNodeId = activeTocNodeId,
     )
-    val segmentStartIndices = remember(flatItems, navigationState.showTopRail, navigationState.topNodes) {
+    val fastScrollState = rememberTocFastScrollState(
+        navigationState = navigationState,
+        displayedItems = displayedItems,
+    )
+    val segmentStartIndices = remember(displayedItems, navigationState.showTopRail, navigationState.topNodes) {
         buildTocSegmentStartIndices(
-            flatItems = flatItems,
+            flatItems = displayedItems,
             showTopRail = navigationState.showTopRail,
             topNodes = navigationState.topNodes,
         )
     }
     val hasVolumeSegments = segmentStartIndices.size >= 2
-    val labelForIndex = remember(flatItems) {
-        { index: Int -> flatItems.getOrNull(index)?.node?.title }
+    val labelForIndex = remember(displayedItems) {
+        { index: Int -> displayedItems.getOrNull(index)?.node?.title }
     }
     val topTitleById = remember(navigationState.topNodes) {
         navigationState.topNodes.associate { it.id to it.title }
     }
-    val subtitleForIndex = remember(flatItems, topTitleById, hasVolumeSegments) {
+    val subtitleForIndex = remember(displayedItems, topTitleById, hasVolumeSegments) {
         if (hasVolumeSegments) {
-            { index: Int -> flatItems.getOrNull(index)?.topLevelId?.let(topTitleById::get) }
+            { index: Int -> displayedItems.getOrNull(index)?.topLevelId?.let(topTitleById::get) }
         } else {
             null
         }
     }
-    val hapticBucketForIndex = remember(flatItems, hasVolumeSegments) {
+    val hapticBucketForIndex = remember(displayedItems, hasVolumeSegments) {
         if (hasVolumeSegments) {
-            { index: Int -> flatItems.getOrNull(index)?.topLevelId }
+            { index: Int -> displayedItems.getOrNull(index)?.topLevelId }
         } else {
-            val total = flatItems.size
+            val total = displayedItems.size
             { index: Int -> resolveFlatTocHapticBucket(index = index, totalCount = total) }
         }
     }
@@ -377,28 +444,44 @@ fun TocPane(
     val visualSpec = rememberTocRowVisualSpec()
 
     Box(modifier = modifier) {
+        val listModifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (isolateNestedScroll && listOverscrollEffect != null) {
+                    Modifier.overscroll(listOverscrollEffect)
+                } else {
+                    Modifier
+                }
+            )
+            .nestedScroll(listNestedScrollConnection)
+            .testTag(TOC_LIST_TEST_TAG)
+
         LazyColumn(
             state = navigationState.listState,
             overscrollEffect = if (isolateNestedScroll) null else listOverscrollEffect,
             contentPadding = contentPadding,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (isolateNestedScroll && listOverscrollEffect != null) {
-                        Modifier.overscroll(listOverscrollEffect)
-                    } else {
-                        Modifier
-                    }
-                )
-                .nestedScroll(listNestedScrollConnection)
-                .testTag(TOC_LIST_TEST_TAG)
+            modifier = listModifier,
         ) {
-            items(flatItems, key = { it.node.id }) { item ->
+            items(displayedItems, key = { it.node.id }) { item ->
+                val isSectionCollapsible = navigationState.showTopRail &&
+                    item.node.id == item.topLevelId &&
+                    item.node.hasChildren
                 TocFlatRow(
                     item = item,
                     isCurrent = activeTocNodeId != null && item.node.id == activeTocNodeId,
+                    isPastChapter = item.node.targetChapterIndex?.let { it < currentChapterIndex } == true,
+                    isCollapsibleVolume = isSectionCollapsible,
+                    isCollapsed = item.topLevelId in navigationState.collapsedVolumeIds,
+                    containsCurrentReading = item.topLevelId == currentReadingTopLevelId,
+                    volumeChapterCount = volumeChapterCounts[item.topLevelId] ?: 0,
                     visualSpec = visualSpec,
-                    onSelectChapter = onSelectChapter
+                    onToggleCollapse = { navigationState.toggleVolumeCollapsed(item.topLevelId) },
+                    onSelectChapter = onSelectChapter,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = MotionTokens.SmoothPlacementFloat,
+                        placementSpec = MotionTokens.SmoothPlacementIntOffset,
+                        fadeOutSpec = MotionTokens.SnappyNoBounceFloat,
+                    ),
                 )
             }
         }
@@ -467,11 +550,204 @@ fun TocPreviewList(
                 TocFlatRow(
                     item = item,
                     isCurrent = activeTocNodeId != null && item.node.id == activeTocNodeId,
+                    isPastChapter = item.node.targetChapterIndex?.let { it < currentChapterIndex } == true,
+                    isCollapsibleVolume = false,
+                    isCollapsed = false,
+                    containsCurrentReading = false,
+                    volumeChapterCount = 0,
                     visualSpec = visualSpec,
-                    onSelectChapter = onSelectChapter
+                    onToggleCollapse = {},
+                    onSelectChapter = onSelectChapter,
                 )
             }
         }
+    }
+}
+
+@Composable
+fun TocUtilityBar(
+    navigationState: TocNavigationState,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    chipColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    dividerColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+) {
+    val haptics = AperireHaptics.current
+    val topNodes = navigationState.topNodes
+    val showVolumePicker = navigationState.showTopRail && topNodes.size > 1
+    val activeTopNode = remember(topNodes, navigationState.activeTopNodeId) {
+        topNodes.firstOrNull { it.id == navigationState.activeTopNodeId } ?: topNodes.firstOrNull()
+    }
+    val currentReadingTopId = remember(navigationState.flatItems, navigationState.currentReadingPos) {
+        navigationState.flatItems.getOrNull(navigationState.currentReadingPos)?.topLevelId
+    }
+    val chapterCountsByTopId = remember(navigationState.flatItems) {
+        countVolumeChapters(navigationState.flatItems)
+    }
+    var pickerExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(containerColor),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        ) {
+            if (showVolumePicker && activeTopNode != null) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        onClick = {
+                            haptics.click()
+                            pickerExpanded = true
+                        },
+                        shape = TocPaneConfig.VOLUME_HEADER_SHAPE,
+                        color = chipColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 8.dp),
+                        ) {
+                            Text(
+                                text = activeTopNode.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 196.dp),
+                            )
+                            val arrowRotation by animateFloatAsState(
+                                targetValue = if (pickerExpanded) 180f else 0f,
+                                animationSpec = MotionTokens.snappyToggle(),
+                                label = "toc_volume_picker_arrow",
+                            )
+                            Icon(
+                                imageVector = AperireIcons.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.reader_toc_volume_picker_title),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = arrowRotation },
+                            )
+                        }
+                    }
+
+                    AperirePopoverMenu(
+                        expanded = pickerExpanded,
+                        onDismissRequest = { pickerExpanded = false },
+                        alignment = PopoverAlignment.Start,
+                        width = 256.dp,
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = topNodes,
+                            selectedOption = activeTopNode,
+                            onSelect = { vol -> navigationState.scrollToTopNode(vol) },
+                            labelProvider = { vol -> vol.title },
+                            maxHeight = Dp.Unspecified,
+                            optionTrailingContent = { vol, _ ->
+                                val isReadingVolume = vol.id == currentReadingTopId
+                                val count = chapterCountsByTopId[vol.id] ?: 0
+                                if (isReadingVolume || count > 0) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (isReadingVolume) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary),
+                                            )
+                                        }
+                                        if (count > 0) {
+                                            Text(
+                                                text = pluralStringResource(
+                                                    R.plurals.reader_toc_volume_chapters_count,
+                                                    count,
+                                                    count,
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (showVolumePicker) {
+                    val allCollapsed = navigationState.areAllVolumesCollapsed
+                    IconButton(
+                        onClick = {
+                            haptics.click()
+                            navigationState.setAllVolumesCollapsed(!allCollapsed)
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (allCollapsed) AperireIcons.UnfoldMore else AperireIcons.UnfoldLess,
+                            contentDescription = stringResource(
+                                if (allCollapsed) R.string.reader_toc_expand_all else R.string.reader_toc_collapse_all,
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        haptics.click()
+                        navigationState.toggleReversed()
+                    },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.SwapVert,
+                        contentDescription = stringResource(R.string.reader_toc_reverse_order),
+                        tint = if (navigationState.isReversed) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (navigationState.currentReadingPos >= 0) {
+                    IconButton(
+                        onClick = {
+                            haptics.click()
+                            navigationState.locateCurrentChapter()
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.MyLocation,
+                            contentDescription = stringResource(R.string.reader_toc_current_reading),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider(thickness = 0.8.dp, color = dividerColor)
     }
 }
 
@@ -542,8 +818,15 @@ private fun rememberTocRowVisualSpec(): TocRowVisualSpec {
 private fun TocFlatRow(
     item: FlatTocItem,
     isCurrent: Boolean,
+    isPastChapter: Boolean,
+    isCollapsibleVolume: Boolean,
+    isCollapsed: Boolean,
+    containsCurrentReading: Boolean,
+    volumeChapterCount: Int,
     visualSpec: TocRowVisualSpec,
-    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit
+    onToggleCollapse: () -> Unit,
+    onSelectChapter: (chapterIndex: Int, targetAnchor: String?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val node = item.node
     val targetIndex = node.targetChapterIndex
@@ -551,16 +834,23 @@ private fun TocFlatRow(
         TocSectionDivider(
             title = node.title,
             textStyle = visualSpec.sectionHeaderTextStyle,
-            dividerLineColor = visualSpec.dividerLineColor
+            isCollapsible = isCollapsibleVolume,
+            isCollapsed = isCollapsed,
+            containsCurrentReading = containsCurrentReading,
+            chapterCount = volumeChapterCount,
+            onToggleCollapse = onToggleCollapse,
+            modifier = modifier,
         )
     } else {
         TocChapterRow(
             title = node.title,
             visualDepth = item.visualDepth,
             isCurrent = isCurrent,
+            isPastChapter = isPastChapter,
             textStyle = visualSpec.chapterTextStyle,
             guideLineColor = visualSpec.guideLineColor,
-            onClick = { onSelectChapter(targetIndex, node.targetAnchor) }
+            onClick = { onSelectChapter(targetIndex, node.targetAnchor) },
+            modifier = modifier,
         )
     }
 }
@@ -569,30 +859,112 @@ private fun TocFlatRow(
 private fun TocSectionDivider(
     title: String,
     textStyle: TextStyle,
-    dividerLineColor: Color
+    isCollapsible: Boolean,
+    isCollapsed: Boolean,
+    containsCurrentReading: Boolean,
+    chapterCount: Int,
+    onToggleCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+    val haptics = AperireHaptics.current
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isCollapsed) -90f else 0f,
+        animationSpec = MotionTokens.snappyToggle(),
+        label = "toc_section_chevron",
+    )
+    val headerBg = if (isCollapsed) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        Color.Transparent
+    }
+
+    Surface(
+        shape = TocPaneConfig.VOLUME_HEADER_SHAPE,
+        color = headerBg,
+        modifier = modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp)
+            .padding(top = 10.dp, bottom = 3.dp)
+            .clip(TocPaneConfig.VOLUME_HEADER_SHAPE)
+            .then(
+                if (isCollapsible) {
+                    Modifier.clickable {
+                        haptics.click()
+                        onToggleCollapse()
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
-        Text(
-            text = title,
-            style = textStyle,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                if (isCollapsible) {
+                    Icon(
+                        imageVector = AperireIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = if (containsCurrentReading) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                    )
+                }
+                Text(
+                    text = title,
+                    style = textStyle,
+                    fontWeight = FontWeight.Bold,
+                    color = if (containsCurrentReading) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (containsCurrentReading && isCollapsed) {
+                    Surface(
+                        shape = PillShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.reader_toc_current_reading),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
 
-        Spacer(modifier = Modifier.width(8.dp))
-
-        HorizontalDivider(
-            modifier = Modifier.weight(1f),
-            thickness = 0.8.dp,
-            color = dividerLineColor
-        )
+            if (chapterCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.reader_toc_volume_chapters_count,
+                        chapterCount,
+                        chapterCount,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -601,10 +973,13 @@ private fun TocChapterRow(
     title: String,
     visualDepth: Int,
     isCurrent: Boolean,
+    isPastChapter: Boolean,
     textStyle: TextStyle,
     guideLineColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val baseIndentDp = (visualDepth * TocPaneConfig.INDENT_STEP_DP).dp
     val guideLineModifier = if (visualDepth > 0) {
         Modifier.drawWithCache {
@@ -619,7 +994,7 @@ private fun TocChapterRow(
                         color = guideLineColor,
                         start = Offset(lineX, 0f),
                         end = Offset(lineX, height),
-                        strokeWidth = strokeWidthPx
+                        strokeWidth = strokeWidthPx,
                     )
                 }
             }
@@ -628,72 +1003,209 @@ private fun TocChapterRow(
         Modifier
     }
 
+    val activeWash = colorScheme.primary.copy(alpha = if (colorScheme.isDark) 0.14f else 0.09f)
+
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(guideLineModifier)
-            .padding(vertical = 1.dp)
+            .padding(vertical = 1.dp),
     ) {
         Surface(
             onClick = onClick,
-            shape = PillShape,
-            color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+            shape = TocPaneConfig.ROW_SHAPE,
+            color = if (isCurrent) activeWash else Color.Transparent,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = baseIndentDp)
+                .padding(start = baseIndentDp),
         ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = textStyle,
-                    fontWeight = when {
-                        isCurrent -> FontWeight.SemiBold
-                        visualDepth == 0 -> FontWeight.Medium
-                        else -> FontWeight.Normal
-                    },
-                    color = if (isCurrent) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(TocPaneConfig.ACCENT_BAR_WIDTH)
+                            .height(22.dp)
+                            .clip(TocPaneConfig.ACCENT_BAR_SHAPE)
+                            .background(colorScheme.primary),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = textStyle,
+                        fontWeight = when {
+                            isCurrent -> FontWeight.SemiBold
+                            visualDepth == 0 -> FontWeight.Medium
+                            else -> FontWeight.Normal
+                        },
+                        color = when {
+                            isCurrent -> colorScheme.primary
+                            isPastChapter -> colorScheme.onSurfaceVariant
+                            else -> colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isCurrent) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = PillShape,
+                            color = colorScheme.primary.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.reader_toc_current_reading),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberLocatePillVisibility(
+    navigationState: TocNavigationState,
+    showLocateFab: Boolean,
+    displayedItems: List<FlatTocItem>,
+    activeTocNodeId: String?,
+): androidx.compose.runtime.State<Boolean> = remember(navigationState, showLocateFab, displayedItems, activeTocNodeId) {
+    derivedStateOf {
+        val targetPos = activeTocNodeId?.let { id ->
+            displayedItems.indexOfFirst { it.node.id == id }
+        } ?: navigationState.currentReadingPos
+        if (!showLocateFab || targetPos < 0) {
+            false
+        } else {
+            val visibleItems = navigationState.listState.layoutInfo.visibleItemsInfo
+            visibleItems.isNotEmpty() && visibleItems.none { it.index == targetPos }
+        }
+    }
+}
+
+@Composable
+private fun rememberTocFastScrollState(
+    navigationState: TocNavigationState,
+    displayedItems: List<FlatTocItem>,
+): AperireFastScrollState {
+    val itemKindForIndex = remember(displayedItems) {
+        { index: Int ->
+            if (displayedItems.getOrNull(index)?.node?.targetChapterIndex == null) {
+                AperireFastScrollItemKind.SectionHeader
+            } else {
+                AperireFastScrollItemKind.Standard
+            }
+        }
+    }
+    return if (navigationState.collapsedVolumeIds.isEmpty() && !navigationState.isReversed) {
+        navigationState.fastScrollState ?: rememberLazyListFastScrollState(
+            listState = navigationState.listState,
+            itemCount = displayedItems.size,
+            itemKindForIndex = itemKindForIndex,
+        )
+    } else {
+        rememberLazyListFastScrollState(
+            listState = navigationState.listState,
+            itemCount = displayedItems.size,
+            itemKindForIndex = itemKindForIndex,
+        )
+    }
+}
+
+private fun countVolumeChapters(flatItems: List<FlatTocItem>): Map<String, Int> {
+    val counts = LinkedHashMap<String, Int>()
+    val topHasChildren = HashSet<String>()
+    for (item in flatItems) {
+        if (item.node.id == item.topLevelId && item.node.hasChildren) {
+            topHasChildren.add(item.topLevelId)
+        }
+    }
+    for (item in flatItems) {
+        val isContainerHeader = item.node.id == item.topLevelId && item.topLevelId in topHasChildren
+        if (item.node.targetChapterIndex != null && !isContainerHeader) {
+            counts[item.topLevelId] = (counts[item.topLevelId] ?: 0) + 1
+        }
+    }
+    return counts
+}
+
+private fun reverseTocItemsPreservingVolumeHeaders(items: List<FlatTocItem>): List<FlatTocItem> {
+    if (items.size <= 1) return items
+    val groups = mutableListOf<MutableList<FlatTocItem>>()
+    for (item in items) {
+        val currentGroup = groups.lastOrNull()
+        if (currentGroup != null && currentGroup.first().topLevelId == item.topLevelId) {
+            currentGroup.add(item)
+        } else {
+            groups.add(mutableListOf(item))
+        }
+    }
+    return buildList(items.size) {
+        for (group in groups.asReversed()) {
+            val first = group.first()
+            if (first.node.targetChapterIndex == null && group.size > 1) {
+                add(first)
+                addAll(group.subList(1, group.size).asReversed())
+            } else {
+                addAll(group.asReversed())
             }
         }
     }
 }
 
 /**
- * 跨距超出阈值时先预置视口锚点，再通过物理弹簧减速落位，消除超长跨距滚动时的中间项连续测量掉帧。
+ * 跨距超出阈值时先预置视口锚点，再通过物理弹簧减速落位，消除超长跨距滚动时的中间项连续测量掉帧；
+ * 同时按列表实际可滚动的最大首项索引夹紧锚点，避免跳向末尾短分卷时预跳直接触底导致丢失动画。
  */
 private suspend fun LazyListState.smoothJumpToItem(targetIndex: Int) {
     if (targetIndex < 0) return
 
     val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
     if (visibleItem != null) {
-        if (visibleItem.offset != 0) {
+        if (visibleItem.offset != 0 && (visibleItem.offset < 0 || canScrollForward)) {
             animateScrollBy(
                 value = visibleItem.offset.toFloat(),
-                animationSpec = MotionTokens.SmoothPlacementFloat
+                animationSpec = MotionTokens.SmoothPlacementFloat,
             )
         }
         return
     }
 
-    val delta = targetIndex - firstVisibleItemIndex
+    val totalCount = layoutInfo.totalItemsCount
+    val contentEnd = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    val fullyVisibleCount = layoutInfo.visibleItemsInfo.count { item ->
+        item.offset >= layoutInfo.viewportStartOffset && item.offset + item.size <= contentEnd
+    }.coerceAtLeast(1)
+    val maxScrollTopIndex = if (totalCount > 0) {
+        (totalCount - fullyVisibleCount).coerceAtLeast(0)
+    } else {
+        targetIndex
+    }
+    val effectiveStopIndex = targetIndex.coerceAtMost(maxScrollTopIndex)
+    val delta = effectiveStopIndex - firstVisibleItemIndex
+    if (delta > 0 && !canScrollForward) return
+
     if (abs(delta) > TocPaneConfig.PRE_JUMP_WINDOW_ITEMS) {
         val preJumpIndex = if (delta > 0) {
-            (targetIndex - TocPaneConfig.PRE_JUMP_WINDOW_ITEMS).coerceAtLeast(0)
+            (effectiveStopIndex - TocPaneConfig.PRE_JUMP_WINDOW_ITEMS).coerceAtLeast(0)
         } else {
-            targetIndex + TocPaneConfig.PRE_JUMP_WINDOW_ITEMS
+            (effectiveStopIndex + TocPaneConfig.PRE_JUMP_WINDOW_ITEMS).coerceAtMost(maxScrollTopIndex)
         }
-        scrollToItem(preJumpIndex)
+        if (preJumpIndex != firstVisibleItemIndex) {
+            scrollToItem(preJumpIndex)
+        }
     }
 
     val settledVisibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
@@ -701,7 +1213,7 @@ private suspend fun LazyListState.smoothJumpToItem(targetIndex: Int) {
         if (settledVisibleItem.offset != 0) {
             animateScrollBy(
                 value = settledVisibleItem.offset.toFloat(),
-                animationSpec = MotionTokens.SmoothPlacementFloat
+                animationSpec = MotionTokens.SmoothPlacementFloat,
             )
         }
     } else {

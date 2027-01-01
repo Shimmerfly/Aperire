@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,18 +23,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -42,20 +56,29 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.domain.book.Book
-import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
+import com.dollchestra.aperire.domain.reader.CurlGeometry
+import com.dollchestra.aperire.domain.reader.PageTurnMath
 import com.dollchestra.aperire.ui.components.book.BookCoverArtwork
+import com.dollchestra.aperire.ui.components.book.PageBlockDepth
+import com.dollchestra.aperire.ui.components.book.coverCutEdgeColor
+import com.dollchestra.aperire.ui.components.book.coverLighting
+import com.dollchestra.aperire.ui.components.book.pageBlock
+import com.dollchestra.aperire.ui.components.rememberFormattedCreatorList
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.bookCoverShape
+import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -75,14 +98,36 @@ internal object BookCoverTransitionDefaults {
     const val CIRCULAR_RADIUS_EPSILON_PX = 0.05f
     const val ASPECT_CLIP_EPSILON = 0.002f
     const val STATE_SPRING_STIFFNESS = 1600f
+    const val BOOK_OPEN_SPRING_STIFFNESS = 220f
+    const val BOOK_CLOSE_SPRING_STIFFNESS = 240f
+    const val BOOK_OPEN_FLIP_START_PROGRESS = 0.14f
+    const val BOOK_OPEN_FLIP_END_PROGRESS = 0.82f
+    const val BOOK_OPEN_MAX_ROTATION_DEG = -108f
+    const val BOOK_OPEN_BACKFACE_THRESHOLD_DEG = -90f
+    const val BOOK_OPEN_MAX_SHEETS = 5
+    const val BOOK_OPEN_LAST_SHEET_START = 0.28f
+    const val BOOK_OPEN_FIRST_SHEET_END = 0.76f
+    const val BOOK_OPEN_SHEET_ANCHOR = 0.76f
+    const val BOOK_OPEN_CAMERA_DISTANCE_FACTOR = 16f
+    const val BOOK_OPEN_SCRIM_MAX_ALPHA = 0.28f
+    const val BOOK_OPEN_COVER_SHADE_MAX_ALPHA = 0.30f
+    const val BOOK_OPEN_CAST_SHADOW_MAX_ALPHA = 0.34f
+    const val BOOK_OPEN_CAST_SHADOW_WIDTH_FRACTION = 0.22f
+    const val BOOK_OPEN_SPINE_CREASE_WIDTH_FRACTION = 0.06f
+    const val BOOK_OPEN_SPINE_CREASE_ALPHA = 0.14f
     const val TARGET_SETTLE_MAX_WAIT_FRAMES = 18
 
     // 临界阻尼彻底消除落位过冲抖动，高刚度保证起飞轻快、归位干脆。
-    val StateSpring: FiniteAnimationSpec<Float> = spring(
+    fun stateSpring(stiffness: Float = STATE_SPRING_STIFFNESS): FiniteAnimationSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = STATE_SPRING_STIFFNESS,
+        stiffness = stiffness,
         visibilityThreshold = VISIBILITY_THRESHOLD,
     )
+}
+
+enum class CoverFlightStyle {
+    CoverPage,
+    BookOpen3D,
 }
 
 @Stable
@@ -96,8 +141,8 @@ val LocalCoverFlightCoordinator = staticCompositionLocalOf<CoverFlightCoordinato
 val LocalCoverAnchorVisibleProvider = compositionLocalOf<() -> Boolean> { { true } }
 val LocalActiveCoverTransition = compositionLocalOf<ActiveCoverTransition?> { null }
 
-fun Modifier.coverAnchor(bookId: Long?): Modifier =
-    if (bookId == null) this else this then CoverAnchorElement(bookId = bookId)
+fun Modifier.coverAnchor(bookId: Long?, hasPageBlock: Boolean = false): Modifier =
+    if (bookId == null) this else this then CoverAnchorElement(bookId, hasPageBlock)
 
 /**
  * 封面展开与收合单源转场控制器：
@@ -141,6 +186,7 @@ internal class CoverTransitionController(
 
     fun startOpening(
         needsComposeSettle: Boolean,
+        stiffness: Float = BookCoverTransitionDefaults.STATE_SPRING_STIFFNESS,
         isReadyToSettle: () -> Boolean = { true },
         onFinished: () -> Unit = {},
     ) {
@@ -149,6 +195,7 @@ internal class CoverTransitionController(
         launchSpring(
             target = 1f,
             waitOneComposeFrame = needsComposeSettle,
+            stiffness = stiffness,
             isReadyToSettle = isReadyToSettle,
         ) {
             mode = Mode.IdleOpen
@@ -156,10 +203,13 @@ internal class CoverTransitionController(
         }
     }
 
-    fun startClosing(onFinished: () -> Unit = {}) {
+    fun startClosing(
+        stiffness: Float = BookCoverTransitionDefaults.STATE_SPRING_STIFFNESS,
+        onFinished: () -> Unit = {},
+    ) {
         cancelAnimationJob()
         mode = Mode.Closing
-        launchSpring(target = 0f, waitOneComposeFrame = false) {
+        launchSpring(target = 0f, waitOneComposeFrame = false, stiffness = stiffness) {
             mode = Mode.IdleClosed
             onFinished()
         }
@@ -196,16 +246,21 @@ internal class CoverTransitionController(
         expandProgress = nextExpand
     }
 
-    fun commitPredictiveBack(onFinished: () -> Unit = {}) {
-        startClosing(onFinished)
+    fun commitPredictiveBack(
+        stiffness: Float = BookCoverTransitionDefaults.STATE_SPRING_STIFFNESS,
+        onFinished: () -> Unit = {},
+    ) {
+        startClosing(stiffness = stiffness, onFinished = onFinished)
     }
 
     fun cancelPredictiveBack(
+        stiffness: Float = BookCoverTransitionDefaults.STATE_SPRING_STIFFNESS,
         isReadyToSettle: () -> Boolean = { true },
         onFinished: () -> Unit = {},
     ) {
         startOpening(
             needsComposeSettle = false,
+            stiffness = stiffness,
             isReadyToSettle = isReadyToSettle,
             onFinished = onFinished,
         )
@@ -238,6 +293,7 @@ internal class CoverTransitionController(
     private fun launchSpring(
         target: Float,
         waitOneComposeFrame: Boolean,
+        stiffness: Float,
         isReadyToSettle: () -> Boolean = { true },
         onSettled: () -> Unit,
     ) {
@@ -252,13 +308,13 @@ internal class CoverTransitionController(
                     start = startValue,
                     target = target,
                     velocity = expandVelocity,
-                    stiffness = BookCoverTransitionDefaults.STATE_SPRING_STIFFNESS,
+                    stiffness = stiffness,
                 )
                 animate(
                     initialValue = startValue,
                     targetValue = target,
                     initialVelocity = safeInitialVelocity,
-                    animationSpec = BookCoverTransitionDefaults.StateSpring,
+                    animationSpec = BookCoverTransitionDefaults.stateSpring(stiffness),
                 ) { value, velocity ->
                     expandProgress = value.coerceIn(0f, 1f)
                     expandVelocity = velocity
@@ -294,6 +350,7 @@ internal fun rememberCoverTransitionController(
 
 internal class CoverAnchorEntry(
     val bookId: Long,
+    val hasPageBlock: Boolean,
     var coordinates: LayoutCoordinates,
     var isVisibleProvider: () -> Boolean,
 )
@@ -322,15 +379,16 @@ class CoverFlightCoordinator {
     internal fun registerSourceAnchor(
         token: Any,
         bookId: Long,
+        hasPageBlock: Boolean,
         coordinates: LayoutCoordinates,
         isVisibleProvider: () -> Boolean,
     ) {
         val existing = sourceAnchors[token]
-        if (existing != null && existing.bookId == bookId) {
+        if (existing != null && existing.bookId == bookId && existing.hasPageBlock == hasPageBlock) {
             existing.coordinates = coordinates
             existing.isVisibleProvider = isVisibleProvider
         } else {
-            sourceAnchors[token] = CoverAnchorEntry(bookId, coordinates, isVisibleProvider)
+            sourceAnchors[token] = CoverAnchorEntry(bookId, hasPageBlock, coordinates, isVisibleProvider)
         }
     }
 
@@ -354,23 +412,30 @@ class CoverFlightCoordinator {
         return current.first == bookId && current.second.isAttached
     }
 
-    fun resolveSourceRect(bookId: Long): Rect? {
+    internal fun hasSourcePageBlock(bookId: Long): Boolean =
+        sourceAnchors.values.any { it.bookId == bookId && it.hasPageBlock && it.coordinates.isAttached && it.isVisibleProvider() }
+
+    fun resolveSourceRect(bookId: Long, fallbackSourceRect: Rect? = null): Rect? {
         for (provider in dynamicSourceProviders.values) {
             val rect = provider(bookId)
             if (rect != null && rect.width > 0f && rect.height > 0f) return rect
         }
-        val root = stageRootCoordinates ?: return null
-        if (!root.isAttached) return null
-        var fallback: Rect? = null
+        val root = stageRootCoordinates ?: return fallbackSourceRect
+        if (!root.isAttached) return fallbackSourceRect
+        var bestVisible: Rect? = null
+        var fallback = fallbackSourceRect
         for (entry in sourceAnchors.values) {
             if (entry.bookId != bookId) continue
             val coords = entry.coordinates
             if (!coords.isAttached) continue
             val rect = resolveUnrotatedRectInRoot(root, coords) ?: continue
-            if (entry.isVisibleProvider()) return rect
-            if (fallback == null) fallback = rect
+            if (entry.isVisibleProvider()) {
+                bestVisible = rect
+            } else if (fallback == null) {
+                fallback = rect
+            }
         }
-        return fallback
+        return bestVisible ?: fallback
     }
 
     fun resolveTargetRect(
@@ -410,6 +475,7 @@ internal fun CoverFlightOverlay(
         coverBitmap?.let { it.width.toFloat() / it.height.toFloat() } ?: BUNKOBON_ASPECT_RATIO
     }
     val baseShape = bookCoverShape(skeuomorphicCover)
+    val cutEdgeColor = coverCutEdgeColor(MaterialTheme.colorScheme.isDark)
     val density = LocalDensity.current
     val initialTargetRect = remember(bookId, stageSize, coverAspectRatio) {
         coordinator.resolveTargetRect(bookId, stageSize, coverAspectRatio)
@@ -435,8 +501,7 @@ internal fun CoverFlightOverlay(
                 }
             }
         } else {
-            coordinator.resolveSourceRect(bookId)
-                ?: fallbackSourceRect
+            coordinator.resolveSourceRect(bookId, fallbackSourceRect)
                 ?: targetRect.scaleCentered(BookCoverTransitionDefaults.FALLBACK_SOURCE_SCALE)
         }
 
@@ -503,6 +568,7 @@ internal fun CoverFlightOverlay(
                         clip = false
                     }
                 }
+                .coverLighting(baseShape, cutEdgeColor, skeuomorphicCover, expandProgressProvider)
         ) {
             Box(
                 modifier = Modifier
@@ -526,38 +592,394 @@ internal fun CoverFlightOverlay(
                         scaleY = compensation.scaleY
                     }
             ) {
-                when {
-                    coverBitmap != null -> {
-                        Image(
-                            bitmap = coverBitmap,
-                            contentDescription = book?.title,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                CoverFlightArtworkContent(bookId = bookId, book = book, coverBitmap = coverBitmap)
+            }
+        }
+    }
+}
+
+@Stable
+internal class BookOpen3DFlight(
+    val skeuomorphicCover: Boolean,
+    val hasPageBlock: Boolean,
+    val sheetCount: () -> Int,
+    val sourceRect: Rect,
+    stageSize: IntSize,
+    expandProgress: () -> Float,
+    resolveSource: () -> Rect?,
+) {
+    val shape = bookCoverShape(skeuomorphicCover)
+    val frame by derivedStateOf {
+        computeBookOpen3DFrame(expandProgress(), resolveSource() ?: sourceRect, stageSize)
+    }
+}
+
+internal data class BookOpen3DFrame(
+    val sourceRect: Rect,
+    val rectProgress: Float,
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val rotationY: Float,
+    val isBackFace: Boolean,
+    val coverLeafAlpha: Float,
+    val coverShadeAlpha: Float,
+    val castShadowAlpha: Float,
+    val shadowOffsetFraction: Float,
+    val spineAlpha: Float,
+    val scrimAlpha: Float,
+)
+
+internal fun computeCoverCropCompensation(
+    frameWidth: Float,
+    frameHeight: Float,
+    imageAspectRatio: Float,
+): CoverContentCompensation {
+    val safeW = frameWidth.coerceAtLeast(1f)
+    val safeH = frameHeight.coerceAtLeast(1f)
+    val safeImageRatio = imageAspectRatio.coerceAtLeast(BookCoverTransitionDefaults.MIN_ASPECT_RATIO)
+    val frameRatio = (safeW / safeH).coerceAtLeast(BookCoverTransitionDefaults.MIN_ASPECT_RATIO)
+    return if (safeImageRatio > frameRatio) {
+        CoverContentCompensation(scaleX = safeImageRatio / frameRatio, scaleY = 1f)
+    } else {
+        CoverContentCompensation(scaleX = 1f, scaleY = frameRatio / safeImageRatio)
+    }
+}
+
+internal fun computeBookOpen3DFrame(
+    expandProgress: Float,
+    sourceRect: Rect,
+    stageSize: IntSize,
+): BookOpen3DFrame {
+    val p = expandProgress.coerceIn(0f, 1f)
+    val targetW = stageSize.width.toFloat().coerceAtLeast(1f)
+    val targetH = stageSize.height.toFloat().coerceAtLeast(1f)
+
+    val flipStart = BookCoverTransitionDefaults.BOOK_OPEN_FLIP_START_PROGRESS
+    val flipEnd = BookCoverTransitionDefaults.BOOK_OPEN_FLIP_END_PROGRESS
+    val flipProgress = ((p - flipStart) / (flipEnd - flipStart)).coerceIn(0f, 1f)
+    val rotationY = BookCoverTransitionDefaults.BOOK_OPEN_MAX_ROTATION_DEG * flipProgress
+    val backThreshold = BookCoverTransitionDefaults.BOOK_OPEN_BACKFACE_THRESHOLD_DEG
+    val isBackFace = rotationY < backThreshold
+
+    val coverLeafAlpha = if (isBackFace) {
+        val tailRange = (backThreshold - BookCoverTransitionDefaults.BOOK_OPEN_MAX_ROTATION_DEG).coerceAtLeast(1f)
+        val tailT = ((backThreshold - rotationY) / tailRange).coerceIn(0f, 1f)
+        (1f - tailT).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+
+    val frontTurnRatio = (abs(rotationY) / abs(backThreshold)).coerceIn(0f, 1f)
+    val coverShadeAlpha = frontTurnRatio * BookCoverTransitionDefaults.BOOK_OPEN_COVER_SHADE_MAX_ALPHA
+    val shadowStrength = 4f * frontTurnRatio * (1f - frontTurnRatio)
+    val shadowOffset = cos(frontTurnRatio * (Math.PI / 2)).toFloat()
+
+    return BookOpen3DFrame(
+        sourceRect = sourceRect,
+        rectProgress = p,
+        left = lerp(sourceRect.left, 0f, p),
+        top = lerp(sourceRect.top, 0f, p),
+        width = lerp(sourceRect.width, targetW, p).coerceAtLeast(1f),
+        height = lerp(sourceRect.height, targetH, p).coerceAtLeast(1f),
+        rotationY = rotationY,
+        isBackFace = isBackFace,
+        coverLeafAlpha = coverLeafAlpha,
+        coverShadeAlpha = coverShadeAlpha,
+        castShadowAlpha = shadowStrength * BookCoverTransitionDefaults.BOOK_OPEN_CAST_SHADOW_MAX_ALPHA,
+        shadowOffsetFraction = shadowOffset,
+        spineAlpha = (1f - p) * BookCoverTransitionDefaults.BOOK_OPEN_SPINE_CREASE_ALPHA,
+        scrimAlpha = 4f * p * (1f - p) * BookCoverTransitionDefaults.BOOK_OPEN_SCRIM_MAX_ALPHA,
+    )
+}
+
+@Composable
+internal fun BookOpen3DBackdrop(
+    flight: BookOpen3DFlight,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxSize().drawBehind {
+            drawRect(Color.Black, alpha = flight.frame.scrimAlpha)
+        },
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
+        if (flight.hasPageBlock) {
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val width = with(LocalDensity.current) { flight.sourceRect.width.toDp() } + PageBlockDepth
+            val height = with(LocalDensity.current) { flight.sourceRect.height.toDp() } + PageBlockDepth
+            Box(
+                modifier = Modifier
+                    .size(width, height)
+                    .graphicsLayer {
+                        val frame = flight.frame
+                        val depth = PageBlockDepth.toPx() * (1f - frame.rectProgress)
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        translationX = if (isRtl) frame.left - depth else frame.left
+                        translationY = frame.top
+                        scaleX = (frame.width + depth) / size.width
+                        scaleY = (frame.height + depth) / size.height
+                        alpha = 1f - frame.rectProgress
                     }
-                    book != null -> {
-                        val formattedAuthor = rememberFormattedCreatorList(book.authors)
-                        BookCoverArtwork(
-                            title = book.title,
-                            author = formattedAuthor,
-                            bookId = bookId,
-                            coverPath = book.coverPath,
-                            shape = RectangleShape,
-                            showSpineLine = false,
-                            enforceAspectRatio = false,
-                            crossfadeMillis = 0,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    else -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        )
-                    }
+                    .pageBlock(isDark = MaterialTheme.colorScheme.isDark),
+            )
+        }
+    }
+}
+
+internal fun Modifier.bookOpen3DPage(flight: BookOpen3DFlight?): Modifier {
+    if (flight == null) return this
+    return graphicsLayer {
+        applyBookFrame(flight.frame, flight.shape, isLeaf = false)
+    }.drawWithCache {
+        val spineWidth = size.width * BookCoverTransitionDefaults.BOOK_OPEN_SPINE_CREASE_WIDTH_FRACTION
+        val spine = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), endX = spineWidth)
+        onDrawWithContent {
+            drawContent()
+            drawRect(spine, alpha = flight.frame.spineAlpha)
+        }
+    }.graphicsLayer {
+        val frame = flight.frame
+        val compensation = computeCoverContentCompensation(frame.width, frame.height, size.width, size.height)
+        scaleX = compensation.scaleX
+        scaleY = compensation.scaleY
+    }
+}
+
+private fun GraphicsLayerScope.applyBookFrame(
+    frame: BookOpen3DFrame,
+    baseShape: RoundedCornerShape,
+    isLeaf: Boolean,
+) {
+    scaleX = frame.width / size.width.coerceAtLeast(1f)
+    scaleY = frame.height / size.height.coerceAtLeast(1f)
+    transformOrigin = TransformOrigin(0f, 0.5f)
+    translationX = frame.left
+    translationY = frame.top + (frame.height - size.height) * 0.5f
+    if (isLeaf) {
+        rotationY = frame.rotationY
+        cameraDistance = BookCoverTransitionDefaults.BOOK_OPEN_CAMERA_DISTANCE_FACTOR * density
+        alpha = frame.coverLeafAlpha
+    }
+    shape = resolveScaledCoverCornerShape(
+        baseShape = baseShape,
+        sourceSize = frame.sourceRect.size,
+        density = this,
+        expandProgress = frame.rectProgress,
+        scaleX = scaleX,
+        scaleY = scaleY,
+    ) ?: RectangleShape
+    clip = true
+}
+
+@Composable
+internal fun BookOpen3DFlightOverlay(
+    bookId: Long,
+    book: Book?,
+    coverBitmap: ImageBitmap?,
+    pageBackgroundColor: Color,
+    flight: BookOpen3DFlight,
+    modifier: Modifier = Modifier,
+) {
+    val backFaceColor = remember(pageBackgroundColor) {
+        lerpColor(pageBackgroundColor, Color.Gray, 0.10f)
+    }
+    // 程序化封面按书架原尺寸排版，保留小尺寸下的字形和换行。
+    val leafSize = if (coverBitmap == null) {
+        with(LocalDensity.current) { Modifier.size(flight.sourceRect.width.toDp(), flight.sourceRect.height.toDp()) }
+    } else {
+        Modifier.fillMaxSize()
+    }
+    Box(
+        modifier = modifier.fillMaxSize().turningBookSheets(flight, pageBackgroundColor),
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
+        Box(
+            modifier = leafSize.graphicsLayer { applyBookFrame(flight.frame, flight.shape, isLeaf = true) },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (flight.frame.isBackFace) 0f else 1f }
+                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .coverLighting(flight.shape, coverCutEdgeColor(MaterialTheme.colorScheme.isDark), flight.skeuomorphicCover) {
+                        flight.frame.rotationY / BookCoverTransitionDefaults.BOOK_OPEN_BACKFACE_THRESHOLD_DEG
+                    },
+            ) {
+                CoverFlightArtworkContent(bookId, book, coverBitmap, flight)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = flight.frame.coverShadeAlpha }
+                        .background(Color.Black),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (flight.frame.isBackFace) 1f else 0f }
+                    .background(backFaceColor),
+            )
+        }
+    }
+}
+
+internal fun countPrecedingBookSheets(
+    chapterIndex: Int,
+    isCoverChapter: (Int) -> Boolean,
+    cachedPages: (Int) -> Int?,
+): Int {
+    val limit = BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS
+    var sheets = 0
+    for (chapter in 0 until chapterIndex) {
+        if (sheets >= limit) break
+        if (!isCoverChapter(chapter)) sheets += (cachedPages(chapter) ?: 1).coerceIn(1, limit)
+    }
+    return sheets.coerceAtMost(limit)
+}
+
+internal fun computeBookSheetCurl(frame: BookOpen3DFrame, index: Int): CurlGeometry {
+    val fraction = index.toFloat() / (BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS - 1)
+    val depth = fraction * sqrt(fraction)
+    val start = lerp(
+        BookCoverTransitionDefaults.BOOK_OPEN_FLIP_START_PROGRESS,
+        BookCoverTransitionDefaults.BOOK_OPEN_LAST_SHEET_START,
+        depth,
+    )
+    val end = lerp(BookCoverTransitionDefaults.BOOK_OPEN_FIRST_SHEET_END, 1f, depth)
+    val turn = ((frame.rectProgress - start) / (end - start)).coerceIn(0f, 1f)
+    // 书脊固定，纸张绕书脊旋转时的水平投影决定揭开宽度。
+    val reveal = 1f - cos(turn * (Math.PI / 2)).toFloat()
+    return PageTurnMath.computeCurlGeometry(
+        viewportWidth = frame.width,
+        viewportHeight = frame.height,
+        visualRevealFraction = reveal,
+        fromRightEdge = true,
+        anchorYFraction = BookCoverTransitionDefaults.BOOK_OPEN_SHEET_ANCHOR,
+    )
+}
+
+private fun Modifier.turningBookSheets(flight: BookOpen3DFlight, paper: Color): Modifier = drawWithCache {
+    val path = Path()
+    val dark = paper.luminance() < 0.5f
+    val base = lerpColor(paper, Color.Gray, if (dark) 0.20f else 0.06f)
+    val surface = Brush.horizontalGradient(
+        0f to lerpColor(base, Color.Black, 0.23f),
+        0.32f to base,
+        0.72f to lerpColor(base, Color.White, if (dark) 0.08f else 0.25f),
+        0.96f to base,
+        1f to lerpColor(base, Color.Black, 0.15f),
+        endX = 1f,
+    )
+    val shadow = Brush.horizontalGradient(
+        listOf(Color.Black, Color.Black.copy(alpha = 0.28f), Color.Transparent),
+        endX = 1f,
+    )
+    onDrawBehind {
+        val frame = flight.frame
+        if (frame.rectProgress <= BookCoverTransitionDefaults.BOOK_OPEN_FLIP_START_PROGRESS || frame.rectProgress >= 1f) {
+            return@onDrawBehind
+        }
+        translate(frame.left, frame.top) {
+            val lastSheet = BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS - 1
+            val firstSheet = BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS - flight.sheetCount()
+            for (index in lastSheet downTo firstSheet) {
+                val curl = computeBookSheetCurl(frame, index)
+                if (curl.visualRevealFraction >= 1f) break
+                if (curl.visualRevealFraction == 0f && index != lastSheet) continue
+                drawBookSheet(frame.height, curl, path, surface)
+            }
+            if (frame.castShadowAlpha > 0f) {
+                drawBookCoverShadow(frame, shadow)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawBookSheet(height: Float, curl: CurlGeometry, path: Path, surface: Brush) {
+    val width = curl.edgeXAt(height * 0.5f)
+    if (width <= 0f) return
+    val top = curl.edgeXAt(0f) / width
+    val bottom = curl.edgeXAt(height).coerceAtLeast(0f) / width
+    val lift = minOf(curl.radius, width * 0.25f)
+    val bow = lift / width
+    path.rewind()
+    path.moveTo(0f, 0f)
+    path.cubicTo(0.28f, -lift, 0.70f, -lift * 1.65f, top, -lift * 0.76f)
+    path.quadraticTo(1f - bow * 1.6f, height * 0.5f, bottom, height + lift * 0.8f)
+    path.cubicTo(0.72f, height + lift * 1.75f, 0.25f, height + lift, 0f, height)
+    path.close()
+
+    scale(width, 1f, Offset.Zero) {
+        if (lift > 0f) {
+            clipRect(left = bottom - bow, right = top + bow, top = 0f, bottom = height) {
+                translate(left = bow * 0.50f) { drawPath(path, Color.Black, alpha = 0.05f * curl.shadowStrength) }
+                translate(left = bow * 0.20f) { drawPath(path, Color.Black, alpha = 0.11f * curl.shadowStrength) }
+            }
+        }
+        drawPath(path, surface)
+    }
+}
+
+private fun DrawScope.drawBookCoverShadow(frame: BookOpen3DFrame, shadow: Brush) {
+    val width = frame.width * BookCoverTransitionDefaults.BOOK_OPEN_CAST_SHADOW_WIDTH_FRACTION
+    clipRect(right = frame.width, bottom = frame.height) {
+        translate(left = frame.width * frame.shadowOffsetFraction) {
+            scale(width, 1f, Offset.Zero) {
+                drawRect(shadow, size = Size(1f, frame.height), alpha = frame.castShadowAlpha)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverFlightArtworkContent(
+    bookId: Long,
+    book: Book?,
+    coverBitmap: ImageBitmap?,
+    flight: BookOpen3DFlight? = null,
+) {
+    when {
+        coverBitmap != null -> {
+            val bitmapModifier = if (flight == null) {
+                Modifier
+            } else {
+                val aspectRatio = coverBitmap.width.toFloat() / coverBitmap.height
+                Modifier.graphicsLayer {
+                    val frame = flight.frame
+                    val comp = computeCoverCropCompensation(frame.width, frame.height, aspectRatio)
+                    scaleX = comp.scaleX
+                    scaleY = comp.scaleY
                 }
             }
+            Image(
+                bitmap = coverBitmap,
+                contentDescription = book?.title,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize().then(bitmapModifier),
+            )
+        }
+        book != null -> {
+            val formattedAuthor = rememberFormattedCreatorList(book.authors)
+            BookCoverArtwork(
+                title = book.title,
+                author = formattedAuthor,
+                bookId = bookId,
+                coverPath = book.coverPath,
+                shape = RectangleShape,
+                drawLighting = false,
+                enforceAspectRatio = false,
+                crossfadeMillis = 0,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        else -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            )
         }
     }
 }
@@ -655,11 +1077,12 @@ private fun resolveUnrotatedRectInRoot(
 
 private data class CoverAnchorElement(
     val bookId: Long,
+    val hasPageBlock: Boolean,
 ) : ModifierNodeElement<CoverAnchorNode>() {
-    override fun create(): CoverAnchorNode = CoverAnchorNode(bookId)
+    override fun create(): CoverAnchorNode = CoverAnchorNode(this)
 
     override fun update(node: CoverAnchorNode) {
-        node.update(bookId)
+        node.update(this)
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -669,14 +1092,14 @@ private data class CoverAnchorElement(
 }
 
 private class CoverAnchorNode(
-    private var bookId: Long,
+    private var anchor: CoverAnchorElement,
 ) : Modifier.Node(), GlobalPositionAwareModifierNode, CompositionLocalConsumerModifierNode {
     private var registeredCoordinator: CoverFlightCoordinator? = null
     private var lastCoordinates: LayoutCoordinates? = null
 
-    fun update(bookId: Long) {
-        if (this.bookId == bookId) return
-        this.bookId = bookId
+    fun update(anchor: CoverAnchorElement) {
+        if (this.anchor == anchor) return
+        this.anchor = anchor
         val coords = lastCoordinates
         if (isAttached && coords != null && coords.isAttached) {
             register(coords)
@@ -702,7 +1125,7 @@ private class CoverAnchorNode(
         registeredCoordinator = coordinator
         if (coordinator != null) {
             val isVisibleProvider = currentValueOf(LocalCoverAnchorVisibleProvider)
-            coordinator.registerSourceAnchor(this, bookId, coordinates, isVisibleProvider)
+            coordinator.registerSourceAnchor(this, anchor.bookId, anchor.hasPageBlock, coordinates, isVisibleProvider)
         }
     }
 }

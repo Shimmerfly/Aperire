@@ -335,7 +335,7 @@
     <string name="book_detail_copied">クリップボードにコピーしました</string>
     <string name="book_detail_more_actions">その他のオプション</string>
     <string name="book_detail_copy_title">タイトルをコピー</string>
-    <string name="book_detail_expand_description">全文を表示</string>
+    <string name="book_detail_expand_description">展開</string>
     <string name="book_detail_collapse_description">折りたたむ</string>
     <string name="book_detail_action_start_reading">読み始める</string>
     <string name="book_detail_action_continue_reading">続きを読む</string>

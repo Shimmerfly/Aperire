@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -285,7 +286,7 @@ fun AperireDockTabItem(
             .selectable(
                 selected = isSelected,
                 interactionSource = interactionSource,
-                indication = rememberPressStateIndication(color = activeContent),
+                indication = ripple(color = activeContent),
                 role = Role.Tab,
                 onClick = {
                     haptics.click()

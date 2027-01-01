@@ -699,4 +699,30 @@
     <string name="reader_md_author_prefix">著者</string>
     <string name="reader_md_pinned_heading">ピン留め</string>
     <string name="reader_md_chapter_prefix">章</string>
+
+    <!-- ドッキング操作バーと目次ツールバー (Grounded Reader Chrome & TOC Controls) -->
+    <string name="reader_nav_appearance">外観</string>
+    <string name="reader_nav_tools">ツール</string>
+    <string name="reader_top_more_options">その他の操作</string>
+    <string name="reader_top_subtitle_chapter_progress">第%1$d/%2$d章 · %3$s</string>
+    <string name="reader_top_subtitle_author_chapter_progress">%1$s · 第%2$d/%3$d章 · %4$s</string>
+    <string name="reader_jump_back_short">戻る</string>
+    <string name="reader_appearance_more_typography">詳細組版</string>
+    <string name="reader_appearance_font_decrease">文字を小さく</string>
+    <string name="reader_appearance_font_increase">文字を大きく</string>
+    <string name="reader_appearance_warmth_off_short">暖色オフ</string>
+    <string name="reader_tool_state_on">オン</string>
+    <string name="reader_tool_state_off">オフ</string>
+    <string name="reader_tool_state_system">システム</string>
+    <string name="reader_tool_state_following_book">原書準拠</string>
+    <string name="reader_tool_state_overridden">上書き</string>
+    <string name="reader_tool_state_current_page">現在のページ</string>
+    <string name="reader_tool_state_gallery">ギャラリー</string>
+    <string name="reader_toc_collapse_all">すべて折りたたむ</string>
+    <string name="reader_toc_expand_all">すべて展開</string>
+    <string name="reader_toc_reverse_order">並び順を反転</string>
+    <string name="reader_toc_volume_picker_title">巻へ移動</string>
+    <plurals name="reader_toc_volume_chapters_count">
+        <item quantity="other">%1$d 章</item>
+    </plurals>
 </resources>

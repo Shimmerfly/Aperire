@@ -2,7 +2,6 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -17,14 +16,18 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -256,28 +259,9 @@ fun rememberReorderableListShapes(
     }
 }
 
-@Composable
-fun rememberHapticLongClick(onLongClick: (() -> Unit)?): (() -> Unit)? {
-    val haptics = AperireHaptics.current
-    val latest by rememberUpdatedState(onLongClick)
-    val hasAction = onLongClick != null
-    return remember(haptics, hasAction) {
-        if (hasAction) {
-            val action: () -> Unit = {
-                haptics.longPress()
-                latest?.invoke()
-            }
-            action
-        } else {
-            null
-        }
-    }
-}
-
 @Stable
 internal class ListItemPressState(
     val activeShape: Shape,
-    val ripple: IndicationNodeFactory,
     val pressProgress: State<Float>,
 )
 
@@ -288,7 +272,6 @@ internal fun rememberListItemPressState(
     restShape: Shape,
     pressedShape: Shape,
     enabled: Boolean,
-    rippleColor: Color = MaterialTheme.colorScheme.primary,
     animatePressProgress: Boolean = false,
 ): ListItemPressState {
     val needsCornerMorph = restShape != pressedShape
@@ -325,16 +308,91 @@ internal fun rememberListItemPressState(
         restShape
     }
 
-    val ripple = rememberLuminousRipple(
-        shape = activeShape,
-        color = rippleColor,
-    )
-
-    return remember(activeShape, ripple, choreographyProgress) {
+    return remember(activeShape, choreographyProgress) {
         ListItemPressState(
             activeShape = activeShape,
-            ripple = ripple,
             pressProgress = choreographyProgress,
         )
+    }
+}
+
+@Composable
+internal fun rememberMorphingCornerShape(
+    restShape: Shape,
+    pressedShape: Shape,
+    progressProvider: () -> Float,
+): Shape = remember(restShape, pressedShape, progressProvider) {
+    if (restShape == pressedShape || restShape !is RoundedCornerShape || pressedShape !is RoundedCornerShape) {
+        restShape
+    } else {
+        MorphingCornerShape(
+            start = restShape,
+            end = pressedShape,
+            progressProvider = progressProvider,
+        )
+    }
+}
+
+@Stable
+internal class MorphingCornerShape(
+    val start: RoundedCornerShape,
+    val end: RoundedCornerShape,
+    private val progressProvider: () -> Float,
+) : Shape {
+    fun currentProgress(): Float = progressProvider().coerceIn(0f, 1f)
+
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val p = currentProgress()
+        val topStart: Float
+        val topEnd: Float
+        val bottomEnd: Float
+        val bottomStart: Float
+        when {
+            p <= 0.001f -> {
+                topStart = start.topStart.toPx(size, density)
+                topEnd = start.topEnd.toPx(size, density)
+                bottomEnd = start.bottomEnd.toPx(size, density)
+                bottomStart = start.bottomStart.toPx(size, density)
+            }
+            p >= 0.999f -> {
+                topStart = end.topStart.toPx(size, density)
+                topEnd = end.topEnd.toPx(size, density)
+                bottomEnd = end.bottomEnd.toPx(size, density)
+                bottomStart = end.bottomStart.toPx(size, density)
+            }
+            else -> {
+                topStart = lerp(start.topStart.toPx(size, density), end.topStart.toPx(size, density), p)
+                topEnd = lerp(start.topEnd.toPx(size, density), end.topEnd.toPx(size, density), p)
+                bottomEnd = lerp(start.bottomEnd.toPx(size, density), end.bottomEnd.toPx(size, density), p)
+                bottomStart = lerp(start.bottomStart.toPx(size, density), end.bottomStart.toPx(size, density), p)
+            }
+        }
+        val isLtr = layoutDirection == LayoutDirection.Ltr
+        return Outline.Rounded(
+            RoundRect(
+                rect = size.toRect(),
+                topLeft = CornerRadius(if (isLtr) topStart else topEnd),
+                topRight = CornerRadius(if (isLtr) topEnd else topStart),
+                bottomRight = CornerRadius(if (isLtr) bottomEnd else bottomStart),
+                bottomLeft = CornerRadius(if (isLtr) bottomStart else bottomEnd),
+            ),
+        )
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MorphingCornerShape) return false
+        return start == other.start && end == other.end && progressProvider === other.progressProvider
+    }
+
+    override fun hashCode(): Int {
+        var result = start.hashCode()
+        result = 31 * result + end.hashCode()
+        result = 31 * result + System.identityHashCode(progressProvider)
+        return result
     }
 }

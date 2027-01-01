@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,15 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -66,6 +64,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroupScope
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireRadioItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSecureTextField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
@@ -791,48 +790,16 @@ private fun FormSecretInputField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    var revealed by remember(field.key) { mutableStateOf(false) }
-    OutlinedTextField(
+    AperireSecureTextField(
         value = value,
         onValueChange = onValueChange,
-        singleLine = true,
+        resetKey = field.key,
         shape = ExpressiveShapes.medium,
         label = { Text(field.label) },
-        visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
         placeholder = field.placeholder?.let { hint ->
             { Text(text = hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
-        trailingIcon = if (value.isNotEmpty()) {
-            {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 4.dp),
-                ) {
-                    IconButton(onClick = { revealed = !revealed }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = if (revealed) AperireIcons.VisibilityOff else AperireIcons.Visibility,
-                            contentDescription = stringResource(
-                                if (revealed) {
-                                    R.string.discover_extension_preferences_hide_secret
-                                } else {
-                                    R.string.discover_extension_preferences_show_secret
-                                }
-                            ),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = AperireIcons.Close,
-                            contentDescription = stringResource(R.string.discover_extension_preferences_clear),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        } else {
-            null
-        },
+        showClearButton = true,
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -880,13 +847,11 @@ private fun FormToggleInputField(
     onValueChange: (String) -> Unit,
 ) {
     val checked = value.toBooleanStrictOrNull() ?: field.defaultValue
-    AperireSettingsStyle {
-        AperireSwitchItem(
-            title = field.label,
-            checked = checked,
-            onCheckedChange = { next -> onValueChange(next.toString()) },
-        )
-    }
+    AperireSwitchItem(
+        title = field.label,
+        checked = checked,
+        onCheckedChange = { next -> onValueChange(next.toString()) },
+    )
 }
 
 @Composable
@@ -956,8 +921,7 @@ private fun SecretSettingDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var input by remember(spec.key, initialValue) { mutableStateOf(initialValue) }
-    var revealed by remember(spec.key) { mutableStateOf(false) }
+    val inputState = remember(spec.key, initialValue) { TextFieldState(initialValue) }
 
     AperireDialog(
         title = spec.label,
@@ -966,7 +930,7 @@ private fun SecretSettingDialog(
         confirmButton = {
             AperireDialogConfirmButton(
                 text = stringResource(R.string.discover_extension_preferences_save),
-                onClick = { onConfirm(input) },
+                onClick = { onConfirm(inputState.text.toString()) },
             )
         },
         dismissButton = {
@@ -985,12 +949,9 @@ private fun SecretSettingDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                singleLine = true,
+            AperireSecureTextField(
+                state = inputState,
                 shape = ExpressiveShapes.medium,
-                visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
                 placeholder = {
                     Text(
                         text = spec.placeholder ?: stringResource(R.string.discover_extension_preferences_secret_hint),
@@ -998,35 +959,7 @@ private fun SecretSettingDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                trailingIcon = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 4.dp),
-                    ) {
-                        if (input.isNotEmpty()) {
-                            IconButton(onClick = { revealed = !revealed }, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    imageVector = if (revealed) AperireIcons.VisibilityOff else AperireIcons.Visibility,
-                                    contentDescription = stringResource(
-                                        if (revealed) {
-                                            R.string.discover_extension_preferences_hide_secret
-                                        } else {
-                                            R.string.discover_extension_preferences_show_secret
-                                        }
-                                    ),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(onClick = { input = "" }, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    imageVector = AperireIcons.Close,
-                                    contentDescription = stringResource(R.string.discover_extension_preferences_clear),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                },
+                showClearButton = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

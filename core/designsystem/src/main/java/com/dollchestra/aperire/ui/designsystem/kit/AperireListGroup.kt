@@ -69,7 +69,7 @@ fun LazyListScope.listGroup(
  * per-row lazy virtualization for static groups.
  */
 fun LazyListScope.listSections(
-    settings: Boolean = false,
+    settings: Boolean = true,
     content: ListSectionsScope.() -> Unit,
 ) {
     val scope = ListSectionsScope().apply(content)
@@ -245,7 +245,7 @@ class ListSectionsScope {
                 {
                     SectionHeaderText(
                         title = text,
-                        modifier = Modifier.padding(start = if (LocalSettingsStyle.current) 16.dp else 6.dp),
+                        modifier = Modifier.padding(start = 16.dp),
                     )
                 }
             }
@@ -253,7 +253,7 @@ class ListSectionsScope {
                 {
                     SectionHeaderText(
                         title = stringResource(res),
-                        modifier = Modifier.padding(start = if (LocalSettingsStyle.current) 16.dp else 6.dp),
+                        modifier = Modifier.padding(start = 16.dp),
                     )
                 }
             }

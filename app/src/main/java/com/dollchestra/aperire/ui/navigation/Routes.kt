@@ -84,6 +84,7 @@ data class ReaderRoute(
     val onlineWorkId: String? = null,
     val onlineChapterId: String? = null,
     val onlineInitialTitle: String = "",
+    val openedFromBookDetail: Boolean = false,
 ) : AperireRoute
 
 @Serializable

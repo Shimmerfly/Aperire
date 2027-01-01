@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.dollchestra.aperire.LocalStartupSplashCleared
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.showToast
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.repository.AppUpdateEvent
 import com.dollchestra.aperire.data.repository.AppUpdateMessage
@@ -74,7 +75,7 @@ private fun AppUpdateSheetHostContent(
     fun requestInstallApk(apkPath: String) {
         val apkFile = File(apkPath)
         if (!apkFile.isFile) {
-            Toast.makeText(context, R.string.about_update_install_failed, Toast.LENGTH_SHORT).show()
+            context.showToast(R.string.about_update_install_failed)
             return
         }
         if (context.packageManager.canRequestPackageInstalls()) {
@@ -82,14 +83,14 @@ private fun AppUpdateSheetHostContent(
             return
         }
         pendingInstallApkPath = apkPath
-        Toast.makeText(context, R.string.about_update_install_permission_hint, Toast.LENGTH_LONG).show()
+        context.showToast(R.string.about_update_install_permission_hint, Toast.LENGTH_LONG)
         val permissionIntent = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             "package:${context.packageName}".toUri(),
         )
         if (runCatching { unknownSourcesLauncher.launch(permissionIntent) }.isFailure) {
             pendingInstallApkPath = null
-            Toast.makeText(context, R.string.about_update_install_failed, Toast.LENGTH_SHORT).show()
+            context.showToast(R.string.about_update_install_failed)
         }
     }
 
@@ -105,7 +106,7 @@ private fun AppUpdateSheetHostContent(
                             AppUpdateMessage.CheckFailed -> R.string.about_check_update_failed
                             AppUpdateMessage.DownloadFailed -> R.string.about_update_download_failed
                         }
-                        Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
+                        context.showToast(messageRes)
                     }
                 }
             }
@@ -139,7 +140,7 @@ private fun launchApkInstaller(context: Context, apkFile: File) {
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
     }.getOrNull()
     if (apkUri == null) {
-        Toast.makeText(context, R.string.about_update_install_failed, Toast.LENGTH_SHORT).show()
+        context.showToast(R.string.about_update_install_failed)
         return
     }
     val installIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -147,6 +148,6 @@ private fun launchApkInstaller(context: Context, apkFile: File) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     if (runCatching { context.startActivity(installIntent) }.isFailure) {
-        Toast.makeText(context, R.string.about_update_install_failed, Toast.LENGTH_SHORT).show()
+        context.showToast(R.string.about_update_install_failed)
     }
 }

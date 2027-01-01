@@ -1,8 +1,10 @@
 package com.dollchestra.aperire.ui.navigation
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
@@ -193,5 +195,87 @@ class BookCoverTransitionTest {
         assertEquals(3f, clampNoOvershootVelocity(start = 0.05f, target = 0f, velocity = 3f, stiffness = 1600f), 0.001f)
         // 开书方向同理。
         assertEquals(4f, clampNoOvershootVelocity(start = 0.90f, target = 1f, velocity = 10f, stiffness = 1600f), 0.001f)
+    }
+
+    @Test
+    fun `book open 3D keeps the reader inside the moving page and clears all shadows at fullscreen`() {
+        val sourceRect = Rect(left = 60f, top = 240f, right = 360f, bottom = 680f)
+        val stageSize = IntSize(width = 1080, height = 2400)
+
+        val closed = computeBookOpen3DFrame(expandProgress = 0f, sourceRect = sourceRect, stageSize = stageSize)
+        assertEquals(sourceRect.left, closed.left, 0.01f)
+        assertEquals(sourceRect.width, closed.width, 0.01f)
+        assertEquals(0f, closed.rotationY, 0.01f)
+        assertFalse(closed.isBackFace)
+        assertEquals(1f, closed.coverLeafAlpha, 0.01f)
+        assertEquals(0f, closed.scrimAlpha, 0f)
+        assertEquals(0f, closed.castShadowAlpha, 0f)
+
+        val mid = computeBookOpen3DFrame(expandProgress = 0.5f, sourceRect = sourceRect, stageSize = stageSize)
+        assertEquals(30f, mid.left, 0.01f)
+        assertEquals(120f, mid.top, 0.01f)
+        assertEquals(690f, mid.width, 0.01f)
+        assertEquals(1420f, mid.height, 0.01f)
+        assertTrue(mid.rotationY < 0f)
+        assertTrue(mid.castShadowAlpha > 0f)
+        assertTrue(mid.scrimAlpha > 0f)
+
+        val opened = computeBookOpen3DFrame(expandProgress = 1f, sourceRect = sourceRect, stageSize = stageSize)
+        assertEquals(0f, opened.left, 0.01f)
+        assertEquals(stageSize.width.toFloat(), opened.width, 0.01f)
+        assertEquals(stageSize.height.toFloat(), opened.height, 0.01f)
+        assertTrue(opened.isBackFace)
+        assertEquals(0f, opened.coverLeafAlpha, 0.01f)
+        assertEquals(0f, opened.top, 0f)
+        assertEquals(0f, opened.scrimAlpha, 0f)
+        assertEquals(0f, opened.castShadowAlpha, 0f)
+        assertEquals(0f, opened.spineAlpha, 0f)
+
+        val nearOpen = computeBookOpen3DFrame(0.999f, sourceRect, stageSize)
+        assertTrue(nearOpen.scrimAlpha < 0.01f)
+        assertTrue(nearOpen.spineAlpha < 0.01f)
+        assertTrue(nearOpen.coverLeafAlpha < 0.01f)
+    }
+
+    @Test
+    fun `inner sheets separate behind the cover and settle in order at the spine`() {
+        val source = Rect(50f, 200f, 350f, 640f)
+        val stage = IntSize(1080, 2400)
+        val sheets = 0 until BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS
+        for (step in 0..100) {
+            val frame = computeBookOpen3DFrame(step / 100f, source, stage)
+            var previousTop = 0f
+            var previousBottom = 0f
+            for (index in sheets) {
+                val curl = computeBookSheetCurl(frame, index)
+                val top = curl.edgeXAt(0f).coerceAtLeast(0f)
+                val bottom = curl.edgeXAt(frame.height).coerceAtLeast(0f)
+                assertTrue(top >= previousTop - 0.001f && bottom >= previousBottom - 0.001f)
+                when (step) {
+                    0 -> assertEquals(frame.width, top, 0.001f)
+                    60 -> {
+                        assertTrue(curl.radius > 0f && top > bottom)
+                        assertTrue(bottom > previousBottom && top < frame.width)
+                    }
+                    100 -> assertEquals(0f, top, 0f)
+                }
+                previousTop = top
+                previousBottom = bottom
+            }
+        }
+    }
+
+    @Test
+    fun `crop compensation preserves original cover aspect ratio across stretched fullscreen frame`() {
+        val imageAspect = 0.68f
+        val comp = computeCoverCropCompensation(
+            frameWidth = 1080f,
+            frameHeight = 2400f,
+            imageAspectRatio = imageAspect,
+        )
+        val renderedAspect = (1080f * comp.scaleX) / (2400f * comp.scaleY)
+        assertEquals(imageAspect, renderedAspect, 0.001f)
+        assertEquals(1f, comp.scaleY, 0.0001f)
+        assertTrue(comp.scaleX > 1f)
     }
 }

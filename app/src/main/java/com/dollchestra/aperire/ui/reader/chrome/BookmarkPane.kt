@@ -1,8 +1,5 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -59,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
 import com.dollchestra.aperire.domain.book.Bookmark
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
@@ -340,7 +338,6 @@ private fun BookmarkItemCard(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val haptics = AperireHaptics.current
     var menuExpanded by remember { mutableStateOf(false) }
 
     val chapterHeading = bookmark.chapterTitle?.takeIf { it.isNotBlank() }
@@ -364,10 +361,7 @@ private fun BookmarkItemCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.combinedClickable(
             onClick = onClick,
-            onLongClick = {
-                haptics.longPress()
-                menuExpanded = true
-            }
+            onLongClick = { menuExpanded = true },
         )
     ) {
         Column(
@@ -491,13 +485,11 @@ private fun BookmarkItemCard(
                             ),
                             onClick = {
                                 menuExpanded = false
-                                val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                clipboard?.setPrimaryClip(ClipData.newPlainText(chapterHeading, copyPayload))
-                                Toast.makeText(
-                                    context,
-                                    resources.getString(R.string.reader_bookmark_copied_toast),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                context.copyTextToClipboard(
+                                    label = chapterHeading,
+                                    text = copyPayload,
+                                    toastMessage = resources.getString(R.string.reader_bookmark_copied_toast),
+                                )
                             },
                             icon = AperireIcons.ContentCopy,
                         ),

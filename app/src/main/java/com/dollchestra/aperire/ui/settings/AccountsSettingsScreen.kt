@@ -53,8 +53,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -79,7 +77,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSecureTextField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
@@ -268,7 +266,7 @@ fun AccountsSettingsContent(
     onAction: (AccountsAction) -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
-) = AperireSettingsStyle {
+) {
     var activeModal by remember { mutableStateOf(AccountsModal.None) }
 
     val avatarPickerLauncher = rememberLauncherForActivityResult(
@@ -744,7 +742,7 @@ private fun AvatarActionsBottomSheet(
     onChoosePhoto: () -> Unit,
     onResetAvatar: () -> Unit,
     onDismissRequest: () -> Unit
-) = AperireSettingsStyle {
+) {
     val hasCloudAccountAvatar = hasGoogleAccount || hasOneDriveAccount
     AperireModalBottomSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -939,7 +937,6 @@ internal fun WebDavConfigurationContent(
     onSaveConfig: () -> Unit,
     onClearConfig: () -> Unit
 ) {
-    var passwordVisible by remember { mutableStateOf(false) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var protocolMenuExpanded by remember { mutableStateOf(false) }
 
@@ -1029,26 +1026,13 @@ internal fun WebDavConfigurationContent(
             modifier = Modifier.fillMaxWidth()
         )
 
-        OutlinedTextField(
+        AperireSecureTextField(
             value = draftConfig.password,
             onValueChange = onPasswordChange,
             label = { Text(stringResource(R.string.accounts_password)) },
             placeholder = { Text(stringResource(R.string.accounts_password_hint)) },
             leadingIcon = { Icon(AperireIcons.Key, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                    Icon(
-                        imageVector = if (passwordVisible) AperireIcons.VisibilityOff else AperireIcons.Visibility,
-                        contentDescription = stringResource(
-                            if (passwordVisible) R.string.accounts_password_hide else R.string.accounts_password_show
-                        )
-                    )
-                }
-            },
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
 
         OutlinedTextField(
@@ -1137,7 +1121,6 @@ internal fun S3ConfigurationContent(
     onClearConfig: () -> Unit
 ) {
 
-    var secretVisible by remember { mutableStateOf(false) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var protocolMenuExpanded by remember { mutableStateOf(false) }
 
@@ -1247,26 +1230,13 @@ internal fun S3ConfigurationContent(
             modifier = Modifier.fillMaxWidth()
         )
 
-        OutlinedTextField(
+        AperireSecureTextField(
             value = draftConfig.secretAccessKey,
             onValueChange = onSecretKeyChange,
             label = { Text(stringResource(R.string.accounts_s3_secret_key)) },
             placeholder = { Text(stringResource(R.string.accounts_s3_secret_key_hint)) },
             leadingIcon = { Icon(AperireIcons.Key, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = { secretVisible = !secretVisible }) {
-                    Icon(
-                        imageVector = if (secretVisible) AperireIcons.VisibilityOff else AperireIcons.Visibility,
-                        contentDescription = stringResource(
-                            if (secretVisible) R.string.accounts_password_hide else R.string.accounts_password_show
-                        )
-                    )
-                }
-            },
-            visualTransformation = if (secretVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
 
         OutlinedTextField(
@@ -1278,14 +1248,12 @@ internal fun S3ConfigurationContent(
             modifier = Modifier.fillMaxWidth()
         )
 
-        AperireSettingsStyle {
-            AperireSwitchItem(
-                title = stringResource(R.string.accounts_s3_path_style),
-                subtitle = stringResource(R.string.accounts_s3_path_style_desc),
-                checked = draftConfig.pathStyle,
-                onCheckedChange = onPathStyleChange,
-            )
-        }
+        AperireSwitchItem(
+            title = stringResource(R.string.accounts_s3_path_style),
+            subtitle = stringResource(R.string.accounts_s3_path_style_desc),
+            checked = draftConfig.pathStyle,
+            onCheckedChange = onPathStyleChange,
+        )
 
         if (errorMessage != null) {
             Text(

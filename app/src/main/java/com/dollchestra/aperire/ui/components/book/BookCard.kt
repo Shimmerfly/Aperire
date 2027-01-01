@@ -1613,7 +1613,7 @@ private fun GalleryBookItem(
                 pressedScale = GALLERY_BOOK_PRESSED_SCALE,
                 useLongPressCharge = !isInSelectionMode && onLongClick != null,
             )
-            .then(if (isOpeningAsCover) Modifier.coverAnchor(book.id) else Modifier)
+            .coverAnchor(book.id)
             .clip(coverShape)
             .indication(interactionSource, LocalIndication.current)
             .drawCardSelectionOverlay(

@@ -408,14 +408,7 @@ private fun StatsDateNavigator(
                         }
                         .combinedClickable(
                             onClick = onOpenPicker,
-                            onLongClick = if (canStepForward) {
-                                {
-                                    haptics.longPress()
-                                    onResetToToday()
-                                }
-                            } else {
-                                null
-                            },
+                            onLongClick = if (canStepForward) onResetToToday else null,
                         )
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {

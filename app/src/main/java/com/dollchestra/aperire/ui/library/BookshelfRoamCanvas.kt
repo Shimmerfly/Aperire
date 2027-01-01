@@ -134,6 +134,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
 import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
+import com.dollchestra.aperire.ui.navigation.LocalCoverAnchorVisibleProvider
 import com.dollchestra.aperire.ui.navigation.LocalCoverFlightCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -338,9 +339,11 @@ fun BookshelfRoamCanvas(
     val renderCache = remember { RoamDrawEngineCache() }
     val canvasCoordsRef = remember { RoamCoordinatesRef() }
     val coverFlightCoordinator = LocalCoverFlightCoordinator.current
-    DisposableEffect(coverFlightCoordinator, roamState, renderCache, canvasCoordsRef) {
+    val coverAnchorVisibleProvider = LocalCoverAnchorVisibleProvider.current
+    DisposableEffect(coverFlightCoordinator, roamState, renderCache, canvasCoordsRef, coverAnchorVisibleProvider) {
         val token = Any()
         coverFlightCoordinator?.registerDynamicSourceProvider(token) { bookId ->
+            if (!coverAnchorVisibleProvider()) return@registerDynamicSourceProvider null
             resolveRoamCoverFlightSourceRect(
                 bookId = bookId,
                 coordinator = coverFlightCoordinator,

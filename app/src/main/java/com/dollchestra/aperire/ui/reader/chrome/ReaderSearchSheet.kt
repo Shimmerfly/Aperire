@@ -25,12 +25,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -59,9 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -77,7 +69,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -94,6 +85,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
+import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
@@ -213,16 +206,14 @@ fun ReaderSearchSheetContent(
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val textFieldState = rememberTextFieldState(initialText = searchState.query)
-    val lastSyncedQuery = remember { arrayOf(searchState.query) }
+    val textFieldState = rememberSyncedTextFieldState(
+        value = searchState.query,
+        onValueChange = onQueryChange,
+    )
 
-    SearchQuerySyncEffects(
-        query = searchState.query,
+    SearchFocusEffects(
         hasQuery = searchState.hasQuery,
-        textFieldState = textFieldState,
-        lastSyncedQuery = lastSyncedQuery,
         focusRequester = focusRequester,
-        onQueryChange = onQueryChange
     )
 
     val rowIndex = remember(
@@ -259,19 +250,17 @@ fun ReaderSearchSheetContent(
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         val currentView = LocalView.current
-        SearchInputBar(
-            textFieldState = textFieldState,
+        AperireSearchField(
+            state = textFieldState,
+            placeholder = stringResource(R.string.reader_search_placeholder),
+            clearContentDescription = stringResource(R.string.reader_search_clear),
+            focusRequester = focusRequester,
             onSubmit = {
                 focusManager.clearFocus(force = true)
                 keyboardController?.hide()
-                val currentText = textFieldState.text.toString()
-                lastSyncedQuery[0] = currentText
-                onSubmitQuery(currentText)
+                onSubmitQuery(textFieldState.text.toString())
             },
             onClear = {
-                haptics.click()
-                lastSyncedQuery[0] = ""
-                textFieldState.clearText()
                 onClearQuery()
                 try {
                     focusRequester.requestFocus()
@@ -279,14 +268,13 @@ fun ReaderSearchSheetContent(
                 }
                 keyboardController?.show()
             },
-            focusRequester = focusRequester,
             modifier = Modifier
                 .onGloballyPositioned { coords ->
                     computeBoundsOnScreen(currentView, coords)?.let(onSearchBarBoundsOnScreen)
                 }
                 .graphicsLayer {
                     alpha = if (hideSearchInputBar) 0f else 1f
-                }
+                },
         )
 
         SearchControlsRow(
@@ -316,7 +304,6 @@ fun ReaderSearchSheetContent(
                             haptics.click()
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
-                            lastSyncedQuery[0] = query
                             textFieldState.setTextAndPlaceCursorAtEnd(query)
                             onSubmitQuery(query)
                         },
@@ -368,34 +355,13 @@ fun ReaderSearchSheetContent(
 }
 
 @Composable
-private fun SearchQuerySyncEffects(
-    query: String,
+private fun SearchFocusEffects(
     hasQuery: Boolean,
-    textFieldState: TextFieldState,
-    lastSyncedQuery: Array<String>,
     focusRequester: FocusRequester,
-    onQueryChange: (String) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
 
-    LaunchedEffect(query) {
-        if (query != lastSyncedQuery[0]) {
-            lastSyncedQuery[0] = query
-            if (textFieldState.text.toString() != query) {
-                textFieldState.setTextAndPlaceCursorAtEnd(query)
-            }
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }.collect { current ->
-            if (current != lastSyncedQuery[0]) {
-                lastSyncedQuery[0] = current
-                latestOnQueryChange(current)
-            }
-        }
-    }
     LaunchedEffect(Unit) {
         if (!hasQuery) {
             try {
@@ -616,80 +582,7 @@ fun ReaderSearchMiniBar(
 
 // endregion
 
-// region 2. 输入栏、范围开关与结果摘要
-
-@Composable
-private fun SearchInputBar(
-    textFieldState: TextFieldState,
-    onSubmit: () -> Unit,
-    onClear: () -> Unit,
-    focusRequester: FocusRequester,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = PillShape,
-        color = defaultListContainerColor(),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(46.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 14.dp, end = 6.dp)
-        ) {
-            Icon(
-                imageVector = AperireIcons.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (textFieldState.text.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.reader_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                BasicTextField(
-                    state = textFieldState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { onSubmit() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                )
-            }
-            if (textFieldState.text.isNotEmpty()) {
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.Close,
-                        contentDescription = stringResource(R.string.reader_search_clear),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-}
+// region 2. 范围开关与结果摘要
 
 @Composable
 private fun SearchControlsRow(

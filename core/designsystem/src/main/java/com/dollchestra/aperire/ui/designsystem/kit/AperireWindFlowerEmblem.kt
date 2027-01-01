@@ -106,7 +106,7 @@ fun AperireWindFlowerEmblem(
             if (size.width <= 1f || size.height <= 1f) {
                 return@drawWithCache onDrawBehind {}
             }
-            val scene = buildCachedLayeredFlowerScene(
+            val scene = obtainCachedLayeredFlowerScene(
                 width = size.width,
                 height = size.height,
                 density = density,
@@ -454,6 +454,55 @@ private class CachedLayeredFlowerScene(
     val androidMatrix: AndroidMatrix = AndroidMatrix()
     val composeMatrix: Matrix = Matrix()
     val scratchPose: WindFlowerLayerPose = WindFlowerLayerPose()
+}
+
+private const val FLOWER_SCENE_CACHE_LIMIT = 4
+
+private data class FlowerSceneCacheKey(
+    val widthPx: Int,
+    val heightPx: Int,
+    val densityBits: Int,
+    val palette: LayeredFlowerPalette,
+)
+
+private val FLOWER_SCENE_CACHE_LOCK = Any()
+private val FLOWER_SCENE_CACHE = object : LinkedHashMap<FlowerSceneCacheKey, CachedLayeredFlowerScene>(
+    FLOWER_SCENE_CACHE_LIMIT + 1,
+    0.75f,
+    true,
+) {
+    override fun removeEldestEntry(
+        eldest: MutableMap.MutableEntry<FlowerSceneCacheKey, CachedLayeredFlowerScene>?,
+    ): Boolean = size > FLOWER_SCENE_CACHE_LIMIT
+}
+
+private fun obtainCachedLayeredFlowerScene(
+    width: Float,
+    height: Float,
+    density: Float,
+    palette: LayeredFlowerPalette,
+    painters: FlowerLayerPainters,
+): CachedLayeredFlowerScene {
+    val key = FlowerSceneCacheKey(
+        widthPx = width.roundToInt(),
+        heightPx = height.roundToInt(),
+        densityBits = density.toBits(),
+        palette = palette,
+    )
+    synchronized(FLOWER_SCENE_CACHE_LOCK) {
+        FLOWER_SCENE_CACHE[key]?.let { return it }
+    }
+    val built = buildCachedLayeredFlowerScene(
+        width = width,
+        height = height,
+        density = density,
+        palette = palette,
+        painters = painters,
+    )
+    synchronized(FLOWER_SCENE_CACHE_LOCK) {
+        FLOWER_SCENE_CACHE[key] = built
+    }
+    return built
 }
 
 private fun buildCachedLayeredFlowerScene(

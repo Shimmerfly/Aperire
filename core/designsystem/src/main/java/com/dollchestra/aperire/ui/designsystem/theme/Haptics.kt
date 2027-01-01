@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 
 enum class HapticEffect {
@@ -58,6 +61,15 @@ data class AperireHaptics(
 }
 
 val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
+
+private object NoOpHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
+
+@Composable
+@ReadOnlyComposable
+fun gatedHapticFeedback(enabled: Boolean): HapticFeedback =
+    if (enabled) LocalHapticFeedback.current else NoOpHapticFeedback
 
 // sdkInt 显式按 API 34 边界分流，避免静态 Lint 对内联常量误报 InlinedApi。
 @SuppressLint("InlinedApi")

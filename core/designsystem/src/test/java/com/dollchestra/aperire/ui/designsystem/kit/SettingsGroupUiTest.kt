@@ -52,31 +52,29 @@ class SettingsGroupUiTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 AperireTheme(appearanceSettings = AppearanceSettings(darkMode = mode, amoledDark = amoled)) {
-                    AperireSettingsStyle {
-                        Column(
-                            Modifier.fillMaxWidth().testTag("settings")
-                                .background(AperireScaffoldDefaults.containerColor).padding(16.dp),
-                        ) {
-                            AperireSectionHeader("Reading")
-                            AperireListGroup {
-                                item(key = "library") {
-                                    AperireNavigationItem("Library", {}, subtitle = "Manage local books", icon = AperireIcons.MenuBook)
-                                }
-                                item(key = "layout") {
-                                    AperireDropdownItem("Layout", "Grid", listOf("Grid", "List"), {}, icon = AperireIcons.Settings)
-                                }
-                                item(key = "sync") {
-                                    AperireSwitchItem(
-                                        "Sync", expanded, { expanded = it },
-                                        subtitle = "Sync reading history", icon = AperireIcons.Sync,
-                                    )
-                                }
-                                conditionalItem(key = "backup", visible = expanded) {
-                                    AperireSwitchItem(
-                                        "Backup", false, {},
-                                        subtitle = "Back up only when connected to Wi-Fi", icon = AperireIcons.Cloud,
-                                    )
-                                }
+                    Column(
+                        Modifier.fillMaxWidth().testTag("settings")
+                            .background(AperireScaffoldDefaults.containerColor).padding(16.dp),
+                    ) {
+                        AperireSectionHeader("Reading")
+                        AperireListGroup {
+                            item(key = "library") {
+                                AperireNavigationItem("Library", {}, subtitle = "Manage local books", icon = AperireIcons.MenuBook)
+                            }
+                            item(key = "layout") {
+                                AperireDropdownItem("Layout", "Grid", listOf("Grid", "List"), {}, icon = AperireIcons.Settings)
+                            }
+                            item(key = "sync") {
+                                AperireSwitchItem(
+                                    "Sync", expanded, { expanded = it },
+                                    subtitle = "Sync reading history", icon = AperireIcons.Sync,
+                                )
+                            }
+                            conditionalItem(key = "backup", visible = expanded) {
+                                AperireSwitchItem(
+                                    "Backup", false, {},
+                                    subtitle = "Back up only when connected to Wi-Fi", icon = AperireIcons.Cloud,
+                                )
                             }
                         }
                     }

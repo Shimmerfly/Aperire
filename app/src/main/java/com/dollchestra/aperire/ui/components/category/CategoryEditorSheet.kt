@@ -72,7 +72,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
@@ -113,7 +112,7 @@ fun CategoryEditorSheet(
     editingCategory: Category? = null,
     onDismissRequest: () -> Unit,
     onConfirm: (CategoryEditorResult) -> Unit
-) = AperireSettingsStyle {
+) {
     val isEditing = editingCategory != null
 
     val initialRule = editingCategory?.autoRule

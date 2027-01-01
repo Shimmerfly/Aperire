@@ -20,10 +20,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
+import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.library.BookGroup
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
@@ -123,7 +129,7 @@ class BookshelfSelectionDockUiTest {
                         isPinnedSelection = isPinnedSelection,
                         canMergeGroups = canMergeGroups,
                         canUploadToCloud = canUploadToCloud,
-                        selectionBackProgressProvider = { 0f },
+                        selectionBackProgressState = null,
                         onTogglePin = { pinClicks++ },
                         onOpenCategoryAssignment = { categoryClicks++ },
                         onOpenUploadToCloud = { uploadClicks++ },
@@ -282,5 +288,95 @@ class BookshelfSelectionDockUiTest {
 
         composeRule.onNodeWithText(bookshelfTabLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(searchDesc).assertIsDisplayed()
+    }
+
+    @Test
+    fun selectionPredictiveBackCommit_latchesTitleAndDockWithoutSnappingBack() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var isInSelectionMode by mutableStateOf(true)
+        var dispatcherOwner: NavigationEventDispatcherOwner? = null
+
+        composeRule.setContent {
+            AperireTheme {
+                dispatcherOwner = LocalNavigationEventDispatcherOwner.current
+                val backProgressState = rememberPredictiveBackProgressState()
+                ScopedNavigationBackHandler(
+                    progressState = backProgressState,
+                    isBackEnabled = isInSelectionMode,
+                    onBackComplete = { isInSelectionMode = false },
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    BookshelfTopBarNavigationIcon(
+                        isInSelectionMode = isInSelectionMode,
+                        activeGroup = null,
+                        drillDownGestureProgressProvider = { 0f },
+                        selectionBackProgressState = backProgressState,
+                        onCloseSelection = { isInSelectionMode = false },
+                        onBackFromGroup = {},
+                    )
+                    BookshelfTopBarTitle(
+                        isInSelectionMode = isInSelectionMode,
+                        selectedCount = 2,
+                        activeGroup = null,
+                        cachedGroup = null,
+                        parentGroupName = null,
+                        cachedParentGroupName = null,
+                        drillDownProgressProvider = { 0f },
+                        selectionBackProgressState = backProgressState,
+                    )
+                    BookshelfSelectionDock(
+                        visible = isInSelectionMode,
+                        singleSelectedBookId = null,
+                        canMergeGroups = false,
+                        canUploadToCloud = true,
+                        selectionBackProgressState = backProgressState,
+                        onOpenCategoryAssignment = {},
+                        onOpenUploadToCloud = {},
+                        onOpenMergeGroups = {},
+                        onOpenBookDetail = {},
+                        onOpenDeleteConfirm = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val selectionTitleText = context.resources.getQuantityString(R.plurals.bookshelf_selection_count, 2, 2)
+        val deleteDesc = context.getString(R.string.bookshelf_book_action_delete)
+        val backDesc = context.getString(com.dollchestra.aperire.core.designsystem.R.string.action_back)
+
+        val initialTitleLeft = composeRule.onNodeWithText(selectionTitleText).fetchSemanticsNode().boundsInRoot.left
+        val initialDockTop = composeRule.onNodeWithContentDescription(deleteDesc).fetchSemanticsNode().boundsInRoot.top
+
+        val input = DirectNavigationEventInput()
+        composeRule.runOnIdle {
+            dispatcherOwner!!.navigationEventDispatcher.addInput(input)
+            input.backStarted(NavigationEvent(progress = 0.2f))
+            input.backProgressed(NavigationEvent(progress = 0.8f))
+        }
+        composeRule.waitForIdle()
+
+        val draggedTitleLeft = composeRule.onNodeWithText(selectionTitleText).fetchSemanticsNode().boundsInRoot.left
+        val draggedDockTop = composeRule.onNodeWithContentDescription(deleteDesc).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Expected title to shift left during predictive back", draggedTitleLeft < initialTitleLeft - 5f)
+        assertTrue("Expected dock to shift down during predictive back", draggedDockTop > initialDockTop + 5f)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { input.backCompleted() }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        val exitingTitleLeft = composeRule.onNodeWithText(selectionTitleText).fetchSemanticsNode().boundsInRoot.left
+        val exitingDockTop = composeRule.onNodeWithContentDescription(deleteDesc).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Title snapped back to rest position on commit: initial=$initialTitleLeft dragged=$draggedTitleLeft exiting=$exitingTitleLeft",
+            exitingTitleLeft <= draggedTitleLeft + 1f,
+        )
+        assertTrue(
+            "Dock snapped back to rest position on commit: initial=$initialDockTop dragged=$draggedDockTop exiting=$exitingDockTop",
+            exitingDockTop >= draggedDockTop - 1f,
+        )
+        composeRule.onNodeWithContentDescription(backDesc).assertDoesNotExist()
     }
 }

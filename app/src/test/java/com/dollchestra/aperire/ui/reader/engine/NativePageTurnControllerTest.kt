@@ -142,7 +142,7 @@ class NativePageTurnControllerTest {
     }
 
     @Test
-    fun programmaticTurn_inSlideMidChapter_routesDirectlyToWebWithoutSnapshotOverlay() {
+    fun programmaticTurn_inSlideMidChapter_usesNativeSnapshotAndFallsBackWithoutWebView() {
         host.currentAnimation = PageTurnAnimation.Slide
         host.isAtFirstPageInChapter = false
         host.isAtLastPageInChapter = false

@@ -427,9 +427,6 @@
     "Merge": {
       "symbol": "merge"
     },
-    "MoreHoriz": {
-      "symbol": "more_horiz"
-    },
     "MoreVert": {
       "symbol": "more_vert"
     },
@@ -661,6 +658,12 @@
     "Undo": {
       "symbol": "undo",
       "autoMirror": true
+    },
+    "UnfoldLess": {
+      "symbol": "unfold_less"
+    },
+    "UnfoldMore": {
+      "symbol": "unfold_more"
     },
     "Upgrade": {
       "symbol": "upgrade"

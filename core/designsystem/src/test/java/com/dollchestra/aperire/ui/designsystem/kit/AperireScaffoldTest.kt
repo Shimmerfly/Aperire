@@ -62,22 +62,13 @@ class AperireScaffoldTest {
         )
         assertEquals(0f, behavior.state.contentOffset, 0.001f)
 
-        // 松手刷新后立刻向上滑动，顶缘遮罩应零延迟生效而非先抵消正偏移欠债
+        // 松手刷新后立刻向上滑动，顶缘偏移应零延迟生效而非先抵消正偏移欠债
         connection.onPostScroll(
             consumed = Offset(0f, -40f),
             available = Offset.Zero,
             source = NestedScrollSource.UserInput,
         )
         assertEquals(-40f, behavior.state.contentOffset, 0.001f)
-        assertEquals(
-            1f,
-            resolveTopEdgeFadeAlpha(
-                enabled = true,
-                scrollOffsetPx = -behavior.state.contentOffset,
-                thresholdPx = 40f,
-            ),
-            0.001f,
-        )
     }
 
     @Test
@@ -100,15 +91,6 @@ class AperireScaffoldTest {
 
         connection.onPostScroll(Offset(0f, -20f), Offset.Zero, NestedScrollSource.UserInput)
         assertEquals(-20f, behavior.state.contentOffset, 0.001f)
-        assertEquals(
-            0.5f,
-            resolveTopEdgeFadeAlpha(
-                enabled = true,
-                scrollOffsetPx = -behavior.state.contentOffset,
-                thresholdPx = 40f,
-            ),
-            0.001f,
-        )
     }
 
     @Test
@@ -118,16 +100,5 @@ class AperireScaffoldTest {
 
         connection.onPostFling(Velocity(0f, 500f), Velocity.Zero)
         assertEquals(0f, behavior.state.contentOffset, 0.001f)
-    }
-
-    @Test
-    fun testResolveTopEdgeFadeAlphaBoundaries() {
-        assertEquals(0f, resolveTopEdgeFadeAlpha(enabled = false, scrollOffsetPx = 100f, thresholdPx = 40f), 0.001f)
-        assertEquals(0f, resolveTopEdgeFadeAlpha(enabled = true, scrollOffsetPx = -10f, thresholdPx = 40f), 0.001f)
-        assertEquals(0f, resolveTopEdgeFadeAlpha(enabled = true, scrollOffsetPx = 0f, thresholdPx = 40f), 0.001f)
-        assertEquals(0.25f, resolveTopEdgeFadeAlpha(enabled = true, scrollOffsetPx = 10f, thresholdPx = 40f), 0.001f)
-        assertEquals(1f, resolveTopEdgeFadeAlpha(enabled = true, scrollOffsetPx = 80f, thresholdPx = 40f), 0.001f)
-        assertEquals(1f, resolveTopEdgeFadeAlpha(enabled = true, scrollOffsetPx = 1f, thresholdPx = 0f), 0.001f)
-        assertEquals(0f, resolveTopEdgeFadeAlpha(enabled = true, scrollOffsetPx = 0f, thresholdPx = 0f), 0.001f)
     }
 }

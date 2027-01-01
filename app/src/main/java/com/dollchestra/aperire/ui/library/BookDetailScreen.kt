@@ -52,10 +52,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -105,6 +107,7 @@ import com.dollchestra.aperire.domain.library.CategoryAutoRule
 import com.dollchestra.aperire.domain.library.resolveReadingStatus
 import com.dollchestra.aperire.ui.components.category.CategoryAssignmentDialog
 import com.dollchestra.aperire.ui.components.category.CategoryEditorSheet
+import com.dollchestra.aperire.ui.components.copyTextToClipboard
 import com.dollchestra.aperire.ui.components.cloud.CloudUploadDestinationSheet
 import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
@@ -243,7 +246,6 @@ private fun dispatchBookDetailAction(
                 requestedBookId = action.bookId,
                 uiState = uiState,
                 seriesBooks = seriesBooks,
-                fallbackBookId = viewModel.activeBookId
             ) ?: return
             onOpenReader(resolvedBookId, action.chapterIndex, action.targetAnchor)
         }
@@ -254,7 +256,11 @@ private fun dispatchBookDetailAction(
         BookDetailAction.ResetProgress -> viewModel.resetProgress()
         BookDetailAction.RemoveFromShelf -> viewModel.removeFromShelf(onRemoved = onBack)
         BookDetailAction.PurgeBook -> viewModel.purgeBook(onPurged = onBack)
-        is BookDetailAction.CopyText -> copyToClipboard(context, action.label, action.text)
+        is BookDetailAction.CopyText -> context.copyTextToClipboard(
+            label = action.label,
+            text = action.text,
+            toastRes = R.string.book_detail_copied,
+        )
         is BookDetailAction.SetCategories -> viewModel.setBookCategories(action.categoryIds)
         is BookDetailAction.CreateAndAssignCategory -> viewModel.createAndAssignCategory(
             name = action.name,
@@ -269,14 +275,13 @@ private fun resolveOpenChapterBookId(
     requestedBookId: Long?,
     uiState: BookDetailUiState,
     seriesBooks: List<Book>,
-    fallbackBookId: Long
 ): Long? {
     val readyBook = (uiState.loadState as? BookDetailLoadState.Ready)?.book
     val targetBook = requestedBookId?.let { id ->
         seriesBooks.firstOrNull { it.id == id } ?: readyBook?.takeIf { it.id == id }
     } ?: readyBook
     if (targetBook?.isReadable != true) return null
-    return targetBook?.id ?: requestedBookId ?: fallbackBookId
+    return targetBook.id
 }
 
 @Composable
@@ -626,19 +631,15 @@ fun BookDetailContent(
                         )
                         neighbors.forEach { neighborId ->
                             launch {
-                                latestResolveBackdrop?.invoke(neighborId)
+                                val _ = latestResolveBackdrop?.invoke(neighborId)
                             }
                         }
                     }
                 }
             }
 
-            val listState = rememberLazyListState()
-            LaunchedEffect(displayBook.id) {
-                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-                    listState.scrollToItem(0)
-                }
-            }
+            val listState = key(displayBook.id) { rememberLazyListState() }
+            val collapseProgress = rememberSaveable { mutableFloatStateOf(0f) }
 
             val context = LocalContext.current
             LaunchedEffect(
@@ -665,6 +666,7 @@ fun BookDetailContent(
                     val slotTop = headerCardTop + BookDetailDefaults.HeaderActionRowHeight +
                         BookDetailDefaults.HeaderInfoTopPadding
                     BookDetailCollapseState(
+                        progress = collapseProgress,
                         minSheetTopPx = minSheetTop.toPx(),
                         headerCardTopPx = headerCardTop.toPx(),
                         heroTopPaddingPx = (statusBarTop + BookDetailDefaults.HeroTopPadding).toPx(),
@@ -721,17 +723,21 @@ fun BookDetailContent(
                 val flingVelocityThresholdPx = with(density) { BookDetailDefaults.CollapseFlingVelocityThreshold.toPx() }
                 var settledInPreFling = false
 
-                fun settleHeroCollapse(velocityY: Float, allowEdgeFlingExpand: Boolean): Boolean {
+                fun settleHeroCollapse(
+                    velocityY: Float,
+                    allowEdgeFlingExpand: Boolean,
+                    allowPointerVelocityFallback: Boolean,
+                ): Boolean {
                     val current = collapseState.collapseOffsetPx
                     val max = collapseState.maxCollapsePx
                     val hadTrackedDelta = collapseState.hasTrackedGestureDelta
                     val start = collapseState.consumeGestureStartOffset()
                     if (max <= 0f) return false
 
-                    // Sheet 随手指 1:1 位移会导致 LazyColumn 局部坐标速度衰减，合并固定根坐标系采样速度
+                    // Sheet 随手指 1:1 位移会导致 LazyColumn 局部坐标速度衰减，仅在预甩动阶段合并固定根坐标系采样速度
                     val effectiveVelocityY = when {
                         abs(velocityY) >= flingVelocityThresholdPx -> velocityY
-                        hadTrackedDelta -> collapseState.lastPointerVelocityY
+                        allowPointerVelocityFallback && hadTrackedDelta -> collapseState.lastPointerVelocityY
                         else -> velocityY
                     }
 
@@ -809,17 +815,22 @@ fun BookDetailContent(
                         source: NestedScrollSource
                     ): Offset {
                         val dy = available.y
-                        val isUserPullDown = dy > 0f && source == NestedScrollSource.UserInput
+                        val isPullDown = dy > 0f &&
+                            (source == NestedScrollSource.UserInput || source == NestedScrollSource.SideEffect)
                         val canExpandFromTop = collapseState.collapseOffsetPx > 0.5f &&
                             !listState.canScrollBackward
-                        if (isUserPullDown && canExpandFromTop) {
+                        if (isPullDown && canExpandFromTop) {
                             return Offset(0f, collapseState.dispatchRawDelta(dy))
                         }
                         return Offset.Zero
                     }
 
                     override suspend fun onPreFling(available: Velocity): Velocity {
-                        settledInPreFling = settleHeroCollapse(available.y, allowEdgeFlingExpand = true)
+                        settledInPreFling = settleHeroCollapse(
+                            velocityY = available.y,
+                            allowEdgeFlingExpand = true,
+                            allowPointerVelocityFallback = true,
+                        )
                         return if (settledInPreFling) {
                             Velocity(0f, available.y)
                         } else {
@@ -832,7 +843,13 @@ fun BookDetailContent(
                             settledInPreFling = false
                             return Velocity.Zero
                         }
-                        return if (settleHeroCollapse(available.y, allowEdgeFlingExpand = false)) {
+                        return if (
+                            settleHeroCollapse(
+                                velocityY = available.y,
+                                allowEdgeFlingExpand = true,
+                                allowPointerVelocityFallback = false,
+                            )
+                        ) {
                             Velocity(0f, available.y)
                         } else {
                             collapseState.finishGesture()
@@ -1446,7 +1463,6 @@ fun BookDetailContent(
                             totalChapters = loadState.totalChapters,
                             currentChapterIndex = loadState.progress?.resumeChapterIndex ?: 0,
                             onSelectChapter = { index, anchor ->
-                                showFullTocSheet = false
                                 onAction(BookDetailAction.OpenChapter(index, targetAnchor = anchor))
                             },
                             onDismiss = { showFullTocSheet = false }

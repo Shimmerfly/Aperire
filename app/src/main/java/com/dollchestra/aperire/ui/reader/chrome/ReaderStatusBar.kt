@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -94,8 +96,9 @@ import com.dollchestra.aperire.domain.reader.TimeRemainingVariant
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderUiState
-import com.dollchestra.aperire.ui.reader.engine.LocalReaderContentHorizontalInsets
-import com.dollchestra.aperire.ui.reader.engine.ReaderContentHorizontalInsets
+import com.dollchestra.aperire.ui.reader.engine.LocalReaderContentInsets
+import com.dollchestra.aperire.ui.reader.engine.LocalReaderPageDecorOverlay
+import com.dollchestra.aperire.ui.reader.engine.ReaderContentInsets
 import com.dollchestra.aperire.ui.reader.resolveReaderFontFamily
 import java.time.LocalTime
 import java.time.ZoneId
@@ -215,6 +218,7 @@ fun ReaderStatusBarOverlay(
     settings: ReadingSettings,
     modifier: Modifier = Modifier,
     isVerticalWriting: Boolean = false,
+    renderDecorInContent: Boolean = false,
     readingTimerSnapshot: ReadingTimerSnapshot = ReadingTimerSnapshot(),
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -244,6 +248,7 @@ fun ReaderStatusBarOverlay(
         lowBatteryColor = lowBatteryColor,
         fontFamily = fontFamily,
         isVerticalWriting = isVerticalWriting,
+        renderDecorInContent = renderDecorInContent,
         modifier = modifier,
         content = content
     )
@@ -465,6 +470,7 @@ private fun ReaderStatusBarFrame(
     fontFamily: FontFamily,
     isVerticalWriting: Boolean,
     modifier: Modifier = Modifier,
+    renderDecorInContent: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val fontSize = settings.statusBarFontSizeSp.sp
@@ -481,80 +487,111 @@ private fun ReaderStatusBarFrame(
     } else {
         WindowInsets.displayCutout
     }
+    val layoutDirection = LocalLayoutDirection.current
+    val framePadding = frameInsets.asPaddingValues()
+    val frameLeft = framePadding.calculateLeftPadding(layoutDirection)
+    val frameTop = framePadding.calculateTopPadding()
+    val frameRight = framePadding.calculateRightPadding(layoutDirection)
+    val frameBottom = framePadding.calculateBottomPadding()
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(frameInsets)
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val safeWidthDp = (maxWidth - frameLeft - frameRight).coerceAtLeast(1.dp)
+        val safeHeightDp = (maxHeight - frameTop - frameBottom).coerceAtLeast(1.dp)
         val margins = settings.resolveEffectivePageMargins(
             isVertical = isVerticalWriting,
-            viewportWidthDp = maxWidth.value,
-            viewportHeightDp = maxHeight.value
+            viewportWidthDp = safeWidthDp.value,
+            viewportHeightDp = safeHeightDp.value
         )
         val effectiveTop = if (settings.hasHeaderContent) maxOf(margins.topDp.dp, compactBarHeight) else margins.topDp.dp
         val effectiveBottom = if (settings.hasFooterContent) maxOf(margins.bottomDp.dp, compactBarHeight) else margins.bottomDp.dp
 
-        val horizontalContentInsets = if (isVerticalWriting) {
-            ReaderContentHorizontalInsets()
-        } else {
-            ReaderContentHorizontalInsets(left = margins.leftDp.dp, right = margins.rightDp.dp)
+        val decorOverlay: @Composable BoxScope.() -> Unit = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(frameInsets),
+            ) {
+                val bandBaseModifier = Modifier
+                    .fillMaxWidth()
+                    .height(compactBarHeight)
+                    .padding(
+                        start = margins.leftDp.dp + STATUS_BAR_CORNER_SAFETY_PADDING,
+                        end = margins.rightDp.dp + STATUS_BAR_CORNER_SAFETY_PADDING
+                    )
+                    .graphicsLayer { alpha = statusBarAlphaState.value }
+
+                if (settings.hasHeaderContent) {
+                    StatusBarThreeSlotRow(
+                        leftComponents = settings.headerLeftComponents,
+                        centerComponents = settings.headerCenterComponents,
+                        rightComponents = settings.headerRightComponents,
+                        metrics = metrics,
+                        systemState = systemStateHolder,
+                        settings = settings,
+                        contentColor = contentColor,
+                        lowBatteryColor = lowBatteryColor,
+                        fontSize = fontSize,
+                        fontFamily = fontFamily,
+                        modifier = Modifier.align(Alignment.TopCenter).then(bandBaseModifier)
+                    )
+                }
+
+                if (settings.hasFooterContent) {
+                    StatusBarThreeSlotRow(
+                        leftComponents = settings.footerLeftComponents,
+                        centerComponents = settings.footerCenterComponents,
+                        rightComponents = settings.footerRightComponents,
+                        metrics = metrics,
+                        systemState = systemStateHolder,
+                        settings = settings,
+                        contentColor = contentColor,
+                        lowBatteryColor = lowBatteryColor,
+                        fontSize = fontSize,
+                        fontFamily = fontFamily,
+                        modifier = Modifier.align(Alignment.BottomCenter).then(bandBaseModifier)
+                    )
+                }
+            }
         }
 
-        Box(
-            modifier = Modifier
+        val contentInsets = if (renderDecorInContent) {
+            ReaderContentInsets(
+                left = frameLeft + margins.leftDp.dp,
+                top = frameTop + effectiveTop,
+                right = frameRight + margins.rightDp.dp,
+                bottom = frameBottom + effectiveBottom,
+            )
+        } else {
+            ReaderContentInsets(
+                left = if (isVerticalWriting) 0.dp else margins.leftDp.dp,
+                top = 0.dp,
+                right = if (isVerticalWriting) 0.dp else margins.rightDp.dp,
+                bottom = 0.dp,
+            )
+        }
+        val contentHostModifier = if (renderDecorInContent) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(frameInsets)
                 .padding(
                     start = if (isVerticalWriting) margins.leftDp.dp else 0.dp,
                     end = if (isVerticalWriting) margins.rightDp.dp else 0.dp,
                     top = effectiveTop,
-                    bottom = effectiveBottom
+                    bottom = effectiveBottom,
                 )
-        ) {
-            CompositionLocalProvider(LocalReaderContentHorizontalInsets provides horizontalContentInsets) {
+        }
+        Box(modifier = contentHostModifier) {
+            CompositionLocalProvider(
+                LocalReaderContentInsets provides contentInsets,
+                LocalReaderPageDecorOverlay provides if (renderDecorInContent) decorOverlay else null,
+            ) {
                 content()
             }
         }
-
-        val bandBaseModifier = Modifier
-            .fillMaxWidth()
-            .height(compactBarHeight)
-            .padding(
-                start = margins.leftDp.dp + STATUS_BAR_CORNER_SAFETY_PADDING,
-                end = margins.rightDp.dp + STATUS_BAR_CORNER_SAFETY_PADDING
-            )
-            .graphicsLayer { alpha = statusBarAlphaState.value }
-
-        if (settings.hasHeaderContent) {
-            StatusBarThreeSlotRow(
-                leftComponents = settings.headerLeftComponents,
-                centerComponents = settings.headerCenterComponents,
-                rightComponents = settings.headerRightComponents,
-                metrics = metrics,
-                systemState = systemStateHolder,
-                settings = settings,
-                contentColor = contentColor,
-                lowBatteryColor = lowBatteryColor,
-                fontSize = fontSize,
-                fontFamily = fontFamily,
-                modifier = Modifier.align(Alignment.TopCenter).then(bandBaseModifier)
-            )
-        }
-
-        if (settings.hasFooterContent) {
-            StatusBarThreeSlotRow(
-                leftComponents = settings.footerLeftComponents,
-                centerComponents = settings.footerCenterComponents,
-                rightComponents = settings.footerRightComponents,
-                metrics = metrics,
-                systemState = systemStateHolder,
-                settings = settings,
-                contentColor = contentColor,
-                lowBatteryColor = lowBatteryColor,
-                fontSize = fontSize,
-                fontFamily = fontFamily,
-                modifier = Modifier.align(Alignment.BottomCenter).then(bandBaseModifier)
-            )
+        if (!renderDecorInContent) {
+            decorOverlay()
         }
     }
 }

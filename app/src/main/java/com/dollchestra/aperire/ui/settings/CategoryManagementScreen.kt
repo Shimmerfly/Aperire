@@ -96,7 +96,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemColors
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemShapes
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberReorderableListShapes
@@ -610,7 +609,7 @@ private fun CategoryItemRow(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier,
-) = AperireSettingsStyle {
+) {
     val autoRule = category.autoRule
     val activeConditionCount = autoRule?.takeIf { it.isActive }?.effectiveConditions?.size ?: 0
     val isRulePaused = autoRule != null &&

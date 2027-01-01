@@ -1,23 +1,18 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,9 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,22 +54,25 @@ import com.dollchestra.aperire.domain.book.TocNode
 import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 import com.dollchestra.aperire.ui.components.book.BookCoverArtwork
 import com.dollchestra.aperire.ui.components.book.TocPane
-import com.dollchestra.aperire.ui.components.book.TopNodeRail
+import com.dollchestra.aperire.ui.components.book.TocUtilityBar
 import com.dollchestra.aperire.ui.components.book.flattenAllNodes
 import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
-import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDismissStyle
+import com.dollchestra.aperire.ui.designsystem.kit.LocalSheetDismissAction
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
+import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import kotlin.math.roundToInt
 
 private val RELATED_BOOK_ROW_SHAPE = RoundedCornerShape(14.dp)
 private val RELATED_BOOK_COVER_SHAPE = RoundedCornerShape(8.dp)
-private val ORBIT_TAB_SHAPE = RoundedCornerShape(6.dp)
+private val TAB_INDICATOR_SHAPE = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
 
 enum class ReaderNavigationTab {
     Toc,
@@ -109,6 +107,10 @@ fun ReaderNavigationSheet(
         sideSheetEdge = AperireAdaptiveSheetEdge.Start,
         sideSheetWidth = AdaptiveBreakpoints.NavigationSideSheetWidth,
     ) {
+        val sheetDismiss = LocalSheetDismissAction.current
+        val dismissAnimated = {
+            sheetDismiss?.invoke(AperireSheetDismissStyle.Slide) ?: onDismiss()
+        }
         ReaderNavigationSheetContent(
             initialTab = initialTab,
             tocTree = tocTree,
@@ -119,14 +121,14 @@ fun ReaderNavigationSheet(
             totalBytes = totalBytes,
             onSelectChapter = { index, anchor ->
                 onSelectChapter(index, anchor)
-                onDismiss()
+                dismissAnimated()
             },
             onSelectBookmark = { bookmark ->
                 onSelectBookmark(bookmark)
-                onDismiss()
+                dismissAnimated()
             },
             onEditBookmark = { bookmark ->
-                onDismiss()
+                dismissAnimated()
                 onEditBookmark(bookmark)
             },
             onTogglePinBookmark = onTogglePinBookmark,
@@ -139,7 +141,7 @@ fun ReaderNavigationSheet(
                 if (targetId != currentBookId) {
                     onSelectBook?.invoke(targetId)
                 }
-                onDismiss()
+                dismissAnimated()
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -192,24 +194,23 @@ fun ReaderNavigationSheetContent(
         bookmarks.any { it.hasNote || it.isInlineFootnote }
     }
 
+    val chromePalette = rememberReaderChromePalette()
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(vertical = 6.dp)
+        modifier = modifier.fillMaxSize(),
     ) {
-        TypographicLiftOrbitHeader(
+        ReaderNavigationTabBar(
             currentTab = effectiveTab,
             totalChapters = totalChapters,
             bookmarksCount = bookmarks.size,
             relatedBooksCount = relatedBooks.size,
             showRelatedBooksTab = hasRelatedBooks,
             showExportAction = effectiveTab == ReaderNavigationTab.Bookmarks && hasExportableNotes,
+            borderColor = chromePalette.border,
+            badgeBgColor = chromePalette.surfaceElevated,
+            mutedColor = chromePalette.muted,
             onExportNotesMarkdown = onExportNotesMarkdown,
             onTabChange = { currentTab = it },
-            modifier = Modifier.padding(horizontal = 16.dp)
         )
-
-        Spacer(modifier = Modifier.height(6.dp))
 
         AnimatedContent(
             targetState = effectiveTab,
@@ -241,10 +242,12 @@ fun ReaderNavigationSheetContent(
             when (tab) {
                 ReaderNavigationTab.Toc -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (tocNavigationState.showTopRail) {
-                            TopNodeRail(
+                        if (flatItems.isNotEmpty()) {
+                            TocUtilityBar(
                                 navigationState = tocNavigationState,
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                                containerColor = chromePalette.surfaceSubtle,
+                                chipColor = chromePalette.surfaceElevated,
+                                dividerColor = chromePalette.border,
                             )
                         }
 
@@ -254,8 +257,8 @@ fun ReaderNavigationSheetContent(
                             activeAnchorId = activeAnchorId,
                             onSelectChapter = onSelectChapter,
                             navigationState = tocNavigationState,
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            showLocateFab = true,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            showLocateFab = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -293,17 +296,21 @@ fun ReaderNavigationSheetContent(
 }
 
 @Composable
-private fun TypographicLiftOrbitHeader(
+private fun ReaderNavigationTabBar(
     currentTab: ReaderNavigationTab,
     totalChapters: Int,
     bookmarksCount: Int,
     relatedBooksCount: Int,
     showRelatedBooksTab: Boolean,
     showExportAction: Boolean,
+    borderColor: Color,
+    badgeBgColor: Color,
+    mutedColor: Color,
     onExportNotesMarkdown: () -> Unit,
     onTabChange: (ReaderNavigationTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = AperireHaptics.current
     val availableTabs = remember(showRelatedBooksTab) {
         if (showRelatedBooksTab) {
             listOf(ReaderNavigationTab.Toc, ReaderNavigationTab.Bookmarks, ReaderNavigationTab.Books)
@@ -311,109 +318,99 @@ private fun TypographicLiftOrbitHeader(
             listOf(ReaderNavigationTab.Toc, ReaderNavigationTab.Bookmarks)
         }
     }
-    val inactiveTabs = availableTabs.filter { it != currentTab }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .padding(start = 16.dp, end = 10.dp),
         ) {
-            AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = {
-                    (slideInVertically(
-                        animationSpec = MotionTokens.smoothPlacement(),
-                        initialOffsetY = { it / 3 }
-                    ) + fadeIn(MotionTokens.SmoothPlacementFloat)).togetherWith(
-                        slideOutVertically(
-                            animationSpec = MotionTokens.smoothPlacement(),
-                            targetOffsetY = { -it / 3 }
-                        ) + fadeOut(MotionTokens.SmoothPlacementFloat)
-                    )
-                },
-                label = "ActiveTabTitle"
-            ) { tab ->
-                Text(
-                    text = tabTitle(tab),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
-
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                if (showExportAction) {
-                    IconButton(
-                        onClick = onExportNotesMarkdown,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.Output,
-                            contentDescription = stringResource(R.string.reader_notes_export_markdown),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        (slideInVertically(
-                            animationSpec = MotionTokens.smoothPlacement(),
-                            initialOffsetY = { it / 2 }
-                        ) + fadeIn(MotionTokens.SmoothPlacementFloat)).togetherWith(
-                            slideOutVertically(
-                                animationSpec = MotionTokens.smoothPlacement(),
-                                targetOffsetY = { -it / 2 }
-                            ) + fadeOut(MotionTokens.SmoothPlacementFloat)
-                        )
-                    },
-                    label = "HeaderCountRollingTicker"
-                ) { tab ->
+                availableTabs.forEach { tab ->
+                    val isSelected = tab == currentTab
                     val count = when (tab) {
                         ReaderNavigationTab.Toc -> totalChapters
                         ReaderNavigationTab.Bookmarks -> bookmarksCount
                         ReaderNavigationTab.Books -> relatedBooksCount
                     }
-                    AperireTickerText(
-                        text = when (tab) {
-                            ReaderNavigationTab.Toc -> pluralStringResource(R.plurals.book_total_chapters, count, count)
-                            ReaderNavigationTab.Bookmarks -> pluralStringResource(R.plurals.reader_bookmark_count, count, count)
-                            ReaderNavigationTab.Books -> pluralStringResource(R.plurals.reader_related_books_count, count, count)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        label = "reader_nav_header_count_ticker",
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                role = Role.Tab,
+                                onClick = {
+                                    haptics.click()
+                                    onTabChange(tab)
+                                },
+                            )
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        ) {
+                            Text(
+                                text = tabTitle(tab),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else mutedColor,
+                                maxLines = 1,
+                            )
+                            Surface(
+                                shape = PillShape,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    badgeBgColor
+                                },
+                            ) {
+                                Text(
+                                    text = count.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else mutedColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(2.5.dp)
+                                .clip(TAB_INDICATOR_SHAPE)
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                ),
+                        )
+                    }
+                }
+            }
+
+            if (showExportAction) {
+                IconButton(
+                    onClick = {
+                        haptics.click()
+                        onExportNotesMarkdown()
+                    },
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = AperireIcons.Output,
+                        contentDescription = stringResource(R.string.reader_notes_export_markdown),
+                        tint = mutedColor,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
         }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(24.dp)
-        ) {
-            inactiveTabs.forEach { tab ->
-                OrbitSecondaryTabNode(
-                    title = tabTitle(tab),
-                    onClick = { onTabChange(tab) }
-                )
-            }
-        }
+        HorizontalDivider(thickness = 0.8.dp, color = borderColor)
     }
 }
 
@@ -422,51 +419,6 @@ private fun tabTitle(tab: ReaderNavigationTab): String = when (tab) {
     ReaderNavigationTab.Toc -> stringResource(R.string.reader_drawer_tab_toc)
     ReaderNavigationTab.Bookmarks -> stringResource(R.string.reader_drawer_tab_bookmarks)
     ReaderNavigationTab.Books -> stringResource(R.string.reader_drawer_tab_books)
-}
-
-@Composable
-private fun OrbitSecondaryTabNode(
-    title: String,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = MotionTokens.snappyToggle(),
-        label = "OrbitPressScale"
-    )
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = pressScaleState.value
-                scaleY = pressScaleState.value
-            }
-            .clip(ORBIT_TAB_SHAPE)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(vertical = 2.dp, horizontal = 2.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f),
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.width(3.dp))
-        Icon(
-            imageVector = AperireIcons.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
-            modifier = Modifier.size(12.dp)
-        )
-    }
 }
 
 @Composable

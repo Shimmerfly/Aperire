@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,23 +28,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
-import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
-import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
-import com.dollchestra.aperire.ui.designsystem.kit.LocalEmbeddedInDetailPane
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsCategory
-import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsDock
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsPanel
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSubPage
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsSubPageSheet
+import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsTopTabs
 import com.dollchestra.aperire.ui.reader.settings.ReaderSettingsViewModel
 import com.dollchestra.aperire.ui.reader.settings.TypographyAction
+import com.dollchestra.aperire.ui.reader.settings.rememberReaderSettingsSheetState
 
 @Suppress("ViewModelForwarding")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,11 +54,12 @@ fun ReaderSettingsScreen(
 ) {
     val settingsState = viewModel.settings.collectAsStateWithLifecycle()
     val hasCustomTypography by remember { derivedStateOf { settingsState.value.hasCustomTypography() } }
-    var selectedCategory by rememberSaveable { mutableStateOf(ReaderSettingsCategory.Typography) }
+    val sheetState = rememberReaderSettingsSheetState()
+    val selectedCategory = sheetState.selectedCategory
     var activeSubPage by remember { mutableStateOf<ReaderSettingsSubPage?>(null) }
     var showResetTypographyDialog by remember { mutableStateOf(false) }
     val scrollToTopController = rememberAperireDockScrollToTopController()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val latestSelectedCategory by rememberUpdatedState(selectedCategory)
     val latestOnNavigateToCustomCss by rememberUpdatedState(onNavigateToCustomCss)
@@ -78,14 +71,12 @@ fun ReaderSettingsScreen(
         }
     }
 
-    val handleCategorySelected = remember(scrollToTopController, scrollBehavior) {
+    val handleCategorySelected = remember(scrollToTopController, sheetState) {
         { category: ReaderSettingsCategory ->
             if (category == latestSelectedCategory) {
                 scrollToTopController.scrollToTop()
             } else {
-                selectedCategory = category
-                scrollBehavior.state.contentOffset = 0f
-                scrollBehavior.state.heightOffset = 0f
+                sheetState.selectedCategory = category
             }
         }
     }
@@ -124,6 +115,7 @@ fun ReaderSettingsScreen(
             onNavigateToCustomCss = handleNavigateToCustomCss,
             onNavigateToFontSettings = handleNavigateToFontSettings,
             showBottomDock = false,
+            listStateForCategory = sheetState::listStateFor,
             scrollToTopController = scrollToTopController,
             onScrollRemainingPx = onScrollRemainingPx,
             contentPadding = contentPadding,
@@ -166,8 +158,6 @@ fun ReaderSettingsContent(
     modifier: Modifier = Modifier,
     panelContent: @Composable (PaddingValues) -> Unit,
 ) {
-    val isEmbeddedDetail = LocalEmbeddedInDetailPane.current
-
     AperireScaffold(
         title = stringResource(R.string.reader_settings_title),
         collapsingTitle = true,
@@ -176,54 +166,24 @@ fun ReaderSettingsContent(
             if (selectedCategory == ReaderSettingsCategory.Typography) {
                 IconButton(
                     onClick = onRequestResetTypography,
-                    enabled = hasCustomTypography
+                    enabled = hasCustomTypography,
                 ) {
                     Icon(
                         imageVector = AperireIcons.RestartAlt,
-                        contentDescription = stringResource(R.string.reader_settings_reset_typography)
+                        contentDescription = stringResource(R.string.reader_settings_reset_typography),
                     )
                 }
             }
         },
         scrollBehavior = scrollBehavior,
-        extendedHeader = if (isEmbeddedDetail) {
-            {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp),
-                ) {
-                    AperireButtonGroup(
-                        items = ReaderSettingsCategory.entries,
-                        selectedItem = selectedCategory,
-                        onSelectItem = onSelectCategory,
-                        variant = AperireButtonGroupVariant.Scrollable,
-                        modifier = Modifier
-                            .widthIn(max = AdaptiveBreakpoints.ReadableContentMaxWidth)
-                            .fillMaxWidth(),
-                        itemLabel = { stringResource(it.titleRes) },
-                    )
-                }
-            }
-        } else {
-            null
+        extendedHeader = {
+            ReaderSettingsTopTabs(
+                selectedCategory = selectedCategory,
+                onCategorySelected = onSelectCategory,
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
-        bottomBar = {
-            if (!isEmbeddedDetail) {
-                ReaderSettingsDock(
-                    selectedCategory = selectedCategory,
-                    onCategorySelected = onSelectCategory,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentWidth(Alignment.CenterHorizontally)
-                        .navigationBarsPadding()
-                        .padding(bottom = AperireDockMetrics.BottomMargin)
-                )
-            }
-        },
-        bottomInset = AperireBottomInset.MainFloatingBar,
+        bottomInset = AperireBottomInset.SystemBar,
         modifier = modifier,
         content = panelContent,
     )
@@ -237,7 +197,7 @@ private fun ReaderSettingsContentPreview() {
         ReaderSettingsContent(
             selectedCategory = ReaderSettingsCategory.Typography,
             hasCustomTypography = true,
-            scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
+            scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(),
             onBack = {},
             onSelectCategory = {},
             onRequestResetTypography = {},

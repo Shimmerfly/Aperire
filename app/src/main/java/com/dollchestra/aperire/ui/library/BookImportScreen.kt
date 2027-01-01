@@ -1313,7 +1313,6 @@ private fun ImportFolderHeaderItem(
         else -> ToggleableState.Off
     }
     val colors = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     val canToggle = selectableCount > 0
     val toggleFolder = { onToggleAll(toggleState != ToggleableState.On) }
     val subtitleText = headerDisplay.parentPath ?: serviceLabel
@@ -1332,12 +1331,7 @@ private fun ImportFolderHeaderItem(
             .background(containerColor)
             .combinedClickable(
                 onClick = onToggleExpand,
-                onLongClick = if (canToggle) {
-                    {
-                        haptics.longPress()
-                        toggleFolder()
-                    }
-                } else null,
+                onLongClick = if (canToggle) toggleFolder else null,
             )
             .heightIn(min = IMPORT_ROW_MIN_HEIGHT)
             .padding(horizontal = 16.dp, vertical = 12.dp)

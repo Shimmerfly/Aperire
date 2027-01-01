@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +59,7 @@ import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
 import com.dollchestra.aperire.ui.components.book.bookCoverAnchorKey
+import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
 import com.dollchestra.aperire.ui.components.book.resolveCoverTargetSizePx
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -223,7 +223,11 @@ private fun BookDetailCoverCarouselPage(
     val isCurrentPage by remember(pagerState, page) {
         derivedStateOf { page == pagerState.currentPage }
     }
+    val handedOffToSingleCover by remember(collapseProgress) {
+        derivedStateOf { collapseProgress() > COLLAPSE_HANDOFF_EPSILON }
+    }
     val coverAnchorKey = remember(pageBook.id) { bookCoverAnchorKey(pageBook.id) }
+    val activeCoverTransition = LocalActiveCoverTransition.current
     var coverCoords by remember(pageBook.id) { mutableStateOf<LayoutCoordinates?>(null) }
 
     DisposableEffect(imageAnchorRegistry, coverAnchorKey) {
@@ -257,8 +261,10 @@ private fun BookDetailCoverCarouselPage(
                 val pageOffset = (currentPage - page) + pagerState.currentPageOffsetFraction
                 val absDist = abs(pageOffset).coerceIn(0f, 1f)
                 val isActiveInDraw = page == currentPage
-                val isHandedOffToFlyingLayer = isActiveInDraw && t > COLLAPSE_HANDOFF_EPSILON
+                val isHandedOffToFlyingLayer = isActiveInDraw && handedOffToSingleCover
                 val isHiddenForViewerFlight = imageAnchorRegistry.activeHiddenKey == coverAnchorKey
+                val isHiddenForCoverFlight = activeCoverTransition?.bookId == pageBook.id &&
+                    activeCoverTransition.hideSourceFaceProvider()
                 val sideCollapseFade = if (isActiveInDraw) {
                     1f
                 } else {
@@ -270,7 +276,7 @@ private fun BookDetailCoverCarouselPage(
                 val finalScale = baseScale * collapseScale
                 val shadowStrength = lerp(1f, 0.2f, absDist) * sideCollapseFade
 
-                alpha = if (isHandedOffToFlyingLayer || isHiddenForViewerFlight) {
+                alpha = if (isHandedOffToFlyingLayer || isHiddenForViewerFlight || isHiddenForCoverFlight) {
                     0f
                 } else {
                     lerp(1f, CarouselDefaults.SideCoverMinAlpha, absDist) * sideCollapseFade
@@ -315,8 +321,8 @@ private fun BookDetailCoverCarouselPage(
                 .then(
                     if (!isPinnedInteractive) {
                         Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+                            interactionSource = null,
+                            indication = null,
                         ) {
                             if (page == pagerState.currentPage) {
                                 onOpenActiveCoverPreview()
@@ -332,6 +338,7 @@ private fun BookDetailCoverCarouselPage(
             BookCover(
                 book = pageBook,
                 skeuomorphic = false,
+                registerCoverAnchor = isCurrentPage && !handedOffToSingleCover,
                 border = BorderStroke(1.dp, borderColor),
                 targetSizePx = heroCoverSizePx,
                 crossfadeMillis = 0,

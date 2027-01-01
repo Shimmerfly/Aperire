@@ -1,7 +1,6 @@
 package com.dollchestra.aperire.ui.components.cloud
 
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSettingsStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -588,15 +587,13 @@ fun CloudUploadDestinationSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    AperireSettingsStyle {
-                        AperireSwitchItem(
-                            title = stringResource(R.string.cloud_upload_preserve_structure_title),
-                            subtitle = previewSubtitle,
-                            icon = AperireIcons.AccountTree,
-                            checked = preserveLocalStructure,
-                            onCheckedChange = { preserveLocalStructure = it },
-                        )
-                    }
+                    AperireSwitchItem(
+                        title = stringResource(R.string.cloud_upload_preserve_structure_title),
+                        subtitle = previewSubtitle,
+                        icon = AperireIcons.AccountTree,
+                        checked = preserveLocalStructure,
+                        onCheckedChange = { preserveLocalStructure = it },
+                    )
                 }
 
                 if (!errorMessage.isNullOrBlank()) {
