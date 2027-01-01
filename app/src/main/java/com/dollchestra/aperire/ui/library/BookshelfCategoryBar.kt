@@ -2,22 +2,23 @@ package com.dollchestra.aperire.ui.library
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,21 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,25 +53,22 @@ import androidx.compose.ui.util.lerp as lerpFloat
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.DockShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
 
 object CategoryDockMetrics {
-    val Height: Dp = 38.dp
-    val VerticalPadding: Dp = 4.dp
+    val Height: Dp = 48.dp
+    val VerticalPadding: Dp = 0.dp
+    val IndicatorHeight = 3.dp
+    val MinTabWidth = 72.dp
     val SlotHeight: Dp = Height + VerticalPadding * 2
 }
 
-/**
- * 书架悬浮分类坞，支持单行惯性滑动切换与平移动态指示器。
- */
 @Composable
 fun BookshelfCategoryFloatingDock(
     categories: List<BookshelfCategory>,
@@ -107,33 +99,21 @@ fun BookshelfCategoryFloatingDock(
         isPagerDriven = pagerPositionProvider != null,
     )
 
-    val density = LocalDensity.current
-    val edgeFadeMaxPx = with(density) { 10.dp.toPx() }
-    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
-    val dockBgColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val indicatorColor = MaterialTheme.colorScheme.primary
 
-    Surface(
-        shape = DockShape,
-        color = dockBgColor,
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(CategoryDockMetrics.Height)
-            .aperireDropShadow(shape = DockShape, level = AperireShadowLevel.Panel)
+            .background(MaterialTheme.colorScheme.canvasContainer)
+            .onSizeChanged { viewportWidth = it.width }
     ) {
-        Box(
-            contentAlignment = Alignment.CenterStart,
+        val tabWidth = (maxWidth / categories.size.coerceAtLeast(1)).coerceAtLeast(CategoryDockMetrics.MinTabWidth)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp)
-                .onSizeChanged { viewportWidth = it.width }
-                .categoryDockEdgeFade(
-                    scrollState = scrollState,
-                    dockBgColor = dockBgColor,
-                    leftMaxFadePx = edgeFadeMaxPx,
-                    rightMaxFadePx = edgeFadeMaxPx,
-                )
                 .horizontalScroll(scrollState)
-                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .selectableGroup()
                 .drawBehind {
                     val alpha = indicatorState.alphaProvider()
                     if (alpha <= 0.001f) return@drawBehind
@@ -145,33 +125,29 @@ fun BookshelfCategoryFloatingDock(
                         fallbackX = indicatorState.fallbackX(indicatorTarget),
                         fallbackWidth = indicatorState.fallbackWidth(indicatorTarget),
                     ) ?: return@drawBehind
+                    val thickness = CategoryDockMetrics.IndicatorHeight.toPx()
                     drawRoundRect(
                         color = indicatorColor.copy(alpha = alpha),
-                        topLeft = Offset(rect.left, rect.top),
-                        size = Size(rect.width, rect.height),
-                        cornerRadius = CornerRadius(rect.height / 2f)
+                        topLeft = Offset(rect.left, size.height - thickness),
+                        size = Size(rect.width, thickness),
+                        cornerRadius = CornerRadius(thickness / 2f)
                     )
                 }
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.selectableGroup()
-            ) {
-                categories.forEach { category ->
-                    ExpressiveCategoryDockItem(
-                        label = category.displayName(),
-                        count = counts[category.key],
-                        isSelected = category.key == selectedCategory.key,
-                        onClick = { onCategorySelect(category) },
-                        onBoundsMeasured = { bounds ->
-                            if (measuredBounds[category.key] != bounds) {
-                                measuredBounds[category.key] = bounds
-                                if (category.key == currentSelectionKey) indicatorTarget = bounds
-                            }
+            categories.forEach { category ->
+                ExpressiveCategoryDockItem(
+                    modifier = Modifier.widthIn(min = tabWidth),
+                    label = category.displayName(),
+                    count = counts[category.key],
+                    isSelected = category.key == selectedCategory.key,
+                    onClick = { onCategorySelect(category) },
+                    onBoundsMeasured = { bounds ->
+                        if (measuredBounds[category.key] != bounds) {
+                            measuredBounds[category.key] = bounds
+                            if (category.key == currentSelectionKey) indicatorTarget = bounds
                         }
-                    )
-                }
+                    }
+                )
             }
         }
     }
@@ -239,9 +215,6 @@ private fun rememberCategoryDockIndicatorState(
     }
 }
 
-/**
- * 单个纯文字分类选项（背景由父级共享指示器绘制，此处仅承载文字与按压反馈）
- */
 @Composable
 private fun ExpressiveCategoryDockItem(
     label: String,
@@ -252,8 +225,6 @@ private fun ExpressiveCategoryDockItem(
     modifier: Modifier = Modifier
 ) {
     val haptics = AperireHaptics.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
     // 单一选中进度延迟至 Draw/ColorProducer 阶段求值，消除分类切换期间 120Hz 组合重组。
     val selectionProgressState = animateFloatAsState(
@@ -263,32 +234,18 @@ private fun ExpressiveCategoryDockItem(
     )
     val colors = MaterialTheme.colorScheme
     val unselectedContentColor = colors.onSurfaceVariant
-    val selectedContentColor = colors.onPrimaryContainer
+    val selectedContentColor = colors.onSurface
     val unselectedCountBg = colors.secondary
-    val selectedCountBg = colors.onPrimaryContainer
+    val selectedCountBg = colors.primary
     val unselectedCountFg = colors.onSecondary
-    val selectedCountFg = colors.primaryContainer
-
-    val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1.0f,
-        animationSpec = MotionTokens.SnappyToggleFloat,
-        label = "cat_dock_item_press"
-    )
+    val selectedCountFg = colors.onPrimary
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(30.dp)
-            .graphicsLayer {
-                val scale = pressScaleState.value
-                scaleX = scale
-                scaleY = scale
-            }
-            .onPlaced { onBoundsMeasured(it.boundsInParent()) }
+            .height(CategoryDockMetrics.Height)
             .selectable(
                 selected = isSelected,
-                interactionSource = interactionSource,
-                indication = null,
                 role = Role.Tab,
                 onClick = {
                     haptics.click()
@@ -301,6 +258,8 @@ private fun ExpressiveCategoryDockItem(
                 }
             }
             .padding(horizontal = 12.dp)
+            .wrapContentWidth()
+            .onPlaced { onBoundsMeasured(it.boundsInParent()) }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -349,47 +308,6 @@ private fun ExpressiveCategoryDockItem(
 private fun BookshelfCategory.displayName(): String = when (this) {
     BookshelfCategory.All -> stringResource(R.string.bookshelf_category_all)
     is BookshelfCategory.Custom -> this.name
-}
-
-private fun Modifier.categoryDockEdgeFade(
-    scrollState: androidx.compose.foundation.ScrollState,
-    dockBgColor: Color,
-    leftMaxFadePx: Float,
-    rightMaxFadePx: Float,
-): Modifier = drawWithCache {
-    val leftFadeBrush = Brush.horizontalGradient(
-        colors = listOf(dockBgColor, Color.Transparent),
-        startX = 0f,
-        endX = leftMaxFadePx,
-    )
-    val rightFadeBrush = Brush.horizontalGradient(
-        colors = listOf(Color.Transparent, dockBgColor),
-        startX = 0f,
-        endX = rightMaxFadePx,
-    )
-    onDrawWithContent {
-        drawContent()
-        val scrollVal = scrollState.value
-        val maxScroll = scrollState.maxValue
-        val leftFade = if (scrollVal > 0) minOf(scrollVal.toFloat(), leftMaxFadePx) else 0f
-        val rightFade = if (maxScroll > scrollVal) minOf((maxScroll - scrollVal).toFloat(), rightMaxFadePx) else 0f
-
-        if (leftFade > 0f) {
-            withTransform({
-                scale(scaleX = leftFade / leftMaxFadePx, scaleY = 1f, pivot = Offset.Zero)
-            }) {
-                drawRect(brush = leftFadeBrush, topLeft = Offset.Zero, size = Size(leftMaxFadePx, size.height))
-            }
-        }
-        if (rightFade > 0f) {
-            withTransform({
-                translate(left = size.width - rightFade)
-                scale(scaleX = rightFade / rightMaxFadePx, scaleY = 1f, pivot = Offset.Zero)
-            }) {
-                drawRect(brush = rightFadeBrush, topLeft = Offset.Zero, size = Size(rightMaxFadePx, size.height))
-            }
-        }
-    }
 }
 
 private fun resolveCategoryDockIndicatorRect(

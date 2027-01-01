@@ -118,7 +118,7 @@ private object AppearanceHeroDefaults {
     val ModeIconSize = 18.dp
     const val REVEAL_SLIDE_START = 0.3f
 
-    val CategoryInactiveWidthsDp = floatArrayOf(24f, 30f, 20f)
+    val CategoryWidthsDp = floatArrayOf(18f, 24f, 30f, 20f)
     val GridProgressValues = floatArrayOf(0.72f, 0.38f, 0.91f)
     val GridTitleFractions = floatArrayOf(0.86f, 0.70f, 0.90f)
     val GridAuthorFractions = floatArrayOf(0.56f, 0.44f, 0.52f)
@@ -380,41 +380,19 @@ private fun PreviewCategoryFloatingDock(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(AppearanceHeroDefaults.CategoryDockHeight)
-            .clip(CircleShape)
-            .background(scheme.surfaceContainerHighest),
+            .height(AppearanceHeroDefaults.CategoryDockHeight),
     ) {
-        val inset = 3.dp.toPx()
-        val pillHeight = (size.height - inset * 2f).coerceAtLeast(1f)
-        val activeWidth = 44.dp.toPx().coerceAtMost(size.width * 0.4f)
-        drawRoundRect(
-            color = scheme.primaryContainer,
-            topLeft = Offset(inset, inset),
-            size = Size(activeWidth, pillHeight),
-            cornerRadius = CornerRadius(pillHeight * 0.5f, pillHeight * 0.5f),
-        )
-
-        val labelH = 3.6.dp.toPx()
-        val labelTop = (size.height - labelH) * 0.5f
-        val activeBarLeft = inset + 8.dp.toPx()
-        val activeBarW = 18.dp.toPx()
-        drawPillBar(labelTop, activeBarW, labelH, scheme.onPrimaryContainer, left = activeBarLeft)
-        drawPillBar(
-            top = labelTop + 0.3.dp.toPx(),
-            width = 5.5.dp.toPx(),
-            height = labelH - 0.6.dp.toPx(),
-            color = scheme.onPrimaryContainer.copy(alpha = 0.55f),
-            left = activeBarLeft + activeBarW + 3.5.dp.toPx(),
-        )
-
-        var cursorX = inset + activeWidth + 11.dp.toPx()
-        val inactiveColor = scheme.onSurfaceVariant.copy(alpha = 0.42f)
-        val gap = 11.dp.toPx()
-        AppearanceHeroDefaults.CategoryInactiveWidthsDp.forEach { widthDp ->
-            val barW = widthDp.dp.toPx()
-            if (cursorX + barW <= size.width - inset * 2f) {
-                drawPillBar(labelTop, barW, labelH, inactiveColor, left = cursorX)
-                cursorX += barW + gap
+        val widths = AppearanceHeroDefaults.CategoryWidthsDp
+        val slotWidth = size.width / widths.size
+        val labelHeight = 3.6.dp.toPx()
+        widths.forEachIndexed { index, widthDp ->
+            val width = minOf(widthDp.dp.toPx(), slotWidth * 0.7f)
+            val left = (index + 0.5f) * slotWidth - width / 2f
+            val color = if (index == 0) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.42f)
+            drawPillBar((size.height - labelHeight) / 2f, width, labelHeight, color, left = left)
+            if (index == 0) {
+                val thickness = 1.5.dp.toPx()
+                drawPillBar(size.height - thickness, width, thickness, scheme.primary, left = left)
             }
         }
     }

@@ -1652,8 +1652,7 @@ internal fun BookshelfRevealCurtain(
     }
 
     val curtainBgColor = AperireScaffoldDefaults.containerColor
-    val dockContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val dockActivePillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    val indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     val listCardContainerColor = MaterialTheme.colorScheme.surfaceBright
     val boneBaseColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val shimmerIdleAlpha = if (isDarkSurface) 0.08f else 0.28f
@@ -1686,32 +1685,23 @@ internal fun BookshelfRevealCurtain(
 
                     val shapes = buildList {
                         if (showCategoryDock) {
-                            // 1. 悬浮分类栏骨架（与 BookshelfCategoryFloatingDock 像素级对齐）
-                            val dockTop = topBarPx + CategoryDockMetrics.VerticalPadding.toPx()
-                            val dockHeight = CategoryDockMetrics.Height.toPx()
-                            val dockWidth = (canvasWidth - padH * 2f).coerceAtLeast(0f)
-                            val dockCorner = CornerRadius(dockHeight / 2f, dockHeight / 2f)
-                            add(CurtainRoundedRect(Offset(padH, dockTop), Size(dockWidth, dockHeight), dockCorner, dockContainerColor))
-
-                            val pillGap = 6.dp.toPx()
-                            val dockInnerPad = 6.dp.toPx()
-                            var pillX = padH + dockInnerPad
-                            val pillSpecs = listOf(
-                                Triple(64.dp.toPx(), 26.dp.toPx(), dockActivePillColor),
-                                Triple(54.dp.toPx(), 22.dp.toPx(), boneMedium),
-                                Triple(68.dp.toPx(), 22.dp.toPx(), boneLight),
-                            )
-                            for ((pw, ph, color) in pillSpecs) {
-                                if (pillX + pw < padH + dockWidth - dockInnerPad) {
-                                    add(
-                                        CurtainRoundedRect(
-                                            topLeft = Offset(pillX, dockTop + (dockHeight - ph) / 2f),
-                                            size = Size(pw, ph),
-                                            cornerRadius = CornerRadius(ph / 2f, ph / 2f),
-                                            color = color,
-                                        )
-                                    )
-                                    pillX += pw + pillGap
+                            val tabHeight = CategoryDockMetrics.Height.toPx()
+                            val tabWidth = (canvasWidth - padH * 2f).coerceAtLeast(0f) / 3f
+                            val tabTop = topBarPx + CategoryDockMetrics.VerticalPadding.toPx()
+                            val lineHeight = CategoryDockMetrics.IndicatorHeight.toPx()
+                            val labelHeight = 10.dp.toPx()
+                            repeat(3) { index ->
+                                val width = minOf(36.dp.toPx(), tabWidth * 0.6f)
+                                val left = padH + (index + 0.5f) * tabWidth - width / 2f
+                                add(CurtainRoundedRect(
+                                    Offset(left, tabTop + (tabHeight - labelHeight) / 2f),
+                                    Size(width, labelHeight), textCorner, boneMedium,
+                                ))
+                                if (index == 0) {
+                                    add(CurtainRoundedRect(
+                                        Offset(left, tabTop + tabHeight - lineHeight),
+                                        Size(width, lineHeight), CornerRadius(lineHeight / 2f), indicatorColor,
+                                    ))
                                 }
                             }
                         }
