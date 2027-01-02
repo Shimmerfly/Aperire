@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,11 +58,11 @@ import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 private const val ExpandedChevronRotation = 180f
 private const val ExpandableDividerAlpha = 0.45f
@@ -236,6 +237,27 @@ fun AperireNavigationItem(
             color = if (selected) selectedContent.copy(alpha = contentAlpha) else Color.Unspecified,
         )
     }
+}
+
+@Composable
+fun AperireCheckboxItem(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val checkbox: @Composable () -> Unit = { Checkbox(checked = checked, onCheckedChange = null) }
+    AperireListItemSurface(
+        interaction = ListItemInteraction.Toggleable(checked, onCheckedChange, Role.Checkbox),
+        shapes = currentListItemShapes(),
+        colors = aperireListColors(),
+        selected = checked,
+        leadingContent = leadingContent ?: checkbox,
+        trailingContent = if (leadingContent != null) checkbox else null,
+        modifier = modifier,
+        content = content,
+    )
 }
 
 @Composable
@@ -532,15 +554,11 @@ fun AperireCheckboxItem(
     supportingContent: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     AperireCheckboxListItemSurface(
         state = if (checked) ToggleableState.On else ToggleableState.Off,
         interaction = ListItemInteraction.Toggleable(
             checked = checked,
-            onCheckedChange = { next ->
-                haptics.toggle(next)
-                onCheckedChange(next)
-            },
+            onCheckedChange = onCheckedChange,
             role = Role.Checkbox,
         ),
         shapes = shapes,
@@ -570,15 +588,11 @@ fun AperireTriStateCheckboxItem(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
-    val haptics = AperireHaptics.current
     AperireCheckboxListItemSurface(
         state = state,
         interaction = ListItemInteraction.TriStateToggleable(
             state = state,
-            onClick = {
-                haptics.toggle(state != ToggleableState.On)
-                onClick()
-            },
+            onClick = onClick,
             role = Role.Checkbox,
         ),
         shapes = shapes,
@@ -766,7 +780,6 @@ fun AperireCollapsibleSectionHeader(
     trailingBadge: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -789,10 +802,7 @@ fun AperireCollapsibleSectionHeader(
             }
             .clickable(
                 role = Role.Button,
-                onClick = {
-                    haptics.click()
-                    onToggle()
-                },
+                onClick = hapticClick(onToggle),
             )
             .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
@@ -824,7 +834,6 @@ fun AperireExpandableItem(
     headerTrailingContent: (@Composable () -> Unit)? = null,
     expandedContent: @Composable ColumnScope.() -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val restShape = LocalListItemShape.current ?: StandaloneListShape
@@ -868,10 +877,7 @@ fun AperireExpandableItem(
                     indication = ripple(color = colorScheme.primary),
                     enabled = enabled,
                     role = Role.Button,
-                    onClick = {
-                        haptics.click()
-                        onToggle()
-                    },
+                    onClick = hapticClick(onToggle),
                 )
                 .heightIn(min = ListItemDefaultMinHeight)
                 .padding(headerPadding),

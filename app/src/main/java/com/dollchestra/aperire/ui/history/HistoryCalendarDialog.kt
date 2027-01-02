@@ -92,6 +92,7 @@ import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
@@ -99,6 +100,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -408,7 +410,6 @@ internal fun HistoryCalendarDialogCard(
                 summary = calendarData.monthSummaries[displayedMonth],
                 isTextInputMode = isTextInputMode,
                 onToggleInputMode = {
-                    haptics.click()
                     if (isTextInputMode) {
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
@@ -462,13 +463,11 @@ internal fun HistoryCalendarDialogCard(
                             },
                             yearMonthLabel = yearMonthFormatter.format(displayedMonth.atDay(1)),
                             onToggleMonthPicker = {
-                                haptics.click()
                                 onModeChange(
                                     if (isMonthPickerOpen) HistoryCalendarMode.Calendar else HistoryCalendarMode.MonthPicker,
                                 )
                             },
                             onStepPrev = {
-                                haptics.click()
                                 if (isMonthPickerOpen) {
                                     pickerYear = (pickerYear - 1).coerceAtLeast(calendarData.minYear)
                                 } else if (pagerState.currentPage > 0) {
@@ -481,7 +480,6 @@ internal fun HistoryCalendarDialogCard(
                                 }
                             },
                             onStepNext = {
-                                haptics.click()
                                 if (isMonthPickerOpen) {
                                     pickerYear = (pickerYear + 1).coerceAtMost(calendarData.maxYear)
                                 } else if (pagerState.currentPage < calendarData.months.lastIndex) {
@@ -522,7 +520,6 @@ internal fun HistoryCalendarDialogCard(
                                     calendarData = calendarData,
                                     shortMonthFormatter = shortMonthFormatter,
                                     onSelectMonth = { targetMonth ->
-                                        haptics.click()
                                         val targetPage = calendarData.months.indexOf(targetMonth)
                                         if (targetPage >= 0) {
                                             coroutineScope.launch {
@@ -652,7 +649,7 @@ private fun CalendarDialogHeader(
             }
         }
 
-        IconButton(
+        AperireIconButton(
             onClick = onToggleInputMode,
             modifier = Modifier.size(HistoryCalendarDefaults.NavButtonSize),
         ) {
@@ -717,7 +714,7 @@ private fun CalendarNavigationBar(
                     role = Role.Button
                     contentDescription = "$toggleDesc ($displayedMonth)"
                 }
-                .clickable(onClick = onToggleMonthPicker),
+                .clickable(onClick = hapticClick(onToggleMonthPicker)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -746,7 +743,7 @@ private fun CalendarNavigationBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            IconButton(
+            AperireIconButton(
                 onClick = onStepPrev,
                 enabled = canStepPrev,
                 modifier = Modifier.size(HistoryCalendarDefaults.NavButtonSize),
@@ -757,7 +754,7 @@ private fun CalendarNavigationBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            IconButton(
+            AperireIconButton(
                 onClick = onStepNext,
                 enabled = canStepNext,
                 modifier = Modifier.size(HistoryCalendarDefaults.NavButtonSize),
@@ -1167,7 +1164,7 @@ private fun MonthYearPickerGrid(
                             activeDays = calendarData.monthSummaries[ym]?.activeDays ?: 0,
                             inRange = inRange,
                             isSelected = ym == selectedMonth,
-                            onClick = { onSelectMonth(ym) },
+                            onClick = hapticClick { onSelectMonth(ym) },
                             modifier = Modifier.weight(1f),
                         )
                     }

@@ -31,7 +31,7 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -143,7 +143,6 @@ internal fun <T : Enum<T>> ReaderPanelTabs(
     icon: (T) -> ImageVector,
     onSelect: (T) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     PrimaryTabRow(
         selectedTabIndex = selected.ordinal,
         containerColor = Color.Transparent,
@@ -161,10 +160,7 @@ internal fun <T : Enum<T>> ReaderPanelTabs(
             val title = label(tab)
             Tab(
                 selected = isSelected,
-                onClick = {
-                    haptics.click()
-                    onSelect(tab)
-                },
+                onClick = hapticClick { onSelect(tab) },
                 selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {

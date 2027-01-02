@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -26,8 +25,9 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -45,7 +45,6 @@ fun ReaderAutoTurnPanel(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = AperireHaptics.current
     val timerRemainingSec by timerRemainingFlow.collectAsState()
     val isContinuous = settings.usesContinuousAutoScroll
 
@@ -80,10 +79,7 @@ fun ReaderAutoTurnPanel(
                     numericAnchor = if (isContinuous) previewSpeed.toDouble() else previewInterval.toDouble(),
                     modifier = Modifier
                         .clip(PillShape)
-                        .clickable(role = Role.Button) {
-                            haptics.click()
-                            onOpenSettings()
-                        }
+                        .clickable(role = Role.Button, onClick = hapticClick(onOpenSettings))
                 )
                 if (hasActiveStopRule) {
                     val stopBadgeText = if (sessionState.stopMode == AutoTurnStopMode.EndOfChapter) {
@@ -98,10 +94,7 @@ fun ReaderAutoTurnPanel(
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier
                             .clip(PillShape)
-                            .clickable(role = Role.Button) {
-                                haptics.click()
-                                onOpenSettings()
-                            }
+                            .clickable(role = Role.Button, onClick = hapticClick(onOpenSettings))
                     )
                 }
             },
@@ -111,11 +104,8 @@ fun ReaderAutoTurnPanel(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (sessionState.isRunning || hasActiveStopRule) {
-                        IconButton(
-                            onClick = {
-                                haptics.click()
-                                onStop()
-                            },
+                        AperireIconButton(
+                            onClick = onStop,
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
@@ -126,11 +116,8 @@ fun ReaderAutoTurnPanel(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onOpenSettings()
-                        },
+                    AperireIconButton(
+                        onClick = onOpenSettings,
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
@@ -152,10 +139,9 @@ fun ReaderAutoTurnPanel(
             if (isContinuous) {
                 val canDecrease = previewSpeed > ReadingSettings.MIN_AUTO_SCROLL_LINES_PER_SEC + 0.001f
                 val canIncrease = previewSpeed < ReadingSettings.MAX_AUTO_SCROLL_LINES_PER_SEC - 0.001f
-                IconButton(
+                AperireIconButton(
                     onClick = {
                         val next = snapAutoScrollLinesPerSec(previewSpeed - ReadingSettings.AUTO_SCROLL_LINES_PER_SEC_STEP)
-                        haptics.click()
                         previewSpeed = next
                         onCommitScrollSpeed(next)
                     },
@@ -181,10 +167,9 @@ fun ReaderAutoTurnPanel(
                     onValueChangeFinished = { finalVal -> onCommitScrollSpeed(snapAutoScrollLinesPerSec(finalVal)) },
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
+                AperireIconButton(
                     onClick = {
                         val next = snapAutoScrollLinesPerSec(previewSpeed + ReadingSettings.AUTO_SCROLL_LINES_PER_SEC_STEP)
-                        haptics.click()
                         previewSpeed = next
                         onCommitScrollSpeed(next)
                     },
@@ -205,11 +190,10 @@ fun ReaderAutoTurnPanel(
             } else {
                 val canDecrease = previewInterval > ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS
                 val canIncrease = previewInterval < ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS
-                IconButton(
+                AperireIconButton(
                     onClick = {
                         val next = (previewInterval - 1)
                             .coerceAtLeast(ReadingSettings.MIN_AUTO_TURN_INTERVAL_SECONDS)
-                        haptics.click()
                         previewInterval = next
                         onCommitIntervalSeconds(next)
                     },
@@ -248,11 +232,10 @@ fun ReaderAutoTurnPanel(
                     },
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
+                AperireIconButton(
                     onClick = {
                         val next = (previewInterval + 1)
                             .coerceAtMost(ReadingSettings.MAX_AUTO_TURN_INTERVAL_SECONDS)
-                        haptics.click()
                         previewInterval = next
                         onCommitIntervalSeconds(next)
                     },
@@ -280,10 +263,7 @@ fun ReaderAutoTurnPanel(
             label = stringResource(
                 if (sessionState.isRunning) R.string.reader_auto_turn_pause else R.string.reader_auto_turn_start
             ),
-            onClick = {
-                haptics.toggle(!sessionState.isRunning)
-                onToggleRunning()
-            },
+            onClick = onToggleRunning,
             height = 38.dp,
             horizontalPadding = 16.dp,
             iconSize = 18.dp,

@@ -57,7 +57,6 @@ import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireBottomInset
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
@@ -71,6 +70,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import com.dollchestra.aperire.ui.library.labelRes
@@ -746,14 +746,8 @@ private fun BookOverviewCard(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     Surface(
-        onClick = {
-            if (onClick != null) {
-                haptics.click()
-                onClick()
-            }
-        },
+        onClick = hapticClick(onClick),
         enabled = onClick != null,
         shape = CardShape,
         color = colorScheme.surfaceContainerHigh,

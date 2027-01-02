@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -69,11 +68,13 @@ import com.dollchestra.aperire.domain.reader.LocalWindowScrubState
 import com.dollchestra.aperire.domain.reader.MagneticDetentResult
 import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.ReaderChromePalette
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import java.util.Locale
@@ -374,7 +375,6 @@ fun ReaderProgressPanel(
                 enabled = canPrevChapter,
                 chromePalette = chromePalette,
                 onClick = {
-                    haptics.click()
                     seekController.onChapterStep()
                     onPrevChapter()
                 },
@@ -518,7 +518,6 @@ fun ReaderProgressPanel(
                 enabled = canNextChapter,
                 chromePalette = chromePalette,
                 onClick = {
-                    haptics.click()
                     seekController.onChapterStep()
                     onNextChapter()
                 },
@@ -539,7 +538,6 @@ private fun GroundedProgressHeader(
     onJumpBack: (() -> Unit)?,
     chromePalette: ReaderChromePalette,
 ) {
-    val haptics = AperireHaptics.current
     val formattedPercent = remember(displayProgress, isDenseBook) {
         val percentValue = (displayProgress * 100f).coerceIn(0f, 100f)
         String.format(Locale.US, "%.1f%%", percentValue)
@@ -603,10 +601,7 @@ private fun GroundedProgressHeader(
                         .padding(end = 8.dp)
                         .height(JUMP_BACK_PILL_HEIGHT)
                         .clip(PillShape)
-                        .clickable(role = Role.Button) {
-                            haptics.click()
-                            onJumpBack?.invoke()
-                        },
+                        .clickable(role = Role.Button, onClick = hapticClick(onJumpBack)),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -699,7 +694,7 @@ private fun ChapterStepButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    IconButton(
+    AperireIconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.size(36.dp),

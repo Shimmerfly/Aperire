@@ -73,9 +73,9 @@ import com.dollchestra.aperire.core.designsystem.R
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -238,7 +238,6 @@ private fun TriStateSortOrderItem(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     val isRandom = selectedOrder == AperireSortOrderOption.Random
 
     var reshufflePulse by remember { mutableIntStateOf(0) }
@@ -281,7 +280,6 @@ private fun TriStateSortOrderItem(
                 reshuffleSpinProvider = { reshuffleSpin.value },
                 contentColor = activeContentColor,
                 onReshuffleClick = {
-                    haptics.click()
                     reshufflePulse++
                     onReshuffle?.invoke()
                 },
@@ -443,7 +441,7 @@ private fun TriStateSortTrailingControls(
             )
             Box(modifier = Modifier.padding(end = ReshuffleActionTrailingGap)) {
                 Surface(
-                    onClick = onReshuffleClick,
+                    onClick = hapticClick(onReshuffleClick),
                     interactionSource = reshuffleInteractionSource,
                     shape = CircleShape,
                     color = contentColor.copy(alpha = 0.16f),

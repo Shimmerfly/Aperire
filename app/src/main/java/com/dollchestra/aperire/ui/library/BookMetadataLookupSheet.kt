@@ -75,6 +75,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxPosition
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
@@ -83,10 +84,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -631,7 +632,6 @@ private fun MetadataLookupDiffPage(
     modifier: Modifier = Modifier,
 ) {
     val candidate = session.inspectingCandidate ?: return
-    val haptics = AperireHaptics.current
     val diffs = remember(currentDraft, candidate) {
         MetadataLookupHelper.buildFieldDiffs(currentDraft, candidate)
     }
@@ -656,12 +656,8 @@ private fun MetadataLookupDiffPage(
                 isEmptyOnlySelected = session.selectedFields == emptyDiffFields,
                 isAllSelected = isAllSelected,
                 onBack = onBackToResults,
-                onSelectEmptyOnly = {
-                    haptics.click()
-                    session.selectFields(emptyDiffFields)
-                },
+                onSelectEmptyOnly = { session.selectFields(emptyDiffFields) },
                 onToggleSelectAll = {
-                    haptics.click()
                     session.selectFields(if (isAllSelected) emptySet() else allDiffFields)
                 },
             )
@@ -699,9 +695,7 @@ private fun MetadataLookupDiffPage(
                                 book = book,
                                 candidate = candidate,
                                 applyRemoteCover = session.applyRemoteCover,
-                                                            onToggleApplyCover = { checked ->
-                                    session.updateApplyRemoteCover(checked)
-                                },
+                                onToggleApplyCover = session::updateApplyRemoteCover,
                             )
                         }
                     }
@@ -759,7 +753,6 @@ private fun MetadataLookupDiffPage(
             selectedFieldCount = session.selectedFields.count { field -> diffs.any { it.field == field } },
             applyRemoteCover = hasCoverOption && session.applyRemoteCover,
             onConfirmApply = {
-                haptics.click()
                 val updated = MetadataLookupHelper.applySelectedFields(
                     current = currentDraft,
                     candidate = candidate,
@@ -817,7 +810,7 @@ private fun MetadataDiffHeader(
 
         if (hasDiffs) {
             if (hasEmptyDiffs && !isEmptyOnlySelected) {
-                IconButton(
+                AperireIconButton(
                     onClick = onSelectEmptyOnly,
                     modifier = Modifier.size(40.dp),
                 ) {
@@ -829,7 +822,7 @@ private fun MetadataDiffHeader(
                     )
                 }
             }
-            IconButton(
+            AperireIconButton(
                 onClick = onToggleSelectAll,
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1136,7 +1129,7 @@ private fun MetadataDiffStickyActionBar(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Button(
-                onClick = onConfirmApply,
+                onClick = hapticClick(onConfirmApply),
                 enabled = canApply,
                 shape = PillShape,
                 modifier = Modifier

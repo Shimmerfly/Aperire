@@ -115,6 +115,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import kotlinx.coroutines.launch
 
 private val WorkDetailInfoLabelWidth = 88.dp
@@ -1320,7 +1321,6 @@ private fun TocHeaderIconToggleButton(
     label: String,
     onClick: () -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val colors = MaterialTheme.colorScheme
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
@@ -1332,10 +1332,7 @@ private fun TocHeaderIconToggleButton(
         state = rememberTooltipState(),
     ) {
         IconButton(
-            onClick = {
-                haptics.toggle(!checked)
-                onClick()
-            },
+            onClick = hapticToggle(checked, onClick),
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = if (checked) colors.secondaryContainer else Color.Transparent,
                 contentColor = if (checked) colors.onSecondaryContainer else colors.onSurfaceVariant,

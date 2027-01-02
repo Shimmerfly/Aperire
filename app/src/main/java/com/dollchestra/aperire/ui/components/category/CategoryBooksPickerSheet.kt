@@ -47,9 +47,9 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxPosition
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlin.math.roundToInt
 
 private const val PICKER_SHEET_MAX_HEIGHT_FRACTION = 0.85f
@@ -65,7 +65,6 @@ fun CategoryBooksPickerSheet(
     aliasIndex: GroupAliasIndex = GroupAliasIndex.EMPTY,
     skeuomorphicCover: Boolean = false,
 ) {
-    val haptics = AperireHaptics.current
     var query by remember { mutableStateOf("") }
     var selectedIds by remember(category.id) { mutableStateOf(emptySet<Long>()) }
 
@@ -112,8 +111,7 @@ fun CategoryBooksPickerSheet(
                 )
                 if (filteredBooks.isNotEmpty()) {
                     TextButton(
-                        onClick = {
-                            haptics.click()
+                        onClick = hapticClick {
                             val filteredIds = filteredBooks.mapTo(HashSet(filteredBooks.size)) { it.id }
                             selectedIds = if (allFilteredSelected) {
                                 selectedIds - filteredIds

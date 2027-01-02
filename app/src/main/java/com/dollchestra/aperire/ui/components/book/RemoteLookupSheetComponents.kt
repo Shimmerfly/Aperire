@@ -36,8 +36,8 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 internal const val REMOTE_LOOKUP_SHEET_HEIGHT_FRACTION = 0.85f
 private val SUGGESTION_CHIP_HEIGHT = 30.dp
@@ -57,7 +57,6 @@ internal fun RemoteLookupSuggestedQueriesRow(
     }
     if (filtered.isEmpty()) return
 
-    val haptics = AperireHaptics.current
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier.fillMaxWidth(),
@@ -70,10 +69,7 @@ internal fun RemoteLookupSuggestedQueriesRow(
                     .height(SUGGESTION_CHIP_HEIGHT)
                     .widthIn(max = SUGGESTION_CHIP_MAX_WIDTH)
                     .clip(PillShape)
-                    .clickable(enabled = enabled) {
-                        haptics.click()
-                        onSelectSuggestion(suggestion)
-                    },
+                    .clickable(enabled = enabled, onClick = hapticClick { onSelectSuggestion(suggestion) }),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,

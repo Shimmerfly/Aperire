@@ -65,6 +65,7 @@ import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -337,10 +338,7 @@ fun <T> AperireArcGauge(
                     enabled = canClickCenter,
                     interactionSource = centerInteractionSource,
                     indication = null,
-                    onClick = {
-                        haptics.click()
-                        onCenterClick?.invoke()
-                    },
+                    onClick = hapticClick(onCenterClick),
                 ),
         ) {
             AnimatedContent(

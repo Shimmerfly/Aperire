@@ -31,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -85,6 +84,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AnimatedAperireFab
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipSurfaceStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireChipTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
 import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
@@ -96,10 +96,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDismissStyle
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -200,7 +201,6 @@ fun ReaderSearchSheetContent(
     onSearchBarBoundsOnScreen: (Rect) -> Unit = {},
     hideSearchInputBar: Boolean = false,
 ) {
-    val haptics = AperireHaptics.current
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -301,20 +301,13 @@ fun ReaderSearchSheetContent(
                     SearchIdleSection(
                         recentQueries = searchState.recentQueries,
                         onSelectQuery = { query ->
-                            haptics.click()
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
                             textFieldState.setTextAndPlaceCursorAtEnd(query)
                             onSubmitQuery(query)
                         },
-                        onRemoveQuery = { query ->
-                            haptics.click()
-                            onRemoveHistoryQuery(query)
-                        },
-                        onClearHistory = {
-                            haptics.click()
-                            onClearHistory()
-                        }
+                        onRemoveQuery = onRemoveHistoryQuery,
+                        onClearHistory = onClearHistory,
                     )
                 }
                 searchState.isSearching && !searchState.hasResults -> {
@@ -324,7 +317,6 @@ fun ReaderSearchSheetContent(
                     SearchEmptyResultsSection(
                         isCurrentChapterOnly = searchState.options.scope == BookSearchScope.CurrentChapter,
                         onSearchWholeBook = {
-                            haptics.click()
                             onUpdateOptions(searchState.options.copy(scope = BookSearchScope.WholeBook))
                         }
                     )
@@ -337,13 +329,11 @@ fun ReaderSearchSheetContent(
                         listState = listState,
                         onRequestChapterMatches = onRequestChapterMatches,
                         onSelectMatch = { match ->
-                            haptics.click()
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
                             onSelectMatch(match)
                         },
                         onLocateAnchor = { targetIdx ->
-                            haptics.click()
                             userScrolledList = true
                             coroutineScope.launch { listState.animateScrollToItem(targetIdx) }
                         }
@@ -431,7 +421,6 @@ fun ReaderSearchDockContent(
     onCloseSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = AperireHaptics.current
     val total = searchState.totalMatchCount
     val activePos = if (total > 0 && searchState.activeGlobalIndex in 0 until total) {
         searchState.activeGlobalIndex + 1
@@ -456,11 +445,9 @@ fun ReaderSearchDockContent(
                 .clip(PillShape)
                 .clickable(
                     role = Role.Button,
-                    onClickLabel = stringResource(R.string.reader_search_open_results)
-                ) {
-                    haptics.click()
-                    onOpenSheet()
-                }
+                    onClickLabel = stringResource(R.string.reader_search_open_results),
+                    onClick = hapticClick(onOpenSheet),
+                )
                 .padding(horizontal = 8.dp)
         ) {
             Icon(
@@ -499,11 +486,8 @@ fun ReaderSearchDockContent(
             }
         }
 
-        IconButton(
-            onClick = {
-                haptics.click()
-                onPrevMatch()
-            },
+        AperireIconButton(
+            onClick = onPrevMatch,
             enabled = canStep,
             modifier = Modifier.size(48.dp)
         ) {
@@ -519,11 +503,8 @@ fun ReaderSearchDockContent(
             )
         }
 
-        IconButton(
-            onClick = {
-                haptics.click()
-                onNextMatch()
-            },
+        AperireIconButton(
+            onClick = onNextMatch,
             enabled = canStep,
             modifier = Modifier.size(48.dp)
         ) {
@@ -539,11 +520,8 @@ fun ReaderSearchDockContent(
             )
         }
 
-        IconButton(
-            onClick = {
-                haptics.click()
-                onCloseSearch()
-            },
+        AperireIconButton(
+            onClick = onCloseSearch,
             modifier = Modifier.size(48.dp)
         ) {
             Icon(
@@ -590,7 +568,6 @@ private fun SearchControlsRow(
     onUpdateOptions: (BookSearchOptions) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = AperireHaptics.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -637,7 +614,6 @@ private fun SearchControlsRow(
                 contentDescription = stringResource(R.string.reader_search_match_case),
                 selected = options.matchCase,
                 onToggle = {
-                    haptics.toggle(!options.matchCase)
                     onUpdateOptions(options.copy(matchCase = !options.matchCase))
                 }
             )
@@ -646,7 +622,6 @@ private fun SearchControlsRow(
                 contentDescription = stringResource(R.string.reader_search_whole_word),
                 selected = options.wholeWord,
                 onToggle = {
-                    haptics.toggle(!options.wholeWord)
                     onUpdateOptions(options.copy(wholeWord = !options.wholeWord))
                 }
             )
@@ -682,7 +657,7 @@ private fun SearchOptionIconToggle(
     )
 
     Surface(
-        onClick = onToggle,
+        onClick = hapticToggle(selected, onToggle),
         shape = SearchSheetTokens.OptionToggleShape,
         color = containerColor,
         contentColor = contentColor,
@@ -865,7 +840,7 @@ private fun SearchIdleSection(
                 )
             }
             TextButton(
-                onClick = onClearHistory,
+                onClick = hapticClick(onClearHistory),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
@@ -890,7 +865,7 @@ private fun SearchIdleSection(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clickable(role = Role.Button) { onSelectQuery(recent) }
+                            .clickable(role = Role.Button, onClick = hapticClick { onSelectQuery(recent) })
                             .padding(start = 12.dp, end = 4.dp)
                     ) {
                         Text(
@@ -901,7 +876,7 @@ private fun SearchIdleSection(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 180.dp)
                         )
-                        IconButton(
+                        AperireIconButton(
                             onClick = { onRemoveQuery(recent) },
                             modifier = Modifier.size(26.dp)
                         ) {
@@ -962,7 +937,7 @@ private fun SearchEmptyResultsSection(
         )
         if (isCurrentChapterOnly) {
             Spacer(modifier = Modifier.height(14.dp))
-            FilledTonalButton(onClick = onSearchWholeBook) {
+            FilledTonalButton(onClick = hapticClick(onSearchWholeBook)) {
                 Text(text = stringResource(R.string.reader_search_try_whole_book))
             }
         }
@@ -1210,7 +1185,7 @@ private fun SearchMatchRow(
             .fillMaxWidth()
             .clip(shape)
             .background(containerColor)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = hapticClick(onClick))
             .then(if (isActive) Modifier.semantics { selected = true } else Modifier)
             .heightIn(min = SearchSheetTokens.MatchRowMinHeight)
             .padding(horizontal = 16.dp, vertical = 12.dp)

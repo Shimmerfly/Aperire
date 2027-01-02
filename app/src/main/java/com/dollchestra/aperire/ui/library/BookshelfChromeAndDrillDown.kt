@@ -105,6 +105,7 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.Category
 import com.dollchestra.aperire.ui.components.resolveDisplayName
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
@@ -121,10 +122,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.navigation.ACTIVITY_OFFSET_DP
 import com.dollchestra.aperire.ui.navigation.ACTIVITY_TRANSITION_MILLIS
 import com.dollchestra.aperire.ui.navigation.LocalCoverAnchorVisibleProvider
@@ -396,7 +397,6 @@ private fun BookshelfCategoryTitleDropdown(
     onExpandedChange: (Boolean) -> Unit,
     onSelectCategory: (BookshelfCategory) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val titleText = when (selectedCategory) {
         BookshelfCategory.All -> stringResource(R.string.bookshelf_title)
         is BookshelfCategory.Custom -> selectedCategory.name
@@ -414,10 +414,7 @@ private fun BookshelfCategoryTitleDropdown(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button) {
-                    haptics.click()
-                    onExpandedChange(!expanded)
-                }
+                .clickable(role = Role.Button, onClick = hapticClick { onExpandedChange(!expanded) })
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         ) {
             AnimatedContent(
@@ -688,7 +685,6 @@ private fun BookshelfOverflowMenuButton(
     onAddCategory: () -> Unit,
     onManageCategories: () -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val moreLabel = stringResource(R.string.book_detail_more_actions)
 
     Box {
@@ -701,11 +697,8 @@ private fun BookshelfOverflowMenuButton(
             },
             state = rememberTooltipState(),
         ) {
-            IconButton(
-                onClick = {
-                    haptics.click()
-                    onExpandedChange(!expanded)
-                },
+            AperireIconButton(
+                onClick = { onExpandedChange(!expanded) },
             ) {
                 Icon(imageVector = AperireIcons.MoreVert, contentDescription = moreLabel)
             }
@@ -798,7 +791,6 @@ internal fun BookshelfSelectionDock(
     val navBars = WindowInsets.navigationBarsIgnoringVisibility
     val mandatoryGestures = WindowInsets.mandatorySystemGestures
     val ime = WindowInsets.ime
-    val haptics = AperireHaptics.current
     val colors = MaterialTheme.colorScheme
     val shadowLevel = AperireShadowLevel.Floating
 
@@ -963,10 +955,8 @@ internal fun BookshelfSelectionDock(
                                     interactionSource = null,
                                     indication = ripple(color = colors.onErrorContainer),
                                     role = Role.Button,
-                                ) {
-                                    haptics.click()
-                                    onOpenDeleteConfirm()
-                                },
+                                    onClick = hapticClick(onOpenDeleteConfirm),
+                                ),
                         ) {
                             Icon(
                                 imageVector = AperireIcons.Delete,
@@ -1009,7 +999,6 @@ private fun SelectionDockActionButton(
     onClick: () -> Unit,
     containerColor: Color = Color.Transparent,
 ) {
-    val haptics = AperireHaptics.current
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
@@ -1029,10 +1018,8 @@ private fun SelectionDockActionButton(
                     interactionSource = null,
                     indication = ripple(color = tint),
                     role = Role.Button,
-                ) {
-                    haptics.click()
-                    onClick()
-                },
+                    onClick = hapticClick(onClick),
+                ),
         ) {
             Icon(
                 imageVector = icon,

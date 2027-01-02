@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTabPager
 import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,7 +95,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.LocalMainSearchBar
 import com.dollchestra.aperire.ui.designsystem.kit.LocalMainSearchAction
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.designsystem.theme.runWithReveal
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
@@ -931,7 +932,6 @@ private fun MainNavigationBar(
     onTabPrewarm: (MainNavTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val currentOnTabPrewarm by rememberUpdatedState(onTabPrewarm)
     NavigationBar(modifier = modifier) {
         visibleTabs.forEach { tab ->
@@ -941,10 +941,7 @@ private fun MainNavigationBar(
                 LaunchedEffect(pressed) { if (pressed) currentOnTabPrewarm(tab) }
                 NavigationBarItem(
                     selected = tab == selectedTab,
-                    onClick = {
-                        haptics.click()
-                        onTabSelected(tab)
-                    },
+                    onClick = hapticClick { onTabSelected(tab) },
                     icon = {
                         val icon = if (tab == selectedTab) tab.selectedIcon else tab.icon
                         if (tab == MainNavTab.Bookshelf && bookCount > 0) {
@@ -970,14 +967,10 @@ private fun MainNavigationBar(
 
 @Composable
 private fun MainSearchButton(searchState: DockSearchInputState, modifier: Modifier = Modifier) {
-    val haptics = AperireHaptics.current
-    IconButton(
+    AperireIconButton(
         enabled = searchState.isEnabled,
         modifier = modifier,
-        onClick = {
-            haptics.click()
-            searchState.onOpen()
-        },
+        onClick = searchState.onOpen,
     ) {
         Icon(AperireIcons.Search, contentDescription = stringResource(R.string.nav_search))
     }

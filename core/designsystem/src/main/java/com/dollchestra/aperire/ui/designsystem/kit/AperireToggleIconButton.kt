@@ -32,9 +32,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 private const val TOGGLE_ICON_PRESS_SCALE = 0.86f
 private const val TOGGLE_ICON_SWAP_MIN_SCALE = 0.62f
@@ -60,6 +60,23 @@ private val ToggleIconTransitionSpec =
             )
     )
 
+@Composable
+fun AperireIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = hapticClick(onClick),
+        modifier = modifier,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        content = content,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AperireToggleIconButton(
@@ -70,7 +87,6 @@ fun AperireToggleIconButton(
     tooltip: String? = null,
     enabled: Boolean = true,
 ) {
-    val haptics = AperireHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
@@ -96,10 +112,7 @@ fun AperireToggleIconButton(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 pressScaleProvider = { pressScaleState.value },
-                onClick = {
-                    haptics.click()
-                    onClick()
-                },
+                onClick = onClick,
             )
         }
     } else {
@@ -109,10 +122,7 @@ fun AperireToggleIconButton(
             enabled = enabled,
             interactionSource = interactionSource,
             pressScaleProvider = { pressScaleState.value },
-            onClick = {
-                haptics.click()
-                onClick()
-            },
+            onClick = onClick,
             modifier = modifier,
         )
     }
@@ -128,7 +138,7 @@ private fun ToggleIconButtonCore(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    IconButton(
+    AperireIconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,

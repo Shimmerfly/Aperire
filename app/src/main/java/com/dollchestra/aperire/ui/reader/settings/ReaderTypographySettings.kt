@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +45,7 @@ import com.dollchestra.aperire.domain.reader.TextAlignMode
 import com.dollchestra.aperire.ui.components.descRes
 import com.dollchestra.aperire.ui.components.titleRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopEffect
@@ -56,7 +56,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.ListSectionsScope
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import java.util.Locale
@@ -537,7 +536,6 @@ internal fun DisabledCssFiltersContent(
     onBack: (() -> Unit)? = null,
     onConfirm: (() -> Unit)? = null,
 ) {
-    val haptics = AperireHaptics.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -551,11 +549,8 @@ internal fun DisabledCssFiltersContent(
                 .padding(bottom = 14.dp),
         ) {
             if (onBack != null) {
-                IconButton(
-                    onClick = {
-                        haptics.click()
-                        onBack()
-                    },
+                AperireIconButton(
+                    onClick = onBack,
                     modifier = Modifier.size(40.dp),
                 ) {
                     Icon(

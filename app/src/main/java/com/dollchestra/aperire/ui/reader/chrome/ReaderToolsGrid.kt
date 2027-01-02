@@ -21,7 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 
 private const val TOOLS_GRID_COLUMNS = 3
@@ -45,7 +45,6 @@ fun ReaderToolsGrid(
     modifier: Modifier = Modifier,
 ) {
     val chromePalette = rememberReaderChromePalette()
-    val haptics = AperireHaptics.current
     val rows = items.chunked(TOOLS_GRID_COLUMNS)
 
     Column(
@@ -75,11 +74,7 @@ fun ReaderToolsGrid(
                         else -> chromePalette.muted
                     }
                     Surface(
-                        onClick = {
-                            if (!item.enabled) return@Surface
-                            haptics.click()
-                            item.onClick()
-                        },
+                        onClick = hapticClick(item.onClick),
                         enabled = item.enabled,
                         shape = StandaloneListShape,
                         color = containerColor,

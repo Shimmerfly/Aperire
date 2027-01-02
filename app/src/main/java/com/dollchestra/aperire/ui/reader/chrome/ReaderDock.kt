@@ -92,11 +92,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.ReaderChromePalette
 import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
@@ -559,14 +559,10 @@ private fun RowScope.GroundedNavTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     NavigationBarItem(
         selected = selected,
         modifier = modifier,
-        onClick = {
-            haptics.click()
-            onClick()
-        },
+        onClick = hapticClick(onClick),
         colors = NavigationBarItemDefaults.colors(
             selectedTextColor = chromePalette.content,
             unselectedIconColor = chromePalette.muted,

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
@@ -42,7 +42,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import kotlinx.coroutines.flow.StateFlow
 
 private object TtsSheetDefaults {
@@ -408,8 +407,6 @@ private fun TtsSheetPickerPage(
     onBack: () -> Unit,
     onSelect: (String) -> Unit
 ) {
-    val haptics = AperireHaptics.current
-
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -418,11 +415,8 @@ private fun TtsSheetPickerPage(
                 .fillMaxWidth()
                 .padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
         ) {
-            IconButton(
-                onClick = {
-                    haptics.click()
-                    onBack()
-                },
+            AperireIconButton(
+                onClick = onBack,
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(

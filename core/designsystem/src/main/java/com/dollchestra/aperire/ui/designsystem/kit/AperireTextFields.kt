@@ -335,8 +335,6 @@ fun AperireSearchField(
     onSubmit: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
 ) {
-    val haptics = AperireHaptics.current
-
     Surface(
         shape = AperireTextFieldDefaults.Shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -391,9 +389,8 @@ fun AperireSearchField(
                     .let { base -> if (focusRequester != null) base.focusRequester(focusRequester) else base },
             )
             if (state.text.isNotEmpty()) {
-                IconButton(
+                AperireIconButton(
                     onClick = {
-                        haptics.click()
                         state.clearText()
                         onClear?.invoke()
                     },

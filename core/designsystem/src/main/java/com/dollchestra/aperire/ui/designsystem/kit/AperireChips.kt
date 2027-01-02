@@ -67,10 +67,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.core.designsystem.R
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 
 // region 1. 入口与契约
 
@@ -129,14 +130,10 @@ fun AperireFilterChip(
     labelTextAlign: TextAlign? = null,
     maxLabelWidth: Dp = Dp.Unspecified,
 ) {
-    val haptics = AperireHaptics.current
     AperireFilterChipImpl(
         label = label,
         selected = selected,
-        onClick = {
-            haptics.toggle(!selected)
-            onClick()
-        },
+        onClick = hapticToggle(selected, onClick),
         modifier = modifier,
         enabled = enabled,
         leadingIcon = leadingIcon,
@@ -259,7 +256,6 @@ fun <T> AperireMenuFilterChip(
     menuAlignment: PopoverAlignment = PopoverAlignment.Start,
     menuFocusable: Boolean = true,
 ) {
-    val haptics = AperireHaptics.current
     val selected = selectedValue != null
     var expanded by remember { mutableStateOf(false) }
     val dismissGuard = rememberAperireMenuToggleGuard()
@@ -276,9 +272,8 @@ fun <T> AperireMenuFilterChip(
         AperireFilterChipImpl(
             label = activeLabel,
             selected = selected,
-            onClick = {
+            onClick = hapticClick {
                 val shouldSuppress = dismissGuard.consumeShouldSuppress()
-                haptics.click()
                 expanded = if (shouldSuppress) false else !expanded
             },
             modifier = chipModifier,
@@ -295,7 +290,6 @@ fun <T> AperireMenuFilterChip(
                         contentDescription = clearContentDescription,
                         onClick = {
                             dismissGuard.reset()
-                            haptics.click()
                             expanded = false
                             onSelect(null)
                         },
@@ -350,12 +344,7 @@ fun AperireInputChip(
     surfaceStyle: AperireChipSurfaceStyle = AperireChipSurfaceStyle.Standard,
     maxLabelWidth: Dp = Dp.Unspecified,
 ) {
-    val haptics = AperireHaptics.current
-
-    val onChipClick = {
-        haptics.toggle(!selected)
-        onClick()
-    }
+    val onChipClick = hapticToggle(selected, onClick)
     val colors = inputChipColorsFor(surfaceStyle)
     val border = inputChipBorderFor(surfaceStyle, enabled = true, selected = selected)
     val leadingContent: (@Composable () -> Unit)? = leadingIcon?.let { icon ->
@@ -371,10 +360,7 @@ fun AperireInputChip(
         {
             ChipRemoveActionIcon(
                 contentDescription = removeContentDescription,
-                onClick = {
-                    haptics.click()
-                    removeAction()
-                },
+                onClick = removeAction,
             )
         }
     }
@@ -439,15 +425,11 @@ fun AperireSuggestionChip(
     surfaceStyle: AperireChipSurfaceStyle = AperireChipSurfaceStyle.Standard,
     maxLabelWidth: Dp = Dp.Unspecified,
 ) {
-    val haptics = AperireHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val shape = rememberChipMorphShape(interactionSource = interactionSource, selected = false)
 
     SuggestionChip(
-        onClick = {
-            haptics.click()
-            onClick()
-        },
+        onClick = hapticClick(onClick),
         enabled = enabled,
         shape = shape,
         interactionSource = interactionSource,
@@ -494,7 +476,6 @@ fun AperireCompactFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val shape = rememberChipMorphShape(
@@ -535,10 +516,7 @@ fun AperireCompactFilterChip(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 role = Role.Tab,
-                onClick = {
-                    haptics.click()
-                    onClick()
-                },
+                onClick = hapticClick(onClick),
             )
             .padding(horizontal = AperireChipDefaults.CompactHorizontalPadding),
     ) {
@@ -626,7 +604,7 @@ private fun ChipRemoveActionIcon(
             .clip(CircleShape)
             .clickable(
                 role = Role.Button,
-                onClick = onClick,
+                onClick = hapticClick(onClick),
             ),
     ) {
         Icon(

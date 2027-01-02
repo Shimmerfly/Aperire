@@ -106,6 +106,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
 
 // region 1. 常量与契约
@@ -487,7 +488,6 @@ private fun AboutBrandHeroCard(
     modifier: Modifier = Modifier,
     footerSlot: @Composable () -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
     val accents = MaterialTheme.accentColors
     val brandPair = accents[if (isNightlyBuild) ExpressiveAccent.Teal else ExpressiveAccent.Coral]
@@ -590,10 +590,7 @@ private fun AboutBrandHeroCard(
                         modifier = Modifier
                             .size(AboutSettingsDefaults.EmblemBoxSize)
                             .clip(emblemShape)
-                            .clickable {
-                                haptics.click()
-                                emblemTapSteps++
-                            },
+                            .clickable(onClick = hapticClick { emblemTapSteps++ }),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             AperireBrandFlowerEmblem(
@@ -699,7 +696,6 @@ private fun AboutUpdateActionStrip(
     modifier: Modifier = Modifier,
 ) {
     val updateTypography = remember { androidx.compose.material3.Typography() }
-    val haptics = AperireHaptics.current
     val colorScheme = MaterialTheme.colorScheme
     val greenAccent = MaterialTheme.accentColors[ExpressiveAccent.Green]
     val isChecking = updateState is UpdateCheckState.Checking
@@ -755,10 +751,7 @@ private fun AboutUpdateActionStrip(
                 indication = ripple(),
                 enabled = !isChecking,
                 role = Role.Button,
-                onClick = {
-                    haptics.click()
-                    onClick()
-                },
+                onClick = hapticClick(onClick),
             ),
     ) {
         Row(

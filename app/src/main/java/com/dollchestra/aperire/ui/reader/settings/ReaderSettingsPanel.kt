@@ -50,6 +50,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopControl
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderPeekController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTabPager
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 enum class ReaderSettingsCategory(
     @get:StringRes val titleRes: Int,

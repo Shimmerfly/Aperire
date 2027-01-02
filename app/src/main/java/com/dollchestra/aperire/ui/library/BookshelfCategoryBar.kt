@@ -53,10 +53,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.library.BookshelfCategory
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -227,8 +227,6 @@ private fun ExpressiveCategoryDockItem(
     onBoundsMeasured: (Rect) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = AperireHaptics.current
-
     // 单一选中进度延迟至 Draw/ColorProducer 阶段求值，消除分类切换期间 120Hz 组合重组。
     val selectionProgressState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
@@ -250,10 +248,7 @@ private fun ExpressiveCategoryDockItem(
             .selectable(
                 selected = isSelected,
                 role = Role.Tab,
-                onClick = {
-                    haptics.click()
-                    onClick()
-                }
+                onClick = hapticClick(onClick)
             )
             .semantics {
                 if (count != null) {

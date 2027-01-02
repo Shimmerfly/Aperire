@@ -80,15 +80,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollBubbleTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollHapticStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -591,7 +592,6 @@ fun TocUtilityBar(
     chipColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     dividerColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
 ) {
-    val haptics = AperireHaptics.current
     val topNodes = navigationState.topNodes
     val showVolumePicker = navigationState.showTopRail && topNodes.size > 1
     val activeTopNode = remember(topNodes, navigationState.activeTopNodeId) {
@@ -620,10 +620,7 @@ fun TocUtilityBar(
             if (showVolumePicker && activeTopNode != null) {
                 Box(modifier = Modifier.weight(1f)) {
                     Surface(
-                        onClick = {
-                            haptics.click()
-                            pickerExpanded = true
-                        },
+                        onClick = hapticClick { pickerExpanded = true },
                         shape = TocPaneConfig.VOLUME_HEADER_SHAPE,
                         color = chipColor,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -716,17 +713,10 @@ fun TocUtilityBar(
                 isReversed = navigationState.isReversed,
                 chipColor = chipColor,
                 onToggleCollapseAll = {
-                    haptics.click()
                     navigationState.setAllVolumesCollapsed(!navigationState.areAllVolumesCollapsed)
                 },
-                onLocateCurrent = {
-                    haptics.click()
-                    navigationState.locateCurrentChapter()
-                },
-                onToggleReversed = {
-                    haptics.click()
-                    navigationState.toggleReversed()
-                },
+                onLocateCurrent = navigationState::locateCurrentChapter,
+                onToggleReversed = navigationState::toggleReversed,
             )
         }
         HorizontalDivider(thickness = 0.8.dp, color = dividerColor)
@@ -780,7 +770,7 @@ private fun TocHeaderActionControls(
                         .size(width = TocPaneConfig.TOOLBAR_CONNECTED_WIDTH, height = TocPaneConfig.TOOLBAR_BUTTON_HEIGHT)
                         .clip(TocPaneConfig.TOOLBAR_START_SHAPE)
                         .background(collapseBg)
-                        .clickable(role = Role.Button, onClick = onToggleCollapseAll),
+                        .clickable(role = Role.Button, onClick = hapticClick(onToggleCollapseAll)),
                 ) {
                     Icon(
                         imageVector = if (allCollapsed) AperireIcons.UnfoldMore else AperireIcons.UnfoldLess,
@@ -805,7 +795,7 @@ private fun TocHeaderActionControls(
                     .size(width = reverseWidth, height = TocPaneConfig.TOOLBAR_BUTTON_HEIGHT)
                     .clip(reverseShape)
                     .background(reverseBg)
-                    .clickable(role = Role.Button, onClick = onToggleReversed),
+                    .clickable(role = Role.Button, onClick = hapticClick(onToggleReversed)),
             ) {
                 Icon(
                     imageVector = AperireIcons.SwapVert,
@@ -823,7 +813,7 @@ private fun TocHeaderActionControls(
                     .size(TocPaneConfig.TOOLBAR_BUTTON_HEIGHT)
                     .clip(CircleShape)
                     .background(chipColor)
-                    .clickable(role = Role.Button, onClick = onLocateCurrent),
+                    .clickable(role = Role.Button, onClick = hapticClick(onLocateCurrent)),
             ) {
                 Icon(
                     imageVector = AperireIcons.MyLocation,
@@ -951,7 +941,6 @@ private fun TocSectionDivider(
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (isCollapsed) -90f else 0f,
         animationSpec = MotionTokens.snappyToggle(),
@@ -972,10 +961,7 @@ private fun TocSectionDivider(
             .clip(TocPaneConfig.VOLUME_HEADER_SHAPE)
             .then(
                 if (isCollapsible) {
-                    Modifier.clickable {
-                        haptics.click()
-                        onToggleCollapse()
-                    }
+                    Modifier.clickable(onClick = hapticClick(onToggleCollapse))
                 } else {
                     Modifier
                 },
