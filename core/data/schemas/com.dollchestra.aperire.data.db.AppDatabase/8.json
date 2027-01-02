@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "83a9947b48ca92e7edb93e32ae4b56db",
+    "identityHash": "db1a849bc584ab7d47584df1cd82c3ad",
     "entities": [
       {
         "tableName": "books",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookUuid` TEXT NOT NULL, `shelfState` TEXT NOT NULL, `shelfStateUpdatedAt` INTEGER NOT NULL, `title` TEXT NOT NULL, `author` TEXT, `description` TEXT, `series` TEXT, `seriesPosition` REAL, `coverPath` TEXT, `coverHash` TEXT, `coverUpdatedAt` INTEGER NOT NULL, `coverProbeState` TEXT NOT NULL, `wordCount` INTEGER NOT NULL, `totalChapters` INTEGER NOT NULL, `metadataJson` TEXT, `metadataUpdatedAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastReadAt` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bookUuid` TEXT NOT NULL, `shelfState` TEXT NOT NULL, `shelfStateUpdatedAt` INTEGER NOT NULL, `title` TEXT NOT NULL, `author` TEXT, `description` TEXT, `series` TEXT, `seriesPosition` REAL, `coverPath` TEXT, `coverHash` TEXT, `coverUpdatedAt` INTEGER NOT NULL, `coverProbeState` TEXT NOT NULL, `coverColorJson` TEXT, `wordCount` INTEGER NOT NULL, `totalChapters` INTEGER NOT NULL, `metadataJson` TEXT, `metadataUpdatedAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastReadAt` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -79,6 +79,11 @@
             "columnName": "coverProbeState",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "coverColorJson",
+            "columnName": "coverColorJson",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "wordCount",
@@ -517,7 +522,7 @@
       },
       {
         "tableName": "reading_progress",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bookId` INTEGER NOT NULL, `resumeChapterIndex` INTEGER NOT NULL, `resumeCharOffset` INTEGER NOT NULL, `resumeChapterProgress` REAL NOT NULL, `resumeProgressPercent` REAL NOT NULL, `readChapterIndex` INTEGER NOT NULL, `readCharOffset` INTEGER NOT NULL, `readChapterProgress` REAL NOT NULL, `readProgressPercent` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`bookId`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`bookId` INTEGER NOT NULL, `resumeChapterIndex` INTEGER NOT NULL, `resumeCharOffset` INTEGER NOT NULL, `resumeChapterProgress` REAL NOT NULL, `resumeProgressPercent` REAL NOT NULL, `readChapterIndex` INTEGER NOT NULL, `readCharOffset` INTEGER NOT NULL, `readChapterProgress` REAL NOT NULL, `readProgressPercent` REAL NOT NULL, `updatedAt` INTEGER NOT NULL, `completedAt` INTEGER, PRIMARY KEY(`bookId`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "bookId",
@@ -578,6 +583,11 @@
             "columnName": "updatedAt",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "completedAt",
+            "columnName": "completedAt",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -1329,7 +1339,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '83a9947b48ca92e7edb93e32ae4b56db')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'db1a849bc584ab7d47584df1cd82c3ad')"
     ]
   }
 }

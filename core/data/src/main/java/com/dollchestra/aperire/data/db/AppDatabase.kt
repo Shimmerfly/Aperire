@@ -46,12 +46,11 @@ internal class AppDatabaseConverters {
         RemoteBookBindingEntity::class,
         RemoteChapterCacheEntity::class
     ],
-    version = 10,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 6, to = 7),
-        AutoMigration(from = 8, to = 9),
     ],
     exportSchema = true
 )
@@ -74,7 +73,6 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_4_5: Migration = DatabaseMigrations.MIGRATION_4_5
         val MIGRATION_5_6: Migration = DatabaseMigrations.MIGRATION_5_6
         val MIGRATION_7_8: Migration = DatabaseMigrations.MIGRATION_7_8
-        val MIGRATION_9_10: Migration = DatabaseMigrations.MIGRATION_9_10
         val ALL_MIGRATIONS: Array<Migration> = DatabaseMigrations.ALL
 
         private val SQLITE_OPTIMIZATION_CALLBACK = object : Callback() {

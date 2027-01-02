@@ -240,10 +240,23 @@ internal object DatabaseMigrations {
      * v7 → v8 无损迁移：
      * 1. 将 `bookmarks` 表扩展为统一书签模型（承载纯书签、页笔记、划词弹注、置顶与软删除墓碑），
      *    移除旧 `(bookId, chapterIndex, charOffset)` 硬唯一约束以支持同页多条笔记/弹注；
-     * 2. 新增 `native_footnote_patches` 表，独立保存原书 EPUB 弹注的覆写/隐藏补丁。
+     * 2. 新增 `native_footnote_patches` 表，独立保存原书 EPUB 弹注的覆写/隐藏补丁；
+     * 3. `books` 新增 `coverColorJson` 列，`reading_progress` 新增 `completedAt` 列并按历史会话或更新时间回填完读时间。
      */
     val MIGRATION_7_8 = object : Migration(7, 8) {
         override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `books` ADD COLUMN `coverColorJson` TEXT")
+            db.execSQL("ALTER TABLE `reading_progress` ADD COLUMN `completedAt` INTEGER")
+            db.execSQL(
+                """
+                UPDATE `reading_progress`
+                SET `completedAt` = COALESCE(
+                    (SELECT MAX(`endedAt`) FROM `reading_history` WHERE `reading_history`.`bookId` = `reading_progress`.`bookId`),
+                    NULLIF(`updatedAt`, 0)
+                )
+                WHERE `readProgressPercent` >= $COMPLETED_PROGRESS_THRESHOLD AND `completedAt` IS NULL
+                """.trimIndent()
+            )
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS `_new_bookmarks` (
@@ -332,23 +345,7 @@ internal object DatabaseMigrations {
         }
     }
 
-    val MIGRATION_9_10 = object : Migration(9, 10) {
-        override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL("ALTER TABLE `reading_progress` ADD COLUMN `completedAt` INTEGER")
-            db.execSQL(
-                """
-                UPDATE `reading_progress`
-                SET `completedAt` = COALESCE(
-                    (SELECT MAX(`endedAt`) FROM `reading_history` WHERE `reading_history`.`bookId` = `reading_progress`.`bookId`),
-                    NULLIF(`updatedAt`, 0)
-                )
-                WHERE `readProgressPercent` >= $COMPLETED_PROGRESS_THRESHOLD AND `completedAt` IS NULL
-                """.trimIndent()
-            )
-        }
-    }
-
-    val ALL: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_7_8, MIGRATION_9_10)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_7_8)
 
     private fun android.database.Cursor.getNullableString(columnIndex: Int): String? =
         if (isNull(columnIndex)) null else getString(columnIndex)
