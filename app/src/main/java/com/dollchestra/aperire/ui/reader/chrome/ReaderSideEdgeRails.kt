@@ -115,6 +115,9 @@ internal object SideEdgeTokens {
     const val OVERLAY_EXIT_SCALE = 0.94f
 
     val BrightnessDragSpan = 220.dp
+    val BrightnessAutoSnapOvershoot = 20.dp
+    val BrightnessAutoReleaseOvershoot = 8.dp
+    const val BRIGHTNESS_AUTO_SCALE = 1.04f
     const val BRIGHTNESS_OVERLAY_LINGER_MS = 320L
 
     val ChapterRailMaxPerPageDrag = 38.dp
@@ -348,6 +351,8 @@ private data class EdgeGestureMetrics(
     val topGuardPx: Float,
     val bottomGuardPx: Float,
     val brightnessDragSpanPx: Float,
+    val brightnessAutoSnapOvershootPx: Float,
+    val brightnessAutoReleaseOvershootPx: Float,
     val trackHeightPx: Float,
     val maxPerPagePx: Float,
     val commitLockThresholdPx: Float,
@@ -362,6 +367,7 @@ private class SideEdgeRailController(
     initialChapterRailSide: SideEdgeSlot
 ) {
     var isBrightnessDragging by mutableStateOf(false)
+    var isBrightnessAuto by mutableStateOf(false)
     var brightnessSide by mutableStateOf(initialBrightnessSide)
     var hudBrightness by mutableFloatStateOf(initialBrightness)
     var lastChapterRailSide by mutableStateOf(initialChapterRailSide)
@@ -489,6 +495,8 @@ fun ReaderSideEdgeRails(
                     topGuardPx = SideEdgeTokens.EdgeVerticalGuardTop.toPx(),
                     bottomGuardPx = SideEdgeTokens.EdgeVerticalGuardBottom.toPx(),
                     brightnessDragSpanPx = SideEdgeTokens.BrightnessDragSpan.toPx(),
+                    brightnessAutoSnapOvershootPx = SideEdgeTokens.BrightnessAutoSnapOvershoot.toPx(),
+                    brightnessAutoReleaseOvershootPx = SideEdgeTokens.BrightnessAutoReleaseOvershoot.toPx(),
                     trackHeightPx = sharedTrackHeight.toPx(),
                     maxPerPagePx = SideEdgeTokens.ChapterRailMaxPerPageDrag.toPx(),
                     commitLockThresholdPx = SideEdgeTokens.PeekCommitLockThreshold.toPx(),
@@ -650,6 +658,8 @@ private class BrightnessDragSession(
     private val haptics: AperireHaptics
 ) : EdgeDragSession {
     private var latestBrightness = ReadingSettings.DEFAULT_CUSTOM_BRIGHTNESS
+    private var isAutoBrightness = false
+    private var bottomOvershootPx = 0f
     private var hitMin = false
     private var hitMax = false
 
@@ -658,9 +668,12 @@ private class BrightnessDragSession(
             ReadingSettings.MIN_CUSTOM_BRIGHTNESS,
             ReadingSettings.MAX_CUSTOM_BRIGHTNESS
         )
+        isAutoBrightness = false
+        bottomOvershootPx = 0f
         hitMin = latestBrightness <= ReadingSettings.MIN_CUSTOM_BRIGHTNESS
         hitMax = latestBrightness >= ReadingSettings.MAX_CUSTOM_BRIGHTNESS
         controller.hudBrightness = latestBrightness
+        controller.isBrightnessAuto = false
         controller.brightnessSide = side
         controller.isBrightnessDragging = true
         controller.onActiveDragSideChange(side)
@@ -668,6 +681,24 @@ private class BrightnessDragSession(
     }
 
     override fun update(totalDx: Float, stepDx: Float, stepDy: Float) {
+        if (isAutoBrightness) {
+            if (stepDy > 0f) {
+                bottomOvershootPx = (bottomOvershootPx + stepDy)
+                    .coerceAtMost(metrics.brightnessAutoSnapOvershootPx * 2f)
+            } else if (stepDy < 0f) {
+                bottomOvershootPx = (bottomOvershootPx + stepDy).coerceAtLeast(0f)
+                if (bottomOvershootPx <= metrics.brightnessAutoReleaseOvershootPx) {
+                    isAutoBrightness = false
+                    bottomOvershootPx = 0f
+                    hitMin = true
+                    controller.isBrightnessAuto = false
+                    haptics.subtleTick()
+                    controller.onPreviewBrightness(false, latestBrightness)
+                }
+            }
+            return
+        }
+
         val next = ReaderEdgeRailMath.computeDraggedBrightness(
             startBrightness = latestBrightness,
             deltaY = stepDy,
@@ -675,6 +706,12 @@ private class BrightnessDragSession(
         )
         val isAtMin = next <= ReadingSettings.MIN_CUSTOM_BRIGHTNESS
         val isAtMax = next >= ReadingSettings.MAX_CUSTOM_BRIGHTNESS
+        val excessDownPx = if (stepDy > 0f && isAtMin) {
+            (stepDy - distanceToMinPx).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+
         val crossedMin = isAtMin && !hitMin
         val crossedMax = isAtMax && !hitMax
         if (crossedMin || crossedMax) {
@@ -684,13 +721,27 @@ private class BrightnessDragSession(
         hitMax = isAtMax
         latestBrightness = next
         controller.hudBrightness = next
+
+        if (isAtMin && stepDy > 0f) {
+            bottomOvershootPx += excessDownPx
+            if (bottomOvershootPx >= metrics.brightnessAutoSnapOvershootPx) {
+                isAutoBrightness = true
+                controller.isBrightnessAuto = true
+                haptics.threshold()
+                controller.onPreviewBrightness(true, latestBrightness)
+                return
+            }
+        } else if (!isAtMin) {
+            bottomOvershootPx = 0f
+        }
+
         controller.onPreviewBrightness(false, next)
     }
 
     override fun finish(cancelled: Boolean) {
         controller.isBrightnessDragging = false
         controller.onActiveDragSideChange(null)
-        controller.onCommitBrightness(false, latestBrightness)
+        controller.onCommitBrightness(isAutoBrightness, latestBrightness)
     }
 }
 
@@ -943,6 +994,7 @@ private fun BoxScope.BrightnessEdgeOverlay(
             fillDirection = SideEdgeTrackFillDirection.BottomToTop,
             indicatorColor = indicatorColor,
             contentDescriptionText = brightnessDesc,
+            isEmphasizedProvider = { controller.isBrightnessAuto },
             modifier = Modifier
                 .align(edgeAlignment)
                 .displayCutoutPadding()
@@ -964,7 +1016,10 @@ private fun BoxScope.BrightnessEdgeOverlay(
         fillDirection = SideEdgeTrackFillDirection.BottomToTop,
         fractionProvider = { normalizeBrightnessFraction(controller.hudBrightness) }
     ) {
-        BrightnessEdgeCapsule(brightnessProvider = { controller.hudBrightness })
+        BrightnessEdgeCapsule(
+            brightnessProvider = { controller.hudBrightness },
+            isAutoProvider = { controller.isBrightnessAuto },
+        )
     }
 }
 
@@ -1104,8 +1159,15 @@ private fun BoxScope.SideEdgeAnchoredCapsule(
 
 @Composable
 private fun BrightnessEdgeCapsule(
-    brightnessProvider: () -> Float
+    brightnessProvider: () -> Float,
+    isAutoProvider: () -> Boolean,
 ) {
+    val isAuto by remember(isAutoProvider) { derivedStateOf { isAutoProvider() } }
+    val autoScaleState = animateFloatAsState(
+        targetValue = if (isAuto) SideEdgeTokens.BRIGHTNESS_AUTO_SCALE else 1f,
+        animationSpec = MotionTokens.bouncyInteractive(),
+        label = "brightness_auto_pill_scale"
+    )
     val percent by remember(brightnessProvider) {
         derivedStateOf {
             (brightnessProvider().coerceIn(
@@ -1127,14 +1189,34 @@ private fun BrightnessEdgeCapsule(
             }
         }
     }
-    val brightnessIcon = when (iconTier) {
-        0 -> AperireIcons.BrightnessLow
-        1 -> AperireIcons.Brightness6
-        else -> AperireIcons.BrightnessHigh
+    val brightnessIcon = if (isAuto) {
+        AperireIcons.BrightnessAuto
+    } else {
+        when (iconTier) {
+            0 -> AperireIcons.BrightnessLow
+            1 -> AperireIcons.Brightness6
+            else -> AperireIcons.BrightnessHigh
+        }
     }
-    val percentText = stringResource(R.string.reader_brightness_percent, percent)
+    val labelText = if (isAuto) {
+        stringResource(R.string.reader_brightness_auto)
+    } else {
+        stringResource(R.string.reader_brightness_percent, percent)
+    }
+    val contentColor = if (isAuto) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
 
-    SideEdgeFloatingCapsule {
+    SideEdgeFloatingCapsule(
+        emphasized = isAuto,
+        modifier = Modifier.graphicsLayer {
+            val scale = autoScaleState.value
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
         Icon(
             imageVector = brightnessIcon,
             contentDescription = null,
@@ -1142,7 +1224,7 @@ private fun BrightnessEdgeCapsule(
             modifier = Modifier.size(14.dp)
         )
         Text(
-            text = percentText,
+            text = labelText,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontFeatureSettings = SideEdgeTokens.TABULAR_NUMBERS_FEATURE
             ),
