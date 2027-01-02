@@ -941,6 +941,7 @@ fun ReaderWebCanvas(
                     activeWebViewHolder.value = acquired
                     acquiredFromPool = acquired.acquiredFromPool
                     acquired.webView.apply {
+                        isChromeBlockingInput = latestStateRef.value.showControls
                         onNativePageTurnDown = pageTurnController::onTouchDown
                         onNativePageTurnDragStart = pageTurnController::beginDrag
                         onNativePageTurnDragMove = pageTurnController::updateDrag
@@ -1105,6 +1106,7 @@ fun ReaderWebCanvas(
                         nextChapterTarget != null &&
                         !nextChapterTarget.isCover
                     webView.mouseWheelTurnEnabled = settings.mouseWheelTurn
+                    webView.isChromeBlockingInput = showControls
                     webView.pullThresholdDp = settings.dampedPullSensitivity.thresholdDp
                     val hasPrevChapter = warmupChapter.index > 0
                     val hasNextChapter = chapters.isEmpty() || warmupChapter.index < chapters.size - 1

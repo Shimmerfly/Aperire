@@ -42,6 +42,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
     var canNativeCrossChapterPrev: Boolean = false
     var canNativeCrossChapterNext: Boolean = false
     var mouseWheelTurnEnabled: Boolean = true
+    var isChromeBlockingInput: Boolean = false
     var pullThresholdDp: Float = DampedOverscrollMath.THRESHOLD_DP
     var onOverscrollPullDelta: ((rawDeltaPx: Float, direction: DampedPullDirection, thresholdPx: Float) -> Float)? = null
     var onOverscrollRelease: (() -> Unit)? = null
@@ -95,6 +96,7 @@ open class ReaderWebView(context: Context) : WebView(context) {
     private var lastWheelTurnUptimeMs: Long = 0L
     private var lastWheelDirection: Int = 0
     private var accumulatedWheelAxis: Float = 0f
+    private var suppressMouseButtonRelease: Boolean = false
 
     private val topEdgeEffect = EdgeEffect(context)
     private val bottomEdgeEffect = EdgeEffect(context)
@@ -198,6 +200,15 @@ open class ReaderWebView(context: Context) : WebView(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.isMousePointer() && touchPhase === TouchPipelinePhase.Idle) {
+            if (isChromeBlockingInput) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    suppressMouseButtonRelease = true
+                }
+                return true
+            }
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                suppressMouseButtonRelease = false
+            }
             return forwardTouchToWebView(event)
         }
         currentTouchX = event.x
@@ -215,6 +226,11 @@ open class ReaderWebView(context: Context) : WebView(context) {
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        // Android dispatches mouse ACTION_BUTTON_PRESS/RELEASE to child AndroidViews via generic
+        // motion events even when a Compose scrim covers the WebView; drop the full press/release pair.
+        if (shouldSuppressBlockedGenericMotion(event)) {
+            return true
+        }
         if (shouldHandlePagedMouseWheel(event)) {
             val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
             val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
@@ -225,6 +241,23 @@ open class ReaderWebView(context: Context) : WebView(context) {
             }
         }
         return forwardGenericMotionToWebView(event)
+    }
+
+    private fun shouldSuppressBlockedGenericMotion(event: MotionEvent): Boolean = when (event.actionMasked) {
+        MotionEvent.ACTION_BUTTON_PRESS -> if (isChromeBlockingInput) {
+            suppressMouseButtonRelease = true
+            true
+        } else {
+            suppressMouseButtonRelease = false
+            false
+        }
+        MotionEvent.ACTION_BUTTON_RELEASE -> if (isChromeBlockingInput || suppressMouseButtonRelease) {
+            suppressMouseButtonRelease = false
+            true
+        } else {
+            false
+        }
+        else -> isChromeBlockingInput
     }
 
     private fun shouldHandlePagedMouseWheel(event: MotionEvent): Boolean {
@@ -325,6 +358,8 @@ open class ReaderWebView(context: Context) : WebView(context) {
         canNativeCrossChapterPrev = false
         canNativeCrossChapterNext = false
         mouseWheelTurnEnabled = true
+        isChromeBlockingInput = false
+        suppressMouseButtonRelease = false
     }
 
     // endregion

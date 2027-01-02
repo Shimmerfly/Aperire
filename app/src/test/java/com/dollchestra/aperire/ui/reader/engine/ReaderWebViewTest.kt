@@ -761,4 +761,59 @@ class ReaderWebViewTest {
             webView.forwardedGenericMotionActions
         )
     }
+
+    @Test
+    fun mouseButtonPressAndReleaseWhileChromeBlocking_suppressesFullClickPairEvenAfterDismiss() {
+        fun dispatchMouseGeneric(action: Int, timeMs: Long): Boolean {
+            val props = arrayOf(
+                MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_MOUSE
+                }
+            )
+            val coords = arrayOf(
+                MotionEvent.PointerCoords().apply {
+                    x = 540f
+                    y = 960f
+                }
+            )
+            val event = MotionEvent.obtain(
+                timeMs,
+                timeMs,
+                action,
+                1,
+                props,
+                coords,
+                0,
+                MotionEvent.BUTTON_PRIMARY,
+                1f,
+                1f,
+                0,
+                0,
+                InputDevice.SOURCE_MOUSE,
+                0
+            )
+            return try {
+                webView.onGenericMotionEvent(event)
+            } finally {
+                event.recycle()
+            }
+        }
+
+        // Controls open: press is suppressed; even if scrim dismisses controls before release arrives,
+        // the paired release must also be suppressed so WebView cannot toggle controls back open.
+        webView.isChromeBlockingInput = true
+        assertTrue(dispatchMouseGeneric(MotionEvent.ACTION_BUTTON_PRESS, 30_000L))
+        webView.isChromeBlockingInput = false
+        assertTrue(dispatchMouseGeneric(MotionEvent.ACTION_BUTTON_RELEASE, 30_040L))
+        assertTrue(webView.forwardedGenericMotionActions.isEmpty())
+
+        // Subsequent click while controls are closed forwards normally.
+        dispatchMouseGeneric(MotionEvent.ACTION_BUTTON_PRESS, 31_000L)
+        dispatchMouseGeneric(MotionEvent.ACTION_BUTTON_RELEASE, 31_040L)
+        assertEquals(
+            listOf(MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE),
+            webView.forwardedGenericMotionActions
+        )
+    }
 }

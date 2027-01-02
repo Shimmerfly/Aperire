@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.compose.animation.AnimatedVisibility
@@ -183,6 +184,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private val SCROLL_EDGE_FADE_SIZE = 28.dp
+private const val CONTROLS_DISMISS_BRIDGE_GUARD_MS = 180L
 private const val ONLINE_LOADING_DELAY_MS = 250L
 private const val TTS_DOCK_HANDOFF_TIMEOUT_MS = 1_500L
 private const val CHROME_SCRIM_ALPHA_LIGHT = 0.10f
@@ -276,6 +278,7 @@ fun ReaderScreen(
     var isJumpTrailMenuOpen by remember { mutableStateOf(false) }
     var activeSideEdgeDragSide by remember { mutableStateOf<SideEdgeSlot?>(null) }
     var autoTurnSpeedHudEpoch by remember { mutableLongStateOf(0L) }
+    var lastControlsDismissUptimeMs by remember { mutableLongStateOf(0L) }
     var showAutoTurnSpeedHud by remember { mutableStateOf(false) }
     var pendingTtsDockHandoff by remember { mutableStateOf(false) }
     var isSearchSheetDismissingToDock by remember { mutableStateOf(false) }
@@ -777,7 +780,12 @@ fun ReaderScreen(
                         onPeekCoverBitmaps = viewModel::peekCachedCoverBitmaps,
                         onResolveCoverBitmaps = viewModel::loadCoverBitmaps,
                         onToggleControls = {
-                            if (uiState.contentState is BookContentState.Ready) {
+                            val recentlyDismissedByScrim =
+                                SystemClock.uptimeMillis() - lastControlsDismissUptimeMs < CONTROLS_DISMISS_BRIDGE_GUARD_MS
+                            if (uiState.contentState is BookContentState.Ready &&
+                                !isChromeBlockingReading &&
+                                !recentlyDismissedByScrim
+                            ) {
                                 if (chromeMode is ReaderChromeMode.TextSelection) {
                                     engineController?.clearSelection()
                                 }
@@ -785,7 +793,12 @@ fun ReaderScreen(
                             }
                         },
                         onTapAction = { action ->
-                            if (uiState.contentState is BookContentState.Ready) {
+                            val recentlyDismissedByScrim =
+                                SystemClock.uptimeMillis() - lastControlsDismissUptimeMs < CONTROLS_DISMISS_BRIDGE_GUARD_MS
+                            if (uiState.contentState is BookContentState.Ready &&
+                                !isChromeBlockingReading &&
+                                !recentlyDismissedByScrim
+                            ) {
                                 if (settings.hapticFeedback) haptics.click()
                                 viewModel.handleTapAction(action)
                             }
@@ -1157,6 +1170,7 @@ fun ReaderScreen(
                             detectTapGestures(
                                 onTap = {
                                     if (latestChromeMode is ReaderChromeMode.Controls) {
+                                        lastControlsDismissUptimeMs = SystemClock.uptimeMillis()
                                         chromeMode = latestChromeMode.reduce(ChromeEvent.DismissControls)
                                     }
                                 }
