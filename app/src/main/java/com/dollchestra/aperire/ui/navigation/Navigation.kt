@@ -282,15 +282,15 @@ fun AperireNavigation(
 
     val navigateTo: (AperireRoute) -> Unit = remember(navigator, coverFlightCoordinator) {
         { route ->
-            val sourceRect = if (route is ReaderRoute) {
-                coverFlightCoordinator.resolveSourceRect(route.bookId)
+            val source = if (route is ReaderRoute) {
+                coverFlightCoordinator.resolveSource(route.bookId)
             } else {
                 null
             }
             navigator.navigateTo(
                 route = route,
                 context = currentTransitionContext,
-                coverSourceRect = sourceRect,
+                coverSource = source,
             )
         }
     }
@@ -589,9 +589,11 @@ fun AperireNavigation(
     val bookOpenFlight = if (activeCoverBookId != null && flightSnapshot != null && navigator.isBookOpen3DFlight) {
         remember(activeCoverBookId, effectiveStageSize, skeuomorphicCover) {
             val stageBounds = Rect(0f, 0f, effectiveStageSize.width.toFloat(), effectiveStageSize.height.toFloat())
-            val initialSource = navigator.activeCoverSourceRectSnapshot
-                ?: stageBounds.scaleCentered(BookCoverTransitionDefaults.FALLBACK_SOURCE_SCALE)
             val startedOpening = navigator.isCoverOpening
+            val snapshot = navigator.activeCoverSourceSnapshot
+            val resolvedSource = if (startedOpening) snapshot else coverFlightCoordinator.resolveSource(activeCoverBookId, snapshot)
+            val initialSource = resolvedSource
+                ?: CoverFlightSource(stageBounds.scaleCentered(BookCoverTransitionDefaults.FALLBACK_SOURCE_SCALE))
             val initialChapter = if (startedOpening) {
                 navigator.visibleRoute?.initialChapterIndex ?: flightSnapshot.readingProgressMap[activeCoverBookId]?.resumeChapterIndex
             } else {
@@ -599,16 +601,15 @@ fun AperireNavigation(
             }
             BookOpen3DFlight(
                 skeuomorphicCover = skeuomorphicCover,
-                hasPageBlock = skeuomorphicCover && coverFlightCoordinator.hasSourcePageBlock(activeCoverBookId),
                 sheetCount = { navigator.bookOpenSheetCount(activeCoverBookId, initialChapter) },
-                sourceRect = initialSource,
+                source = initialSource,
                 stageSize = effectiveStageSize,
                 expandProgress = { coverController.expandProgress },
                 resolveSource = {
                     if (startedOpening && navigator.isCoverOpening) {
                         initialSource
                     } else {
-                        coverFlightCoordinator.resolveSourceRect(activeCoverBookId, navigator.activeCoverSourceRectSnapshot)
+                        coverFlightCoordinator.resolveSource(activeCoverBookId, snapshot) ?: initialSource
                     }
                 },
             )
@@ -621,7 +622,11 @@ fun AperireNavigation(
             ActiveCoverTransition(
                 bookId = bookId,
                 baseAlphaProvider = {
-                    if (bookOpenFlight?.hasPageBlock == true) 0f else computeCoverSourceBaseAlpha(coverController.expandProgress)
+                    if (bookOpenFlight?.hasPageBlock == true && bookOpenFlight.source.sprite == null) {
+                        0f
+                    } else {
+                        computeCoverSourceBaseAlpha(coverController.expandProgress)
+                    }
                 },
                 hideSourceFaceProvider = { navigator.isCoverFlightActive },
             )
@@ -868,7 +873,7 @@ private fun CoverFlightHost(
             coverBitmap = flightCoverBitmap,
             skeuomorphicCover = skeuomorphicCover,
             coordinator = coordinator,
-            fallbackSourceRect = navigator.activeCoverSourceRectSnapshot,
+            fallbackSourceRect = navigator.activeCoverSourceSnapshot?.rect,
             freezeSourceRect = navigator.isCoverOpening,
             stageSize = stageSize,
             expandProgressProvider = { coverController.expandProgress },
@@ -1014,7 +1019,7 @@ internal class NavigationState(
 
     val isReaderInCoverHost: Boolean get() = trackMeta.isCoverHost
 
-    var activeCoverSourceRectSnapshot: Rect? by mutableStateOf(null)
+    var activeCoverSourceSnapshot: CoverFlightSource? by mutableStateOf(null)
         private set
 
     private var activeReaderBookIdOverride: Long? = null
@@ -1157,7 +1162,7 @@ internal class NavigationState(
 
     fun cleanupReaderRoute(readerRoute: ReaderRoute) {
         if (visibleRoute != readerRoute) return
-        activeCoverSourceRectSnapshot = null
+        activeCoverSourceSnapshot = null
         activeReaderBookIdOverride = null
         readerBackStack.remove(readerRoute)
         transitionReaderStage(ReaderStageState.Closed)
@@ -1175,7 +1180,7 @@ internal class NavigationState(
             onActiveReaderBookIdChanged(activeBookId)
         }
         if (activeBookId != currentRoute.bookId && isReaderInCoverHost) {
-            activeCoverSourceRectSnapshot = null
+            activeCoverSourceSnapshot = null
             coverController.snapClosed()
             when (val current = readerStageState) {
                 is ReaderStageState.Cover -> {
@@ -1230,7 +1235,7 @@ internal class NavigationState(
     fun openReader(
         route: ReaderRoute,
         context: StageTransitionContext,
-        coverSourceRect: Rect? = null,
+        coverSource: CoverFlightSource? = null,
     ) {
         coverController.snapClosed()
         stageController.completePendingCloseNow()
@@ -1242,7 +1247,7 @@ internal class NavigationState(
         visibleRoute?.let(::cleanupReaderRoute)
 
         val useCoverPageHost = route.isOpeningAsCover && regularBackStack.size == 1
-        val useBookOpen3DHost = !useCoverPageHost && coverSourceRect != null
+        val useBookOpen3DHost = !useCoverPageHost && coverSource != null
         val useCoverHost = useCoverPageHost || useBookOpen3DHost
         val flightStyle = if (useBookOpen3DHost) CoverFlightStyle.BookOpen3D else CoverFlightStyle.CoverPage
         val nextId = trackMeta.nextSessionId
@@ -1250,7 +1255,7 @@ internal class NavigationState(
         readerBackStack.clear()
         readerBackStack.add(sessionRoute)
 
-        activeCoverSourceRectSnapshot = if (useCoverHost) coverSourceRect else null
+        activeCoverSourceSnapshot = if (useCoverHost) coverSource else null
         activeReaderBookIdOverride = sessionRoute.bookId
         onActiveReaderBookIdChanged(sessionRoute.bookId)
 
@@ -1327,11 +1332,11 @@ internal class NavigationState(
     fun navigateTo(
         route: AperireRoute,
         context: StageTransitionContext,
-        coverSourceRect: Rect? = null,
+        coverSource: CoverFlightSource? = null,
     ) {
         stageController.completePendingCloseNow()
         when (route) {
-            is ReaderRoute -> openReader(route, context, coverSourceRect)
+            is ReaderRoute -> openReader(route, context, coverSource)
             is RegularRoute -> pushRegularRoute(route, context)
         }
     }

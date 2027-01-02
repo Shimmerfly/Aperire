@@ -110,6 +110,12 @@ internal data class RoamSpriteConfig(
     val unknownTitle: String,
     val surfaceBrightArgb: Int,
 ) {
+    val pageDepthPx = if (skeuomorphic) PageBlockDepth.value * density else 0f
+    val faceSize = IntSize(
+        (spriteWidthPx - pageDepthPx).roundToInt().coerceAtLeast(1),
+        (spriteHeightPx - pageDepthPx).roundToInt().coerceAtLeast(1),
+    )
+
     companion object {
         fun create(
             worldUnitPx: Float,
@@ -387,9 +393,8 @@ internal class RoamCoverSpriteCache(
         val totalW = config.spriteWidthPx
         val totalH = config.spriteHeightPx
         val density = Density(config.density, config.fontScale)
-        val pageDepthPx = if (config.skeuomorphic) with(density) { PageBlockDepth.toPx() } else 0f
-        val faceW = (totalW - pageDepthPx).roundToInt().coerceAtLeast(1)
-        val faceH = (totalH - pageDepthPx).roundToInt().coerceAtLeast(1)
+        val faceW = config.faceSize.width
+        val faceH = config.faceSize.height
 
         val decodedCover = decodeCoverBitmapIfAvailable(book.coverPath, faceW, faceH)
         val softwareBitmap = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
@@ -408,7 +413,7 @@ internal class RoamCoverSpriteCache(
             size = Size(totalW.toFloat(), totalH.toFloat()),
         ) {
             if (config.skeuomorphic) {
-                drawBakedPageBlock(isDark = config.isDark, depthPx = pageDepthPx)
+                drawBakedPageBlock(isDark = config.isDark, depthPx = config.pageDepthPx)
             }
 
             val faceSize = Size(faceW.toFloat(), faceH.toFloat())

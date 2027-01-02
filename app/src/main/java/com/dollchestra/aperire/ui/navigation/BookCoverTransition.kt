@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.reader.CurlGeometry
@@ -348,6 +349,31 @@ internal fun rememberCoverTransitionController(
     }
 }
 
+internal data class CoverFlightSprite(
+    val size: IntSize,
+    val faceSize: IntSize,
+    val image: ImageBitmap?,
+)
+
+internal data class CoverFlightSource(
+    val rect: Rect,
+    val hasPageBlock: Boolean = false,
+    val rotationZ: Float = 0f,
+    val sprite: CoverFlightSprite? = null,
+) {
+    // 普通锚点只包含封面，漫游贴图还包含右侧和底部的书芯。
+    val faceRect: Rect = if (sprite == null || !hasPageBlock) {
+        rect
+    } else {
+        Rect(
+            left = rect.left,
+            top = rect.top,
+            right = rect.left + rect.width * sprite.faceSize.width / sprite.size.width,
+            bottom = rect.top + rect.height * sprite.faceSize.height / sprite.size.height,
+        )
+    }
+}
+
 internal class CoverAnchorEntry(
     val bookId: Long,
     val hasPageBlock: Boolean,
@@ -362,12 +388,12 @@ internal class CoverAnchorEntry(
 class CoverFlightCoordinator {
     var stageRootCoordinates: LayoutCoordinates? = null
     private val sourceAnchors = LinkedHashMap<Any, CoverAnchorEntry>()
-    private val dynamicSourceProviders = LinkedHashMap<Any, (Long) -> Rect?>()
+    private val dynamicSourceProviders = LinkedHashMap<Any, (Long) -> CoverFlightSource?>()
     private var targetCoverAnchor: Pair<Long, LayoutCoordinates>? = null
 
-    fun registerDynamicSourceProvider(
+    internal fun registerDynamicSourceProvider(
         token: Any,
-        provider: (Long) -> Rect?,
+        provider: (Long) -> CoverFlightSource?,
     ) {
         dynamicSourceProviders[token] = provider
     }
@@ -412,27 +438,27 @@ class CoverFlightCoordinator {
         return current.first == bookId && current.second.isAttached
     }
 
-    internal fun hasSourcePageBlock(bookId: Long): Boolean =
-        sourceAnchors.values.any { it.bookId == bookId && it.hasPageBlock && it.coordinates.isAttached && it.isVisibleProvider() }
+    fun resolveSourceRect(bookId: Long, fallbackSourceRect: Rect? = null): Rect? =
+        resolveSource(bookId, fallbackSourceRect?.let { CoverFlightSource(it) })?.rect
 
-    fun resolveSourceRect(bookId: Long, fallbackSourceRect: Rect? = null): Rect? {
+    internal fun resolveSource(bookId: Long, fallbackSource: CoverFlightSource? = null): CoverFlightSource? {
         for (provider in dynamicSourceProviders.values) {
-            val rect = provider(bookId)
-            if (rect != null && rect.width > 0f && rect.height > 0f) return rect
+            val source = provider(bookId) ?: continue
+            if (!source.rect.isEmpty) return source
         }
-        val root = stageRootCoordinates ?: return fallbackSourceRect
-        if (!root.isAttached) return fallbackSourceRect
-        var bestVisible: Rect? = null
-        var fallback = fallbackSourceRect
+        val root = stageRootCoordinates ?: return fallbackSource
+        if (!root.isAttached) return fallbackSource
+        var bestVisible: CoverFlightSource? = null
+        var fallback = fallbackSource
         for (entry in sourceAnchors.values) {
             if (entry.bookId != bookId) continue
             val coords = entry.coordinates
             if (!coords.isAttached) continue
             val rect = resolveUnrotatedRectInRoot(root, coords) ?: continue
             if (entry.isVisibleProvider()) {
-                bestVisible = rect
+                bestVisible = CoverFlightSource(rect, entry.hasPageBlock)
             } else if (fallback == null) {
-                fallback = rect
+                fallback = CoverFlightSource(rect, entry.hasPageBlock)
             }
         }
         return bestVisible ?: fallback
@@ -601,24 +627,24 @@ internal fun CoverFlightOverlay(
 @Stable
 internal class BookOpen3DFlight(
     val skeuomorphicCover: Boolean,
-    val hasPageBlock: Boolean,
     val sheetCount: () -> Int,
-    val sourceRect: Rect,
+    val source: CoverFlightSource,
     stageSize: IntSize,
     expandProgress: () -> Float,
-    resolveSource: () -> Rect?,
+    resolveSource: () -> CoverFlightSource,
 ) {
     val shape = bookCoverShape(skeuomorphicCover)
+    val hasPageBlock = skeuomorphicCover && source.hasPageBlock
     val frame by derivedStateOf {
-        computeBookOpen3DFrame(expandProgress(), resolveSource() ?: sourceRect, stageSize)
+        computeBookOpen3DFrame(expandProgress(), resolveSource(), stageSize)
     }
 }
 
 internal data class BookOpen3DFrame(
-    val sourceRect: Rect,
+    val source: CoverFlightSource,
+    val rotationZ: Float,
+    val bookBounds: Rect,
     val rectProgress: Float,
-    val left: Float,
-    val top: Float,
     val width: Float,
     val height: Float,
     val rotationY: Float,
@@ -629,7 +655,10 @@ internal data class BookOpen3DFrame(
     val shadowOffsetFraction: Float,
     val spineAlpha: Float,
     val scrimAlpha: Float,
-)
+) {
+    val left: Float get() = bookBounds.left
+    val top: Float get() = bookBounds.top
+}
 
 internal fun computeCoverCropCompensation(
     frameWidth: Float,
@@ -649,9 +678,10 @@ internal fun computeCoverCropCompensation(
 
 internal fun computeBookOpen3DFrame(
     expandProgress: Float,
-    sourceRect: Rect,
+    source: CoverFlightSource,
     stageSize: IntSize,
 ): BookOpen3DFrame {
+    val sourceRect = source.faceRect
     val p = expandProgress.coerceIn(0f, 1f)
     val targetW = stageSize.width.toFloat().coerceAtLeast(1f)
     val targetH = stageSize.height.toFloat().coerceAtLeast(1f)
@@ -676,11 +706,13 @@ internal fun computeBookOpen3DFrame(
     val shadowStrength = 4f * frontTurnRatio * (1f - frontTurnRatio)
     val shadowOffset = cos(frontTurnRatio * (Math.PI / 2)).toFloat()
 
+    val left = lerp(sourceRect.left, 0f, p)
+    val top = lerp(sourceRect.top, 0f, p)
     return BookOpen3DFrame(
-        sourceRect = sourceRect,
+        source = source,
+        rotationZ = source.rotationZ * (1f - p) * (1f - p),
+        bookBounds = Rect(left, top, lerp(source.rect.right, targetW, p), lerp(source.rect.bottom, targetH, p)),
         rectProgress = p,
-        left = lerp(sourceRect.left, 0f, p),
-        top = lerp(sourceRect.top, 0f, p),
         width = lerp(sourceRect.width, targetW, p).coerceAtLeast(1f),
         height = lerp(sourceRect.height, targetH, p).coerceAtLeast(1f),
         rotationY = rotationY,
@@ -694,6 +726,17 @@ internal fun computeBookOpen3DFrame(
     )
 }
 
+// 在舞台坐标系中绕整本书的中心旋转，封面绕书脊的 Y 轴翻转保留在内层。
+private fun Modifier.bookTilt(flight: BookOpen3DFlight): Modifier {
+    if (flight.source.rotationZ == 0f) return this
+    return graphicsLayer {
+        val frame = flight.frame
+        val center = frame.bookBounds.center
+        transformOrigin = TransformOrigin(center.x / size.width.coerceAtLeast(1f), center.y / size.height.coerceAtLeast(1f))
+        rotationZ = frame.rotationZ
+    }
+}
+
 @Composable
 internal fun BookOpen3DBackdrop(
     flight: BookOpen3DFlight,
@@ -702,24 +745,28 @@ internal fun BookOpen3DBackdrop(
     Box(
         modifier = modifier.fillMaxSize().drawBehind {
             drawRect(Color.Black, alpha = flight.frame.scrimAlpha)
-        },
+        }.bookTilt(flight),
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         if (flight.hasPageBlock) {
-            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val width = with(LocalDensity.current) { flight.sourceRect.width.toDp() } + PageBlockDepth
-            val height = with(LocalDensity.current) { flight.sourceRect.height.toDp() } + PageBlockDepth
+            val sprite = flight.source.sprite
+            val isRtl = sprite == null && LocalLayoutDirection.current == LayoutDirection.Rtl
+            val blockSize = with(LocalDensity.current) {
+                val depth = PageBlockDepth.toPx()
+                val face = flight.source.faceRect
+                (sprite?.size?.toSize() ?: Size(face.width + depth, face.height + depth)).toDpSize()
+            }
             Box(
                 modifier = Modifier
-                    .size(width, height)
+                    .size(blockSize)
                     .graphicsLayer {
                         val frame = flight.frame
-                        val depth = PageBlockDepth.toPx() * (1f - frame.rectProgress)
+                        val depth = if (sprite == null) PageBlockDepth.toPx() * (1f - frame.rectProgress) else 0f
                         transformOrigin = TransformOrigin(0f, 0f)
                         translationX = if (isRtl) frame.left - depth else frame.left
                         translationY = frame.top
-                        scaleX = (frame.width + depth) / size.width
-                        scaleY = (frame.height + depth) / size.height
+                        scaleX = (frame.bookBounds.width + depth) / size.width
+                        scaleY = (frame.bookBounds.height + depth) / size.height
                         alpha = 1f - frame.rectProgress
                     }
                     .pageBlock(isDark = MaterialTheme.colorScheme.isDark),
@@ -730,7 +777,7 @@ internal fun BookOpen3DBackdrop(
 
 internal fun Modifier.bookOpen3DPage(flight: BookOpen3DFlight?): Modifier {
     if (flight == null) return this
-    return graphicsLayer {
+    return bookTilt(flight).graphicsLayer {
         applyBookFrame(flight.frame, flight.shape, isLeaf = false)
     }.drawWithCache {
         val spineWidth = size.width * BookCoverTransitionDefaults.BOOK_OPEN_SPINE_CREASE_WIDTH_FRACTION
@@ -762,9 +809,12 @@ private fun GraphicsLayerScope.applyBookFrame(
         cameraDistance = BookCoverTransitionDefaults.BOOK_OPEN_CAMERA_DISTANCE_FACTOR * density
         alpha = frame.coverLeafAlpha
     }
+    val source = frame.source
+    val spriteScale = source.sprite?.let { source.rect.width / it.size.width } ?: 1f
     shape = resolveScaledCoverCornerShape(
         baseShape = baseShape,
-        sourceSize = frame.sourceRect.size,
+        sourceSize = source.faceRect.size,
+        radiusScale = spriteScale,
         density = this,
         expandProgress = frame.rectProgress,
         scaleX = scaleX,
@@ -787,12 +837,13 @@ internal fun BookOpen3DFlightOverlay(
     }
     // 程序化封面按书架原尺寸排版，保留小尺寸下的字形和换行。
     val leafSize = if (coverBitmap == null) {
-        with(LocalDensity.current) { Modifier.size(flight.sourceRect.width.toDp(), flight.sourceRect.height.toDp()) }
+        val faceSize = flight.source.sprite?.faceSize?.toSize() ?: flight.source.faceRect.size
+        with(LocalDensity.current) { Modifier.size(faceSize.toDpSize()) }
     } else {
         Modifier.fillMaxSize()
     }
     Box(
-        modifier = modifier.fillMaxSize().turningBookSheets(flight, pageBackgroundColor),
+        modifier = modifier.fillMaxSize().bookTilt(flight).turningBookSheets(flight, pageBackgroundColor),
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
         Box(
@@ -803,24 +854,41 @@ internal fun BookOpen3DFlightOverlay(
                     .fillMaxSize()
                     .graphicsLayer { alpha = if (flight.frame.isBackFace) 0f else 1f }
                     .background(MaterialTheme.colorScheme.surfaceBright)
+                    .shelfCoverFace(flight, artworkReady = coverBitmap != null || (book != null && book.coverPath.isNullOrBlank()))
                     .coverLighting(flight.shape, coverCutEdgeColor(MaterialTheme.colorScheme.isDark), flight.skeuomorphicCover) {
                         flight.frame.rotationY / BookCoverTransitionDefaults.BOOK_OPEN_BACKFACE_THRESHOLD_DEG
                     },
             ) {
                 CoverFlightArtworkContent(bookId, book, coverBitmap, flight)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = flight.frame.coverShadeAlpha }
-                        .background(Color.Black),
-                )
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = flight.frame.coverShadeAlpha }
+                    .background(Color.Black),
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = if (flight.frame.isBackFace) 1f else 0f }
                     .background(backFaceColor),
             )
+        }
+    }
+}
+
+private fun Modifier.shelfCoverFace(flight: BookOpen3DFlight, artworkReady: Boolean): Modifier {
+    val sprite = flight.source.sprite ?: return this
+    val image = sprite.image ?: return this
+    return drawWithCache {
+        val destination = IntSize(size.width.toInt(), size.height.toInt())
+        onDrawWithContent {
+            val frame = flight.frame
+            val alpha = if (artworkReady) computeCoverSourceBaseAlpha(frame.rectProgress) else 1f
+            if (alpha < 1f) drawContent()
+            if (alpha > 0f) {
+                drawImage(image, srcSize = sprite.faceSize, dstSize = destination, alpha = alpha)
+            }
         }
     }
 }
@@ -1155,8 +1223,9 @@ internal fun resolveScaledCoverCornerShape(
     expandProgress: Float,
     scaleX: Float,
     scaleY: Float,
+    radiusScale: Float = 1f,
 ): ScaledCoverCornerShape? {
-    val factor = computeCoverCornerFactor(expandProgress)
+    val factor = computeCoverCornerFactor(expandProgress) * radiusScale
     if (factor <= 0f) return null
 
     val topStartPx = baseShape.topStart.toPx(sourceSize, density) * factor

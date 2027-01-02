@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -133,6 +134,8 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import com.dollchestra.aperire.ui.designsystem.theme.rememberThrottledAmbientClock
+import com.dollchestra.aperire.ui.navigation.CoverFlightSource
+import com.dollchestra.aperire.ui.navigation.CoverFlightSprite
 import com.dollchestra.aperire.ui.navigation.LocalActiveCoverTransition
 import com.dollchestra.aperire.ui.navigation.LocalCoverAnchorVisibleProvider
 import com.dollchestra.aperire.ui.navigation.LocalCoverFlightCoordinator
@@ -162,6 +165,8 @@ private const val MULTI_TO_SINGLE_FLING_GRACE_MS = 80L
 private const val CENTER_FOCUS_MAX_SCALE = 1.032f
 private const val EDGE_FOCUS_MIN_SCALE = 0.972f
 private const val SPOTLIGHT_EXTRA_SCALE = 1.07f
+private const val MIN_SPOTLIGHT_BOOST = 0.005f
+private const val MIN_SLOT_ROTATION_DEG = 0.01f
 private const val PRESSED_SLOT_SCALE = 0.955f
 private const val SHUFFLE_STAGGER_MIN_SCALE = 0.86f
 private const val SPOTLIGHT_CARD_BOTTOM_PADDING_DP = 28
@@ -340,14 +345,16 @@ fun BookshelfRoamCanvas(
     val canvasCoordsRef = remember { RoamCoordinatesRef() }
     val coverFlightCoordinator = LocalCoverFlightCoordinator.current
     val coverAnchorVisibleProvider = LocalCoverAnchorVisibleProvider.current
-    DisposableEffect(coverFlightCoordinator, roamState, renderCache, canvasCoordsRef, coverAnchorVisibleProvider) {
+    DisposableEffect(coverFlightCoordinator, roamState, spriteConfig, spriteCache, coverAnchorVisibleProvider) {
         val token = Any()
         coverFlightCoordinator?.registerDynamicSourceProvider(token) { bookId ->
             if (!coverAnchorVisibleProvider()) return@registerDynamicSourceProvider null
-            resolveRoamCoverFlightSourceRect(
+            resolveRoamCoverFlightSource(
                 bookId = bookId,
                 coordinator = coverFlightCoordinator,
                 canvasCoordinates = canvasCoordsRef.coordinates,
+                spriteConfig = spriteConfig,
+                spriteCache = spriteCache,
                 spatialField = currentSpatialField,
                 roamState = roamState,
                 viewportSize = currentViewportSize,
@@ -836,7 +843,7 @@ private fun collectVisibleSlotDraws(
         for (i in 0 until bucket.size) {
             val slot = bucket[i]
             bufferedBookIds.add(slot.book.id)
-            val isSpotlight = slot.stableSlotKey == spotlightKey && spotlightBoost > 0.005f
+            val isSpotlight = slot.stableSlotKey == spotlightKey && spotlightBoost > MIN_SPOTLIGHT_BOOST
             val isTransitioning = slot.stableSlotKey == transitioningSlotKey
             val item = renderCache.obtainDrawItem(drawPoolIdx++)
             val visible = computeSlotScreenDraw(
@@ -1117,7 +1124,7 @@ private fun computeSlotScreenDraw(
     val drawW = baseWidthPx * finalScale
     val drawH = baseHeightPx * finalScale
 
-    val tiltDamp = if (isTransitioning) 0f else (1f - spotlightBoost * 0.85f)
+    val tiltDamp = 1f - spotlightBoost * 0.85f
     val rotationDeg = slot.rotationDegrees * tiltDamp
 
     // 旋转与阴影外扩后的保守屏幕包围盒用于快速视锥裁剪与顶缘溶解区判定。
@@ -1136,7 +1143,7 @@ private fun computeSlotScreenDraw(
     out.screenCenterY = screenCenterY
     out.drawWidthPx = drawW
     out.drawHeightPx = drawH
-    out.rotationDeg = rotationDeg
+    out.rotationDeg = if (abs(rotationDeg) > MIN_SLOT_ROTATION_DEG) rotationDeg else 0f
     out.spotlightBoost = spotlightBoost
     out.isTransitioning = isTransitioning
     out.minScreenY = minY
@@ -1171,7 +1178,7 @@ private fun drawSingleBookSlot(
 
     native.save()
     native.translate(item.screenCenterX, item.screenCenterY)
-    if (abs(item.rotationDeg) > 0.01f) {
+    if (item.rotationDeg != 0f) {
         native.rotate(item.rotationDeg)
     }
 
@@ -1480,16 +1487,18 @@ private fun resolvePrimarySlotKeyForBook(
 }
 
 @Suppress("LongParameterList")
-private fun resolveRoamCoverFlightSourceRect(
+private fun resolveRoamCoverFlightSource(
     bookId: Long,
     coordinator: com.dollchestra.aperire.ui.navigation.CoverFlightCoordinator,
     canvasCoordinates: LayoutCoordinates?,
+    spriteConfig: RoamSpriteConfig,
+    spriteCache: RoamCoverSpriteCache,
     spatialField: RoamSpatialField,
     roamState: BookshelfRoamState,
     viewportSize: IntSize,
     worldUnitPx: Float,
     renderCache: RoamDrawEngineCache,
-): Rect? {
+): CoverFlightSource? {
     val root = coordinator.stageRootCoordinates ?: return null
     val canvasCoords = canvasCoordinates ?: return null
     if (!root.isAttached || !canvasCoords.isAttached) return null
@@ -1511,26 +1520,14 @@ private fun resolveRoamCoverFlightSourceRect(
     )
     if (targetKey == ROAM_NO_SLOT_KEY) return null
 
-    var targetSlot: RoamBookSlot? = null
-    for (b in 0 until renderCache.orderedBuckets.size) {
-        val bucket = renderCache.orderedBuckets[b]
-        for (i in 0 until bucket.size) {
-            val slot = bucket[i]
-            if (slot.stableSlotKey == targetKey) {
-                targetSlot = slot
-                break
-            }
-        }
-        if (targetSlot != null) break
-    }
-    val slot = targetSlot ?: return null
-
+    val slot = findSlotByKey(renderCache, targetKey) ?: return null
+    val isSpotlight = targetKey == roamState.spotlightVisualSlotKey && roamState.spotlightBoostProgress > MIN_SPOTLIGHT_BOOST
     val halfViewW = viewportSize.width * 0.5f
     val halfViewH = viewportSize.height * 0.5f
     val halfDiagPx = max(1f, hypot(halfViewW, halfViewH))
     val scaledUnitPx = worldUnitPx * zoom
     val probe = RoamComputedSlotDraw()
-    computeSlotScreenDraw(
+    val visible = computeSlotScreenDraw(
         out = probe,
         slot = slot,
         camX = camX,
@@ -1544,17 +1541,27 @@ private fun resolveRoamCoverFlightSourceRect(
         viewportW = viewportSize.width.toFloat(),
         viewportH = viewportSize.height.toFloat(),
         wave = roamState.shuffleWaveProgress,
-        isPressed = false,
-        pressProgress = 0f,
-        spotlightBoost = 0f,
+        isPressed = targetKey == roamState.pressedSlotKey,
+        pressProgress = roamState.pressFeedbackProgress,
+        spotlightBoost = if (isSpotlight) roamState.spotlightBoostProgress else 0f,
         isTransitioning = true,
     )
+    if (!visible) return null
     val canvasOriginInRoot = root.localPositionOf(canvasCoords, Offset.Zero)
     val halfW = probe.drawWidthPx * 0.5f
     val halfH = probe.drawHeightPx * 0.5f
     val left = canvasOriginInRoot.x + probe.screenCenterX - halfW
     val top = canvasOriginInRoot.y + probe.screenCenterY - halfH
-    return Rect(left, top, left + probe.drawWidthPx, top + probe.drawHeightPx)
+    return CoverFlightSource(
+        rect = Rect(left, top, left + probe.drawWidthPx, top + probe.drawHeightPx),
+        hasPageBlock = spriteConfig.skeuomorphic,
+        rotationZ = probe.rotationDeg,
+        sprite = CoverFlightSprite(
+            size = IntSize(spriteConfig.spriteWidthPx, spriteConfig.spriteHeightPx),
+            faceSize = spriteConfig.faceSize,
+            image = spriteCache.getCached(slot.book)?.bitmap?.asImageBitmap(),
+        ),
+    )
 }
 
 private class RoamGestureTracker(

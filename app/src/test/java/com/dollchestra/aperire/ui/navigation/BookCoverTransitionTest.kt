@@ -200,9 +200,10 @@ class BookCoverTransitionTest {
     @Test
     fun `book open 3D keeps the reader inside the moving page and clears all shadows at fullscreen`() {
         val sourceRect = Rect(left = 60f, top = 240f, right = 360f, bottom = 680f)
+        val source = CoverFlightSource(sourceRect)
         val stageSize = IntSize(width = 1080, height = 2400)
 
-        val closed = computeBookOpen3DFrame(expandProgress = 0f, sourceRect = sourceRect, stageSize = stageSize)
+        val closed = computeBookOpen3DFrame(expandProgress = 0f, source = source, stageSize = stageSize)
         assertEquals(sourceRect.left, closed.left, 0.01f)
         assertEquals(sourceRect.width, closed.width, 0.01f)
         assertEquals(0f, closed.rotationY, 0.01f)
@@ -211,7 +212,7 @@ class BookCoverTransitionTest {
         assertEquals(0f, closed.scrimAlpha, 0f)
         assertEquals(0f, closed.castShadowAlpha, 0f)
 
-        val mid = computeBookOpen3DFrame(expandProgress = 0.5f, sourceRect = sourceRect, stageSize = stageSize)
+        val mid = computeBookOpen3DFrame(expandProgress = 0.5f, source = source, stageSize = stageSize)
         assertEquals(30f, mid.left, 0.01f)
         assertEquals(120f, mid.top, 0.01f)
         assertEquals(690f, mid.width, 0.01f)
@@ -220,7 +221,7 @@ class BookCoverTransitionTest {
         assertTrue(mid.castShadowAlpha > 0f)
         assertTrue(mid.scrimAlpha > 0f)
 
-        val opened = computeBookOpen3DFrame(expandProgress = 1f, sourceRect = sourceRect, stageSize = stageSize)
+        val opened = computeBookOpen3DFrame(expandProgress = 1f, source = source, stageSize = stageSize)
         assertEquals(0f, opened.left, 0.01f)
         assertEquals(stageSize.width.toFloat(), opened.width, 0.01f)
         assertEquals(stageSize.height.toFloat(), opened.height, 0.01f)
@@ -231,15 +232,42 @@ class BookCoverTransitionTest {
         assertEquals(0f, opened.castShadowAlpha, 0f)
         assertEquals(0f, opened.spineAlpha, 0f)
 
-        val nearOpen = computeBookOpen3DFrame(0.999f, sourceRect, stageSize)
+        val nearOpen = computeBookOpen3DFrame(0.999f, source, stageSize)
         assertTrue(nearOpen.scrimAlpha < 0.01f)
         assertTrue(nearOpen.spineAlpha < 0.01f)
         assertTrue(nearOpen.coverLeafAlpha < 0.01f)
     }
 
     @Test
+    fun `roam keeps the tilted sprite pivot while its page edges recede into the reader`() {
+        val stage = IntSize(1080, 2400)
+        val source = CoverFlightSource(
+            rect = Rect(40f, 120f, 490f, 756f),
+            hasPageBlock = true,
+            rotationZ = -3f,
+            sprite = CoverFlightSprite(IntSize(300, 424), IntSize(291, 415), image = null),
+        )
+        val closed = computeBookOpen3DFrame(0f, source, stage)
+        assertEquals(source.rect, closed.bookBounds)
+        assertEquals(-3f, closed.rotationZ, 0f)
+        assertEquals(436.5f, closed.width, 0.001f)
+        assertEquals(622.5f, closed.height, 0.001f)
+
+        var lastTilt = closed.rotationZ
+        for (step in 1..100) {
+            val progress = step / 100f
+            val frame = computeBookOpen3DFrame(progress, source, stage)
+            assertTrue(frame.rotationZ in lastTilt..0f)
+            lastTilt = frame.rotationZ
+            assertEquals(13.5f * (1f - progress), frame.bookBounds.width - frame.width, 0.001f)
+            assertEquals(13.5f * (1f - progress), frame.bookBounds.height - frame.height, 0.001f)
+        }
+        assertEquals(0f, lastTilt, 0f)
+    }
+
+    @Test
     fun `inner sheets separate behind the cover and settle in order at the spine`() {
-        val source = Rect(50f, 200f, 350f, 640f)
+        val source = CoverFlightSource(Rect(50f, 200f, 350f, 640f))
         val stage = IntSize(1080, 2400)
         val sheets = 0 until BookCoverTransitionDefaults.BOOK_OPEN_MAX_SHEETS
         for (step in 0..100) {

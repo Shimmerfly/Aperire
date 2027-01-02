@@ -178,7 +178,7 @@ class NavigationStateTest {
     @Test
     fun `reading past the cover closes at the actual depth and reopening retains it until pagination`() {
         val state = createHarness().state
-        val source = Rect(40f, 200f, 340f, 640f)
+        val source = CoverFlightSource(Rect(40f, 200f, 340f, 640f))
         val route = ReaderRoute(bookId = 7L, initialChapterIndex = 0, isOpeningAsCover = true)
         val page = ReaderUiState(
             book = Book(id = 7L, title = "Test", coverPath = "cover.jpg"),
@@ -645,11 +645,11 @@ class NavigationStateTest {
     @Test
     fun `openReader with source rect uses BookOpen3D style, stays across chapter changes, and supports predictive back`() {
         val state = createHarness().state
-        val sourceRect = Rect(left = 40f, top = 200f, right = 340f, bottom = 640f)
+        val source = CoverFlightSource(Rect(40f, 200f, 340f, 640f), rotationZ = -2f)
         state.openReader(
             route = ReaderRoute(bookId = 77L, initialChapterIndex = 5, isOpeningAsCover = false),
             context = defaultContext,
-            coverSourceRect = sourceRect,
+            coverSource = source,
         )
 
         val openingState = state.readerStageState as ReaderStageState.Cover
@@ -658,7 +658,7 @@ class NavigationStateTest {
         assertFalse(openingState.route.openedFromBookDetail)
         assertTrue(state.isBookOpen3DFlight)
         assertFalse(state.isCoverPagePresentation)
-        assertEquals(sourceRect, state.activeCoverSourceRectSnapshot)
+        assertEquals(source, state.activeCoverSourceSnapshot)
 
         drainStageFramesOnly()
         val activeState = state.readerStageState as ReaderStageState.Cover
