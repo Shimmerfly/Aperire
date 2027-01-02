@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -54,6 +56,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -354,6 +357,9 @@ fun AperireMenuActionGroup(
     }
 }
 
+private val SingleChoiceMenuItemTrailingSpacing = 12.dp
+private const val SINGLE_CHOICE_MENU_LABEL_MAX_LINES = 2
+
 @Composable
 fun <T> AperireSingleChoiceMenuGroup(
     options: List<T>,
@@ -377,22 +383,46 @@ fun <T> AperireSingleChoiceMenuGroup(
     ) {
         options.forEachIndexed { index, option ->
             val isSelected = option == selectedOption
+            val inlineTrailing: (@Composable () -> Unit)? = when {
+                leadingIcon != null && isSelected -> ({ MenuCheckIcon() })
+                optionTrailingContent != null -> ({ optionTrailingContent(option, isSelected) })
+                else -> null
+            }
             AperireSelectableMenuItem(
                 selected = isSelected,
                 onClick = {
                     dismiss()
                     onSelect(option)
                 },
-                text = { Text(labelProvider(option)) },
+                // M3 SelectableDropdownMenuItem does not weight its text slot, so long labels
+                // would starve trailingContent; compose label + trailing inside one weighted Row.
+                text = {
+                    if (inlineTrailing != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(SingleChoiceMenuItemTrailingSpacing),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = labelProvider(option),
+                                maxLines = SINGLE_CHOICE_MENU_LABEL_MAX_LINES,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            inlineTrailing()
+                        }
+                    } else {
+                        Text(
+                            text = labelProvider(option),
+                            maxLines = SINGLE_CHOICE_MENU_LABEL_MAX_LINES,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 shapes = MenuDefaults.itemShape(index = index, count = options.size),
                 leadingIcon = leadingIcon?.let { slot -> { slot(option) } },
                 selectedLeadingIcon = leadingIcon?.let { slot -> { slot(option) } },
-                trailingContent = when {
-                    leadingIcon != null && isSelected -> ({ MenuCheckIcon() })
-                    leadingIcon != null && optionTrailingContent == null -> ({ MenuCheckPlaceholder() })
-                    optionTrailingContent != null -> ({ optionTrailingContent(option, isSelected) })
-                    else -> null
-                },
+                trailingContent = null,
             )
         }
     }
@@ -441,11 +471,6 @@ fun AperireSelectableMenuItem(
 ) {
     val haptics = AperireHaptics.current
     val isInteractive = LocalPopoverInteractive.current
-    val resolvedLeadingIcon = leadingIcon ?: if (selectedLeadingIcon == null) {
-        { MenuCheckPlaceholder() }
-    } else {
-        null
-    }
     SelectableDropdownMenuItem(
         selected = selected,
         onClick = {
@@ -456,7 +481,7 @@ fun AperireSelectableMenuItem(
         text = text,
         shapes = shapes,
         modifier = modifier,
-        leadingIcon = resolvedLeadingIcon,
+        leadingIcon = leadingIcon,
         selectedLeadingIcon = selectedLeadingIcon ?: { MenuCheckIcon() },
         trailingContent = trailingContent,
         supportingText = supportingText,
@@ -487,11 +512,6 @@ fun AperireCheckableMenuItem(
 ) {
     val haptics = AperireHaptics.current
     val isInteractive = LocalPopoverInteractive.current
-    val resolvedLeadingIcon = leadingIcon ?: if (checkedLeadingIcon == null) {
-        { MenuCheckPlaceholder() }
-    } else {
-        null
-    }
     CheckableDropdownMenuItem(
         checked = checked,
         onCheckedChange = { next ->
@@ -502,7 +522,7 @@ fun AperireCheckableMenuItem(
         text = text,
         shapes = shapes,
         modifier = modifier.padding(vertical = AperireMenuDefaults.CheckableItemSpacing / 2),
-        leadingIcon = resolvedLeadingIcon,
+        leadingIcon = leadingIcon,
         checkedLeadingIcon = checkedLeadingIcon ?: { MenuCheckIcon() },
         trailingContent = trailingContent,
         supportingText = supportingText,

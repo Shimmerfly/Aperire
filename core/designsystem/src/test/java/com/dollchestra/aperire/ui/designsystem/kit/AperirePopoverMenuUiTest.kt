@@ -394,7 +394,7 @@ class AperirePopoverMenuUiTest {
     }
 
     @Test
-    fun singleChoiceMenuGroupAlignsSelectedAndUnselectedLabels() {
+    fun singleChoiceMenuGroupShiftsSelectedLabelRightForCheckIcon() {
         composeRule.setContent {
             AperireTheme {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
@@ -414,9 +414,108 @@ class AperirePopoverMenuUiTest {
         }
         composeRule.waitForIdle()
 
-        val selectedLeft = composeRule.onNodeWithText("Selected Option").fetchSemanticsNode().boundsInRoot.left
-        val unselectedLeft = composeRule.onNodeWithText("Unselected Option").fetchSemanticsNode().boundsInRoot.left
-        assertEquals(selectedLeft, unselectedLeft, 0.5f)
+        val selectedLeft = composeRule.onNodeWithText("Selected Option", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        val unselectedLeft = composeRule.onNodeWithText("Unselected Option", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        val expectedShiftPx = with(composeRule.density) { MenuDefaults.LeadingIconSize.toPx() }
+        assertTrue(
+            "Expected selectedLeft ($selectedLeft) > unselectedLeft ($unselectedLeft)",
+            selectedLeft > unselectedLeft,
+        )
+        assertEquals(expectedShiftPx, selectedLeft - unselectedLeft, 2f)
+    }
+
+    @Test
+    fun checkableMenuItemShiftsLabelRightWhenChecked() {
+        var checked by mutableStateOf(false)
+
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    AperirePopoverMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                    ) {
+                        AperireMenuGroup {
+                            AperireCheckableMenuItem(
+                                checked = checked,
+                                onCheckedChange = { checked = it },
+                                text = { Text("Toggle Item") },
+                                shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val uncheckedLeft = composeRule.onNodeWithText("Toggle Item", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        composeRule.onNodeWithText("Toggle Item").performClick()
+        composeRule.waitForIdle()
+
+        val checkedLeft = composeRule.onNodeWithText("Toggle Item", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        val expectedShiftPx = with(composeRule.density) { MenuDefaults.LeadingIconSize.toPx() }
+        assertTrue(checked)
+        assertTrue(
+            "Expected checkedLeft ($checkedLeft) > uncheckedLeft ($uncheckedLeft)",
+            checkedLeft > uncheckedLeft,
+        )
+        assertEquals(expectedShiftPx, checkedLeft - uncheckedLeft, 2f)
+    }
+
+    @Test
+    fun singleChoiceMenuGroupWithTrailingKeepsTrailingSingleLineAndRightAligned() {
+        val longTitle = "第一卷：相遇，相识，相知，相恋"
+        val shortTitle = "第二卷：相爱"
+
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    AperirePopoverMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        width = 268.dp,
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = listOf(longTitle, shortTitle),
+                            selectedOption = longTitle,
+                            onSelect = {},
+                            labelProvider = { it },
+                            optionTrailingContent = { option, _ ->
+                                val count = if (option == longTitle) "133 章" else "140 章"
+                                Text(
+                                    text = count,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val selectedTitleLeft = composeRule.onNodeWithText(longTitle, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        val unselectedTitleLeft = composeRule.onNodeWithText(shortTitle, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        assertTrue(
+            "Expected selectedTitleLeft ($selectedTitleLeft) > unselectedTitleLeft ($unselectedTitleLeft)",
+            selectedTitleLeft > unselectedTitleLeft,
+        )
+
+        val selectedCountBounds = composeRule.onNodeWithText("133 章", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val unselectedCountBounds = composeRule.onNodeWithText("140 章", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(unselectedCountBounds.right, selectedCountBounds.right, 2f)
+        assertEquals(unselectedCountBounds.height, selectedCountBounds.height, 2f)
     }
 
     @Test
