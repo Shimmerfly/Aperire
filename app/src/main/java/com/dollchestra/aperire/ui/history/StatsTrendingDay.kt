@@ -87,9 +87,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -116,10 +114,11 @@ private object StatsTrendingDayDefaults {
     val TickCollisionGap = 8.dp
     val CanopyEntranceDrop = 8.dp
     val AxisEntranceRise = 6.dp
-    val CanopyLeadDelay = 90.milliseconds
-    val CurtainGrowInterval = 110.milliseconds
-    const val CanopyRevealDurationMs = 720
-    const val CurtainGrowDurationMs = 1_450
+    const val RevealDurationMs = 1_450
+    const val CanopyVineStageEnd = 0.5f
+    const val CurtainRevealLead = 0.06f
+    const val CurtainStaggerSpan = 0.38f
+    const val CurtainGrowFraction = 1f - CurtainRevealLead - CurtainStaggerSpan
     const val ReferenceCanopyWidthDp = 360f
     const val MaxRacemeSpanHalfMediumDp = 38f
     const val MaxRacemeSpanHalfWideDp = 50f
@@ -151,68 +150,32 @@ internal fun StatsTrendingDaySection(
     val anchorEpochDay = summary.anchorEpochDay
     val isAnchorToday = summary.todayEpochDay <= 0L || anchorEpochDay == summary.todayEpochDay
     val todaySessions = summary.todaySessions
-    val initialActiveIdx = remember(anchorEpochDay, todaySessions) {
-        if (todaySessions.isNotEmpty()) todaySessions.lastIndex else -1
-    }
-    val initialCursorMinute = remember(anchorEpochDay, todaySessions, isAnchorToday) {
-        if (initialActiveIdx in todaySessions.indices) {
-            (todaySessions[initialActiveIdx].startMinute + todaySessions[initialActiveIdx].endMinute) * 0.5f
-        } else if (isAnchorToday) {
-            val now = LocalTime.now()
-            (now.hour * 60 + now.minute).toFloat()
-        } else {
-            MINUTES_PER_DAY * 0.5f
+    val initialActiveIdx = remember(anchorEpochDay) { if (todaySessions.isNotEmpty()) todaySessions.lastIndex else -1 }
+    val initialCursorMinute = remember(anchorEpochDay) {
+        when {
+            initialActiveIdx in todaySessions.indices -> {
+                (todaySessions[initialActiveIdx].startMinute + todaySessions[initialActiveIdx].endMinute) * 0.5f
+            }
+            isAnchorToday -> {
+                val now = LocalTime.now()
+                (now.hour * 60 + now.minute).toFloat()
+            }
+            else -> MINUTES_PER_DAY * 0.5f
         }
     }
-    val activeSessionIdxState = remember(anchorEpochDay, todaySessions) { mutableIntStateOf(initialActiveIdx) }
-    val cursorMinuteState = remember(anchorEpochDay, todaySessions) { mutableFloatStateOf(initialCursorMinute) }
-    var hasScrolledInitially by remember(anchorEpochDay, todaySessions.isNotEmpty()) { mutableStateOf(false) }
+    val activeSessionIdxState = remember(anchorEpochDay) { mutableIntStateOf(initialActiveIdx) }
+    val cursorMinuteState = remember(anchorEpochDay) { mutableFloatStateOf(initialCursorMinute) }
 
-    val canopyRevealAnim = remember(anchorEpochDay) { Animatable(0f) }
-    var animatedSessionCount by remember(anchorEpochDay) { mutableIntStateOf(0) }
-    val curtainGrowAnimatables = remember(anchorEpochDay, todaySessions.size) {
-        List(todaySessions.size) { idx ->
-            Animatable(if (idx < animatedSessionCount) 1f else 0f)
-        }
-    }
-    LaunchedEffect(anchorEpochDay, hasScrolledInitially, todaySessions.size) {
-        if (!hasScrolledInitially) return@LaunchedEffect
-        if (canopyRevealAnim.targetValue < 1f) {
-            launch {
-                canopyRevealAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = StatsTrendingDayDefaults.CanopyRevealDurationMs,
-                        easing = LinearEasing,
-                    ),
-                )
-            }
-        }
-        val startIdx = animatedSessionCount.coerceIn(0, curtainGrowAnimatables.size)
-        if (startIdx < curtainGrowAnimatables.size) {
-            val newIndices = (startIdx until curtainGrowAnimatables.size).sortedBy { idx ->
-                if (initialActiveIdx in todaySessions.indices) abs(idx - initialActiveIdx) else idx
-            }
-            newIndices.forEachIndexed { rank, idx ->
-                val anim = curtainGrowAnimatables[idx]
-                if (anim.targetValue < 1f) {
-                    launch {
-                        delay(
-                            StatsTrendingDayDefaults.CanopyLeadDelay +
-                                StatsTrendingDayDefaults.CurtainGrowInterval * rank,
-                        )
-                        anim.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(
-                                durationMillis = StatsTrendingDayDefaults.CurtainGrowDurationMs,
-                                easing = LinearEasing,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-        animatedSessionCount = curtainGrowAnimatables.size
+    // 唯一入场进度源：取消跨组件门闩与按会话拆分的延迟协程，所有生长阶段在 Draw 阶段纯函数派生。
+    val revealAnim = remember(anchorEpochDay) { Animatable(0f) }
+    LaunchedEffect(anchorEpochDay) {
+        revealAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = StatsTrendingDayDefaults.RevealDurationMs,
+                easing = LinearEasing,
+            ),
+        )
     }
 
     val selectionAnimatables = rememberSlotSelectionAnimatables(
@@ -355,21 +318,18 @@ internal fun StatsTrendingDaySection(
                 snapNonScrollCursorTo((snapped.session.startMinute + snapped.session.endMinute) * 0.5f)
             }
 
-            LaunchedEffect(todaySessions, canvasWidthPx, viewportWidthPx, isScrollable) {
-                if (!hasScrolledInitially && viewportWidthPx > 0f) {
-                    if (isScrollable) {
-                        val maxScroll = snapshotFlow { scrollState.maxValue }.first { it in 1 until Int.MAX_VALUE }
-                        val targetScroll = ((initialCursorMinute / MINUTES_PER_DAY) * maxScroll)
-                            .roundToInt()
-                            .coerceIn(0, maxScroll)
-                        scrollState.scrollTo(targetScroll)
-                    }
-                    hasScrolledInitially = true
+            LaunchedEffect(anchorEpochDay, isScrollable, viewportWidthPx) {
+                if (isScrollable && viewportWidthPx > 0f) {
+                    val maxScroll = snapshotFlow { scrollState.maxValue }.first { it in 1 until Int.MAX_VALUE }
+                    val targetScroll = ((initialCursorMinute / MINUTES_PER_DAY) * maxScroll)
+                        .roundToInt()
+                        .coerceIn(0, maxScroll)
+                    scrollState.scrollTo(targetScroll)
                 }
             }
 
-            LaunchedEffect(hasScrolledInitially, mapper, isScrollable) {
-                if (!hasScrolledInitially || !isScrollable) return@LaunchedEffect
+            LaunchedEffect(anchorEpochDay, mapper, isScrollable) {
+                if (!isScrollable) return@LaunchedEffect
                 snapshotFlow { scrollState.value to scrollState.maxValue }.collect { (scrollVal, maxScroll) ->
                     if (maxScroll <= 0 || maxScroll == Int.MAX_VALUE) return@collect
                     val minute = (scrollVal.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f) * MINUTES_PER_DAY
@@ -534,7 +494,7 @@ internal fun StatsTrendingDaySection(
                                 if (size.width <= 0f || size.height <= 0f) return@onDrawBehind
                                 val selectedIdx = activeSessionIdxState.intValue
                                 val cursorMinute = cursorMinuteState.floatValue
-                                val canopyReveal = canopyRevealAnim.value
+                                val reveal = revealAnim.value
                                 val cullMarginPx = 96.dp.toPx()
                                 val visibleLeftPx = if (isScrollable) {
                                     (scrollState.value.toFloat() - cullMarginPx).coerceAtLeast(0f)
@@ -555,7 +515,7 @@ internal fun StatsTrendingDaySection(
                                             return@forEachIndexed
                                         }
                                         val w = selectionAnimatables.getOrNull(idx)?.value ?: 0f
-                                        val g = curtainGrowAnimatables.getOrNull(idx)?.value ?: 1f
+                                        val g = curtainGrowProgress(reveal, idx, cache.curtains.size, initialActiveIdx)
                                         drawCachedSessionCurtain(curtain, cache, w, g, colors)
                                     }
                                 }
@@ -563,14 +523,14 @@ internal fun StatsTrendingDaySection(
                                 drawCachedCanopy(
                                     cache = cache,
                                     selectionAnimatables = selectionAnimatables,
-                                    curtainGrowAnimatables = curtainGrowAnimatables,
-                                    canopyReveal = canopyReveal,
+                                    reveal = reveal,
                                     focusX = mapper.minuteToX(initialCursorMinute),
                                     visibleLeftPx = visibleLeftPx,
                                     visibleRightPx = visibleRightPx,
                                     cursorMinute = cursorMinute,
                                     hasSessions = todaySessions.isNotEmpty(),
                                     isIdleSelected = selectedIdx == -1,
+                                    initialActiveIdx = initialActiveIdx,
                                     colors = colors,
                                 )
 
@@ -580,7 +540,7 @@ internal fun StatsTrendingDaySection(
                                     val reach = maxOf(curtain.cullReachPx, cullMarginPx)
                                     if (cx + reach >= visibleLeftPx && cx - reach <= visibleRightPx) {
                                         val w = selectionAnimatables.getOrNull(selectedIdx)?.value ?: 1f
-                                        val g = curtainGrowAnimatables.getOrNull(selectedIdx)?.value ?: 1f
+                                        val g = curtainGrowProgress(reveal, selectedIdx, cache.curtains.size, initialActiveIdx)
                                         drawCachedSessionCurtain(curtain, cache, w, g, colors)
                                     }
                                 }
@@ -588,9 +548,9 @@ internal fun StatsTrendingDaySection(
                                 drawCachedTimeAxis(
                                     cache = cache,
                                     selectionAnimatables = selectionAnimatables,
-                                    curtainGrowAnimatables = curtainGrowAnimatables,
-                                    canopyReveal = canopyReveal,
+                                    canopyReveal = reveal,
                                     activeSessionIdx = selectedIdx,
+                                    initialActiveIdx = initialActiveIdx,
                                     cursorMinute = cursorMinute,
                                     hasSessions = todaySessions.isNotEmpty(),
                                     axisCursorY = axisCursorY,
@@ -616,7 +576,7 @@ internal fun StatsTrendingDaySection(
                         .align(Alignment.Center)
                         .padding(horizontal = 24.dp)
                         .padding(top = 12.dp)
-                        .graphicsLayer { alpha = canopyRevealAnim.value.coerceIn(0f, 1f) },
+                        .graphicsLayer { alpha = botanicalStage(revealAnim.value, 0f, 0.3f) },
                 )
             }
         }
@@ -829,24 +789,24 @@ private fun createDayBotanicalColors(
 private fun DrawScope.drawCachedCanopy(
     cache: StatsTrendingDayCache,
     selectionAnimatables: List<Animatable<Float, *>>,
-    curtainGrowAnimatables: List<Animatable<Float, *>>,
-    canopyReveal: Float,
+    reveal: Float,
     focusX: Float,
     visibleLeftPx: Float,
     visibleRightPx: Float,
     cursorMinute: Float,
     hasSessions: Boolean,
     isIdleSelected: Boolean,
+    initialActiveIdx: Int,
     colors: DayBotanicalColors,
 ) {
-    val reveal = canopyReveal.coerceIn(0f, 1f)
-    if (reveal <= 0.01f) return
+    val p = reveal.coerceIn(0f, 1f)
+    if (p <= 0.01f) return
     val canopy = cache.canopy
     val strokes = cache.strokes
     val b = colors.botanical
-    val dropPx = (1f - easeOutCubic(reveal)) * StatsTrendingDayDefaults.CanopyEntranceDrop.toPx()
+    val dropPx = (1f - easeOutCubic(p)) * StatsTrendingDayDefaults.CanopyEntranceDrop.toPx()
     val maxReachX = maxOf(focusX, size.width - focusX).coerceAtLeast(1f)
-    val vineProgress = easeOutCubic(botanicalStage(reveal, 0f, 0.72f))
+    val vineProgress = easeOutCubic(botanicalStage(p, 0f, StatsTrendingDayDefaults.CanopyVineStageEnd))
     val vineLeft = (focusX - maxReachX * vineProgress).coerceAtLeast(0f)
     val vineRight = (focusX + maxReachX * vineProgress).coerceAtMost(size.width)
 
@@ -861,7 +821,7 @@ private fun DrawScope.drawCachedCanopy(
 
                 canopy.sessionSagPaths.forEachIndexed { idx, sagPath ->
                     val selW = selectionAnimatables.getOrNull(idx)?.value ?: 0f
-                    val growW = (curtainGrowAnimatables.getOrNull(idx)?.value ?: 1f).coerceIn(0f, 1f)
+                    val growW = curtainGrowProgress(p, idx, cache.curtains.size, initialActiveIdx)
                     val w = selW * growW
                     if (sagPath != null && w > StatsTrendingDayDefaults.SagHighlightThreshold) {
                         drawPath(sagPath, color = lerpColor(b.vinePrimary, colors.vineSelectedSag, w))
@@ -874,7 +834,7 @@ private fun DrawScope.drawCachedCanopy(
             if (tendril.origin.x < visibleLeftPx || tendril.origin.x > visibleRightPx) continue
             val distRatio = (abs(tendril.origin.x - focusX) / maxReachX).coerceIn(0f, 1f)
             val start = 0.22f + distRatio * 0.42f
-            val tg = botanicalStage(reveal, start, start + 0.36f)
+            val tg = botanicalStage(p, start, start + 0.36f)
             if (tg <= 0f) continue
             val tScale = easeOutBack(tg, 1.35f).coerceAtLeast(0.01f)
             val uncurl = tendril.curlSign * (1f - easeOutCubic(tg)) * 28f
@@ -890,7 +850,7 @@ private fun DrawScope.drawCachedCanopy(
             if (leaf.origin.x < visibleLeftPx || leaf.origin.x > visibleRightPx) continue
             val distRatio = (abs(leaf.origin.x - focusX) / maxReachX).coerceIn(0f, 1f)
             val start = 0.14f + distRatio * 0.42f
-            val lg = botanicalStage(reveal, start, start + 0.36f)
+            val lg = botanicalStage(p, start, start + 0.36f)
             if (lg <= 0f) continue
             val lScale = easeOutBack(lg, 1.25f).coerceAtLeast(0.01f)
             val lean = (if (leaf.origin.x >= focusX) 1f else -1f) * (1f - easeOutCubic(lg)) * 14f
@@ -911,7 +871,7 @@ private fun DrawScope.drawCachedCanopy(
         }
 
         if (hasSessions) {
-            val cursorReveal = easeOutBack(botanicalStage(reveal, 0.35f, 1f), 1.3f).coerceAtLeast(0f)
+            val cursorReveal = easeOutBack(botanicalStage(p, 0.35f, 1f), 1.3f).coerceAtLeast(0f)
             if (cursorReveal > 0.01f) {
                 val topCx = cache.mapper.minuteToX(cursorMinute)
                 val topPt = canopy.strandPrimary.sampleAtX(topCx).first
@@ -1170,9 +1130,9 @@ private fun DrawScope.drawCachedBlossom(
 private fun DrawScope.drawCachedTimeAxis(
     cache: StatsTrendingDayCache,
     selectionAnimatables: List<Animatable<Float, *>>,
-    curtainGrowAnimatables: List<Animatable<Float, *>>,
     canopyReveal: Float,
     activeSessionIdx: Int,
+    initialActiveIdx: Int,
     cursorMinute: Float,
     hasSessions: Boolean,
     axisCursorY: Float,
@@ -1244,7 +1204,7 @@ private fun DrawScope.drawCachedTimeAxis(
         for (i in mapper.sessionLayouts.indices) {
             val s = mapper.sessionLayouts[i]
             val w = selectionAnimatables.getOrNull(i)?.value ?: 0f
-            val grow = (curtainGrowAnimatables.getOrNull(i)?.value ?: 1f).coerceIn(0f, 1f)
+            val grow = curtainGrowProgress(reveal, i, cache.curtains.size, initialActiveIdx)
             if (grow <= 0.01f) continue
             val lineW = maxOf(StatsTrendingDayDefaults.SessionMinVisualWidth.toPx(), s.intervalPx) *
                 easeOutCubic(botanicalStage(grow, 0f, 0.45f))
@@ -1404,6 +1364,25 @@ private class StatsTrendingDayCache(
     val axisCursorGlowReadingBrush: Brush,
     val axisCursorGlowIdleBrush: Brush,
 )
+
+private fun curtainGrowProgress(
+    reveal: Float,
+    index: Int,
+    curtainCount: Int,
+    initialActiveIdx: Int,
+): Float {
+    if (curtainCount <= 0) return 1f
+    val d = StatsTrendingDayDefaults
+    val ratio = if (initialActiveIdx in 0 until curtainCount) {
+        val distance = abs(index - initialActiveIdx)
+        val maxDistance = maxOf(initialActiveIdx, curtainCount - 1 - initialActiveIdx).coerceAtLeast(1)
+        distance.toFloat() / maxDistance
+    } else {
+        index.toFloat() / curtainCount
+    }
+    val start = d.CurtainRevealLead + ratio * d.CurtainStaggerSpan
+    return botanicalStage(reveal, start, start + d.CurtainGrowFraction)
+}
 
 private fun buildStatsTrendingDayCache(
     mapper: DayTimelineMapper,

@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -127,26 +126,24 @@ fun ReadingStatsContent(
     onJumpToTimelineDate: ((Long) -> Unit)? = null,
 ) {
     var selectedPeriod by remember { mutableStateOf(StatsPeriod.Week) }
-    var contentPeriod by remember { mutableStateOf(StatsPeriod.Week) }
     var selectedRankDimension by rememberSaveable { mutableStateOf(StatsRankDimension.Books) }
-    var expandedCreatorKey by rememberSaveable(contentPeriod) { mutableStateOf<String?>(null) }
-    var expandedSeriesKey by rememberSaveable(contentPeriod) { mutableStateOf<String?>(null) }
+    var expandedCreatorKey by rememberSaveable(selectedPeriod) { mutableStateOf<String?>(null) }
+    var expandedSeriesKey by rememberSaveable(selectedPeriod) { mutableStateOf<String?>(null) }
     var pendingPurgeBook by remember { mutableStateOf<Book?>(null) }
     var bookListSheetState by remember { mutableStateOf<StatsBookListSheetState?>(null) }
-    val activeRankings = remember(summary, contentPeriod) { summary.rankingsFor(contentPeriod) }
-    val activeDistribution = remember(summary, contentPeriod) { summary.distributionFor(contentPeriod) }
+    val activeRankings = remember(summary, selectedPeriod) { summary.rankingsFor(selectedPeriod) }
+    val activeDistribution = remember(summary, selectedPeriod) { summary.distributionFor(selectedPeriod) }
     val today = remember(summary.todayEpochDay) {
         if (summary.todayEpochDay > 0L) LocalDate.ofEpochDay(summary.todayEpochDay) else LocalDate.now()
     }
     val booksInProgressSheetTitle = stringResource(R.string.stats_kpi_books_in_progress)
     val booksCompletedSheetTitle = stringResource(R.string.stats_kpi_books_completed)
     val rankingsSheetTitle = stringResource(R.string.stats_section_rankings)
-    val periodSubtitle = stringResource(contentPeriod.labelRes)
+    val periodSubtitle = stringResource(selectedPeriod.labelRes)
 
     val handleDrillDownToDay: (Long) -> Unit = { epochDay ->
         onSelectAnchorDate(LocalDate.ofEpochDay(epochDay))
         selectedPeriod = StatsPeriod.Day
-        contentPeriod = StatsPeriod.Day
     }
     val handleDrillDownToYear: (Int) -> Unit = { year ->
         val targetDate = resolveYearDrillDownAnchorDate(
@@ -156,7 +153,6 @@ fun ReadingStatsContent(
         )
         onSelectAnchorDate(targetDate)
         selectedPeriod = StatsPeriod.Year
-        contentPeriod = StatsPeriod.Year
     }
     val handleOpenInProgressBooks: () -> Unit = {
         val inProgress = activeRankings.inProgressBooks
@@ -182,14 +178,6 @@ fun ReadingStatsContent(
     }
 
     StatsRankCoverPreloadEffect(activeRankings = activeRankings)
-
-    // 按钮选中态在当帧提交，重画布与排行延后一个 VSync 帧切换，保证顶栏触控零停顿且连点自动跳帧。
-    LaunchedEffect(selectedPeriod) {
-        if (contentPeriod != selectedPeriod) {
-            withFrameNanos { }
-            contentPeriod = selectedPeriod
-        }
-    }
 
     val adaptiveLayout = currentAperireAdaptiveLayout()
 
@@ -234,7 +222,7 @@ fun ReadingStatsContent(
                 item(key = "stats_bento_overview") {
                     StatsBentoOverviewRow(
                         summary = summary,
-                        selectedPeriod = contentPeriod,
+                        selectedPeriod = selectedPeriod,
                         onOpenInProgressBooks = handleOpenInProgressBooks,
                         onOpenCompletedBooks = handleOpenBooksCompleted,
                         modifier = horizontalItemPadding,
@@ -244,7 +232,7 @@ fun ReadingStatsContent(
                 item(key = "stats_hero_kpi") {
                     StatsHeroCard(
                         summary = summary,
-                        selectedPeriod = contentPeriod,
+                        selectedPeriod = selectedPeriod,
                         modifier = horizontalItemPadding,
                     )
                 }
@@ -252,7 +240,7 @@ fun ReadingStatsContent(
                 item(key = "stats_books_overview") {
                     StatsBooksOverviewRow(
                         summary = summary,
-                        selectedPeriod = contentPeriod,
+                        selectedPeriod = selectedPeriod,
                         onOpenInProgressBooks = handleOpenInProgressBooks,
                         onOpenCompletedBooks = handleOpenBooksCompleted,
                         modifier = horizontalItemPadding.padding(top = 14.dp),
@@ -262,7 +250,7 @@ fun ReadingStatsContent(
 
             item(key = "stats_trending_section") {
                 StatsTrendingSection(
-                    selectedPeriod = contentPeriod,
+                    selectedPeriod = selectedPeriod,
                     summary = summary,
                     anchorDate = anchorDate,
                     onStepPeriod = onStepPeriod,
@@ -280,7 +268,7 @@ fun ReadingStatsContent(
             item(key = "stats_distribution_card") {
                 StatsDistributionCard(
                     distribution = activeDistribution,
-                    periodAccent = periodAccentFor(contentPeriod),
+                    periodAccent = periodAccentFor(selectedPeriod),
                     skeuomorphicCover = skeuomorphicCover,
                     onOpenBookDetail = onOpenBookDetail,
                     onRequestPurgeBook = { book -> pendingPurgeBook = book },
