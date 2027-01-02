@@ -123,6 +123,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
@@ -413,7 +414,7 @@ private fun BookshelfCategoryTitleDropdown(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(HoverStateLayerShape)
                 .clickable(role = Role.Button, onClick = hapticClick { onExpandedChange(!expanded) })
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         ) {

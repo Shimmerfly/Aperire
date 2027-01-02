@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -54,6 +55,7 @@ import androidx.compose.ui.util.lerp as lerpFloat
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
@@ -245,6 +247,7 @@ private fun ExpressiveCategoryDockItem(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .height(CategoryDockMetrics.Height)
+            .clip(HoverStateLayerShape)
             .selectable(
                 selected = isSelected,
                 role = Role.Tab,

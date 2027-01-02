@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,7 +58,7 @@ import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
@@ -786,7 +785,7 @@ fun AperireCollapsibleSectionHeader(
         modifier = modifier
             .fadeDuringSliderPeek()
             .fillMaxWidth()
-            .clip(ExpressiveShapes.medium)
+            .clip(HoverStateLayerShape)
             .semantics {
                 if (expanded) {
                     collapse {

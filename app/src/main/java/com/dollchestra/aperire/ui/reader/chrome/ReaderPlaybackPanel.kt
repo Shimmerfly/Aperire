@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -31,6 +32,7 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
 import kotlinx.coroutines.flow.StateFlow
@@ -161,6 +163,7 @@ internal fun <T : Enum<T>> ReaderPanelTabs(
             Tab(
                 selected = isSelected,
                 onClick = hapticClick { onSelect(tab) },
+                modifier = Modifier.clip(HoverStateLayerShape),
                 selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {

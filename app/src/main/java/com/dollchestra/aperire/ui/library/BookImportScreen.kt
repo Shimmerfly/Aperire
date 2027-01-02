@@ -142,6 +142,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireAnimateItem
@@ -1322,6 +1323,7 @@ private fun ImportFolderHeaderItem(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(IMPORT_LEADING_SLOT_SIZE)
+                    .clip(HoverStateLayerShape)
                     .clickable(
                         enabled = canToggle,
                         role = Role.Checkbox,

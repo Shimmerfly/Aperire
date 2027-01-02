@@ -128,6 +128,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.toHex
@@ -318,6 +319,7 @@ internal fun PageThemeSettingsContent(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
+                                    .clip(HoverStateLayerShape)
                                     .clickable {
                                         val newIndex = customThemes.size + 1
                                         val defaultName = resources.getString(
@@ -2272,6 +2274,7 @@ private fun ThemePresetCircleItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
+            .clip(HoverStateLayerShape)
             .clickable(onClick = onClick)
             .padding(4.dp)
     ) {

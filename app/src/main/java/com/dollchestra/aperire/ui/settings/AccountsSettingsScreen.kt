@@ -93,7 +93,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
@@ -1294,7 +1294,7 @@ private fun WebDavProtocolPrefixSelector(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(ExpressiveShapes.small)
+                    .clip(HoverStateLayerShape)
                     .clickable { onExpandedChange(!expanded) }
                     .padding(start = 6.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
             ) {

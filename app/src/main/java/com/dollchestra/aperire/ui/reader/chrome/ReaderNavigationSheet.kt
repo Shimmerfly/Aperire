@@ -64,6 +64,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDismissStyle
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSheetDismissAction
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
@@ -340,7 +341,7 @@ private fun ReaderNavigationTabBar(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(HoverStateLayerShape)
                             .clickable(
                                 role = Role.Tab,
                                 onClick = hapticClick { onTabChange(tab) },

@@ -45,6 +45,7 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
@@ -375,6 +376,7 @@ private fun CompactThemeSwatch(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier.widthIn(min = SWATCH_DIAMETER, max = 64.dp)
+            .clip(HoverStateLayerShape)
             .semantics { if (isSelected) selected = true }
             .clickable(onClick = onClick),
     ) {

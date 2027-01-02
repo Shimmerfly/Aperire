@@ -122,6 +122,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.fadeDuringSliderPeek
 import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlin.math.abs
@@ -2387,6 +2388,7 @@ private fun TapZoneCell(
                 width = 0.5.dp,
                 color = colors.outlineVariant.copy(alpha = 0.35f),
             )
+            .clip(HoverStateLayerShape)
             .combinedClickable(
                 onClick = hapticClick(onClick),
                 onLongClick = onLongClick,

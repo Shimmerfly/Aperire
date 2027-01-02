@@ -76,6 +76,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import java.time.Instant
@@ -1178,6 +1179,7 @@ private fun DateBoundaryButton(
                     tint = colors.onPrimaryContainer,
                     modifier = Modifier
                         .size(16.dp)
+                        .clip(HoverStateLayerShape)
                         .clickable(onClick = onClear),
                 )
             }

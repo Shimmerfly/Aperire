@@ -17,6 +17,7 @@ val PillShape = CircleShape
 val CardShape = RoundedCornerShape(16.dp)
 val DockShape = RoundedCornerShape(36.dp)
 val SheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+val HoverStateLayerShape = RoundedCornerShape(4.dp)
 
 /** 日本标准文库本（Bunkobon / A6 判）物理高宽黄金比例（1 : √2 ≈ 0.7071f）。 */
 const val BUNKOBON_ASPECT_RATIO = 1f / 1.41421356f

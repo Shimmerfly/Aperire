@@ -84,6 +84,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.buildAppColorScheme
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
@@ -934,6 +935,7 @@ private fun TonalSwatchCell(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .background(swatch.color)
+            .clip(HoverStateLayerShape)
             .clickable { onCopyColor(swatch.hex) },
     ) {
         Text(
@@ -1091,6 +1093,7 @@ private fun SemanticTile(
         modifier = modifier
             .height(height)
             .background(spec.bgColor)
+            .clip(HoverStateLayerShape)
             .clickable { onCopyColor(spec.hex) }
             .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.CenterStart,
