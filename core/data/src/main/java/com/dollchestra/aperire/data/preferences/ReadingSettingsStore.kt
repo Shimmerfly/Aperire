@@ -910,6 +910,24 @@ class ReadingSettingsStore(context: Context) {
         }
     }
 
+    suspend fun updateFontStack(primaryPreset: String, fallbackPresets: List<String>) {
+        val trimmedPrimary = primaryPreset.trim()
+        if (trimmedPrimary.isEmpty()) return
+        context.readingDataStore.edit { preferences ->
+            val serializedFallbacks = serializeFallbackFontPresets(fallbackPresets, trimmedPrimary)
+            var changed = false
+            if (preferences[Keys.FONT_PRESET] != trimmedPrimary) {
+                preferences[Keys.FONT_PRESET] = trimmedPrimary
+                changed = true
+            }
+            if (preferences[Keys.FALLBACK_FONT_PRESETS] != serializedFallbacks) {
+                preferences[Keys.FALLBACK_FONT_PRESETS] = serializedFallbacks
+                changed = true
+            }
+            if (!changed) return@edit
+        }
+    }
+
     suspend fun updateCustomFonts(
         fonts: List<CustomFontItem>,
         fontPreset: String? = null

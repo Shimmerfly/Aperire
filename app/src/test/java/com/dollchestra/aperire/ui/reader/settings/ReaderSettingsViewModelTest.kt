@@ -309,6 +309,22 @@ class ReaderSettingsViewModelTest {
         persisted = drainMainUntil { it.fallbackFontPresets == listOf("serif", "custom_cjk") }
         assertEquals(listOf("serif", "custom_cjk"), persisted.fallbackFontPresets)
 
+        // Moving primary down (0 -> 1) promotes the first fallback to primary atomically.
+        viewModel.moveFontInStack(0, 1)
+        persisted = drainMainUntil {
+            it.fontPreset == "serif" && it.fallbackFontPresets == listOf("custom_latin", "custom_cjk")
+        }
+        assertEquals("serif", persisted.fontPreset)
+        assertEquals(listOf("custom_latin", "custom_cjk"), persisted.fallbackFontPresets)
+
+        // Moving the second slot up (1 -> 0) restores it to primary.
+        viewModel.moveFontInStack(1, 0)
+        persisted = drainMainUntil {
+            it.fontPreset == "custom_latin" && it.fallbackFontPresets == listOf("serif", "custom_cjk")
+        }
+        assertEquals("custom_latin", persisted.fontPreset)
+        assertEquals(listOf("serif", "custom_cjk"), persisted.fallbackFontPresets)
+
         viewModel.setFontPreset("custom_cjk")
         persisted = drainMainUntil {
             it.fontPreset == "custom_cjk" && it.fallbackFontPresets == listOf("serif")

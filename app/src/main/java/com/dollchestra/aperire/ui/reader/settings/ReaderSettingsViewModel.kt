@@ -973,6 +973,36 @@ class ReaderSettingsViewModel internal constructor(
         }
     }
 
+    /** Reorders the unified stack `[fontPreset, *fallbackFontPresets]`; index 0 becomes the primary font. */
+    fun moveFontInStack(fromStackIndex: Int, toStackIndex: Int) {
+        var updatedStack: Pair<String, List<String>>? = null
+        _settings.update { current ->
+            val stack = buildList(1 + current.fallbackFontPresets.size) {
+                add(current.fontPreset)
+                addAll(current.fallbackFontPresets)
+            }
+            if (fromStackIndex !in stack.indices || toStackIndex !in stack.indices || fromStackIndex == toStackIndex) {
+                return@update current
+            }
+            val reordered = stack.toMutableList().apply {
+                val moved = removeAt(fromStackIndex)
+                add(toStackIndex, moved)
+            }
+            val nextPrimary = reordered.first()
+            val nextFallbacks = reordered.drop(1)
+            updatedStack = nextPrimary to nextFallbacks
+            current.copy(
+                fontPreset = nextPrimary,
+                fallbackFontPresets = nextFallbacks,
+            )
+        }
+        updatedStack?.let { (nextPrimary, nextFallbacks) ->
+            launchFallbackFontOp {
+                settingsStore.updateFontStack(nextPrimary, nextFallbacks)
+            }
+        }
+    }
+
     fun replaceFallbackFont(index: Int, presetId: String) {
         val trimmed = presetId.trim()
         if (trimmed.isEmpty()) return

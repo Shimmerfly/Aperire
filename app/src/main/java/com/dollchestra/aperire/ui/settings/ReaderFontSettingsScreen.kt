@@ -210,9 +210,9 @@ fun ReaderFontSettingsScreen(
                 pickTarget = pickTarget,
                 canAddFallback = canAddFallback,
                 onPickTargetChange = { pickTarget = it },
-                onMoveFallback = { fromIndex, toIndex ->
-                    viewModel.moveFallbackFont(fromIndex, toIndex)
-                    pickTarget = remapTargetAfterMove(pickTarget, fromIndex, toIndex)
+                onMoveStackFont = { fromStackIndex, toStackIndex ->
+                    viewModel.moveFontInStack(fromStackIndex, toStackIndex)
+                    pickTarget = remapTargetAfterStackMove(pickTarget, fromStackIndex, toStackIndex)
                 },
                 onRemoveFallback = { index, presetId ->
                     viewModel.removeFallbackFont(presetId)
@@ -362,18 +362,26 @@ private fun selectFontForTarget(
     }
 }
 
-private fun remapTargetAfterMove(
+private fun remapTargetAfterStackMove(
     target: FontPickTarget,
-    fromIndex: Int,
-    toIndex: Int,
-): FontPickTarget = if (target is FontPickTarget.ReplaceFallback) {
-    when (target.index) {
-        fromIndex -> FontPickTarget.ReplaceFallback(toIndex)
-        toIndex -> FontPickTarget.ReplaceFallback(fromIndex)
-        else -> target
+    fromStackIndex: Int,
+    toStackIndex: Int,
+): FontPickTarget = when (target) {
+    FontPickTarget.Primary,
+    FontPickTarget.AppendFallback -> target
+    is FontPickTarget.ReplaceFallback -> {
+        val currentStackIndex = target.index + 1
+        val nextStackIndex = when (currentStackIndex) {
+            fromStackIndex -> toStackIndex
+            toStackIndex -> fromStackIndex
+            else -> currentStackIndex
+        }
+        if (nextStackIndex == 0) {
+            FontPickTarget.Primary
+        } else {
+            FontPickTarget.ReplaceFallback(nextStackIndex - 1)
+        }
     }
-} else {
-    target
 }
 
 private fun remapTargetAfterRemove(
@@ -399,9 +407,10 @@ private fun LazyListScope.fallbackStackSection(
     pickTarget: FontPickTarget,
     canAddFallback: Boolean,
     onPickTargetChange: (FontPickTarget) -> Unit,
-    onMoveFallback: (Int, Int) -> Unit,
+    onMoveStackFont: (Int, Int) -> Unit,
     onRemoveFallback: (Int, String) -> Unit,
 ) {
+    val hasFallbacks = indexedFallbacks.isNotEmpty()
     item(key = "fallback_stack_header") {
         Column(modifier = Modifier.padding(bottom = 4.dp)) {
             AperireSectionHeader(title = stringResource(R.string.reader_font_settings_fallback_section))
@@ -421,6 +430,7 @@ private fun LazyListScope.fallbackStackSection(
         item(key = "fallback_primary") {
             val isFocused = pickTarget is FontPickTarget.Primary
             val primaryDisplayName = resolveReaderFontDisplayName(settings.fontPreset, settings.customFonts)
+            val primaryTag = stringResource(R.string.reader_font_settings_fallback_primary_tag)
             AperireListItem(
                 selected = isFocused,
                 onClick = { onPickTargetChange(FontPickTarget.Primary) },
@@ -440,9 +450,19 @@ private fun LazyListScope.fallbackStackSection(
                     )
                 },
                 trailingContent = {
-                    FontClassificationChip(
-                        tag = stringResource(R.string.reader_font_settings_fallback_primary_tag)
-                    )
+                    if (hasFallbacks) {
+                        FontStackReorderButtons(
+                            canMoveUp = false,
+                            canMoveDown = true,
+                            isFocused = isFocused,
+                            onMoveUp = {},
+                            onMoveDown = { onMoveStackFont(0, 1) },
+                            onRemove = null,
+                            trailingTag = primaryTag,
+                        )
+                    } else {
+                        FontClassificationChip(tag = primaryTag)
+                    }
                 }
             )
         }
@@ -453,7 +473,7 @@ private fun LazyListScope.fallbackStackSection(
             contentType = { "fallback_font_item" },
         ) { (index, presetId) ->
             val displayName = resolveReaderFontDisplayName(presetId, settings.customFonts)
-            val isFirst = index == 0
+            val stackIndex = index + 1
             val isLast = index == settings.fallbackFontPresets.lastIndex
             val isFocused = pickTarget == FontPickTarget.ReplaceFallback(index)
             AperireListItem(
@@ -479,57 +499,14 @@ private fun LazyListScope.fallbackStackSection(
                     )
                 },
                 trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { onMoveFallback(index, index - 1) },
-                            enabled = !isFirst,
-                            modifier = Modifier.size(ReaderFontSettingsDefaults.FallbackActionButtonSize)
-                        ) {
-                            Icon(
-                                imageVector = AperireIcons.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.reader_font_settings_fallback_move_up),
-                                tint = if (!isFirst) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = ReaderFontSettingsDefaults.DISABLED_ICON_ALPHA
-                                    )
-                                },
-                                modifier = Modifier.size(ReaderFontSettingsDefaults.StandardIconSize)
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveFallback(index, index + 1) },
-                            enabled = !isLast,
-                            modifier = Modifier.size(ReaderFontSettingsDefaults.FallbackActionButtonSize)
-                        ) {
-                            Icon(
-                                imageVector = AperireIcons.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.reader_font_settings_fallback_move_down),
-                                tint = if (!isLast) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = ReaderFontSettingsDefaults.DISABLED_ICON_ALPHA
-                                    )
-                                },
-                                modifier = Modifier.size(ReaderFontSettingsDefaults.StandardIconSize)
-                            )
-                        }
-                        IconButton(
-                            onClick = { onRemoveFallback(index, presetId) },
-                            modifier = Modifier.size(ReaderFontSettingsDefaults.FallbackActionButtonSize)
-                        ) {
-                            Icon(
-                                imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.reader_font_settings_fallback_remove),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                    alpha = ReaderFontSettingsDefaults.MUTED_ICON_ALPHA
-                                ),
-                                modifier = Modifier.size(ReaderFontSettingsDefaults.SmallIconSize)
-                            )
-                        }
-                    }
+                    FontStackReorderButtons(
+                        canMoveUp = true,
+                        canMoveDown = !isLast,
+                        isFocused = isFocused,
+                        onMoveUp = { onMoveStackFont(stackIndex, stackIndex - 1) },
+                        onMoveDown = { onMoveStackFont(stackIndex, stackIndex + 1) },
+                        onRemove = { onRemoveFallback(index, presetId) },
+                    )
                 }
             )
         }
@@ -570,6 +547,70 @@ private fun LazyListScope.fallbackStackSection(
                     }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FontStackReorderButtons(
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    isFocused: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    trailingTag: String? = null,
+) {
+    val activeTint = if (isFocused) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val disabledTint = activeTint.copy(alpha = ReaderFontSettingsDefaults.DISABLED_ICON_ALPHA)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        IconButton(
+            onClick = onMoveUp,
+            enabled = canMoveUp,
+            modifier = Modifier.size(ReaderFontSettingsDefaults.FallbackActionButtonSize)
+        ) {
+            Icon(
+                imageVector = AperireIcons.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.reader_font_settings_fallback_move_up),
+                tint = if (canMoveUp) activeTint else disabledTint,
+                modifier = Modifier.size(ReaderFontSettingsDefaults.StandardIconSize)
+            )
+        }
+        IconButton(
+            onClick = onMoveDown,
+            enabled = canMoveDown,
+            modifier = Modifier.size(ReaderFontSettingsDefaults.FallbackActionButtonSize)
+        ) {
+            Icon(
+                imageVector = AperireIcons.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.reader_font_settings_fallback_move_down),
+                tint = if (canMoveDown) activeTint else disabledTint,
+                modifier = Modifier.size(ReaderFontSettingsDefaults.StandardIconSize)
+            )
+        }
+        if (onRemove != null) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(ReaderFontSettingsDefaults.FallbackActionButtonSize)
+            ) {
+                Icon(
+                    imageVector = AperireIcons.Close,
+                    contentDescription = stringResource(R.string.reader_font_settings_fallback_remove),
+                    tint = activeTint.copy(alpha = ReaderFontSettingsDefaults.MUTED_ICON_ALPHA),
+                    modifier = Modifier.size(ReaderFontSettingsDefaults.SmallIconSize)
+                )
+            }
+        } else if (trailingTag != null) {
+            Spacer(modifier = Modifier.width(4.dp))
+            FontClassificationChip(tag = trailingTag)
         }
     }
 }
