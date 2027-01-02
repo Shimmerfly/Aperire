@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -581,6 +583,41 @@ private object BookCardTokens {
         topEnd = CornerSize(50),
         bottomEnd = CornerSize(50)
     )
+    val PinRibbonWidth: Dp = 18.dp
+    val PinRibbonHeight: Dp = 23.dp
+    val PinRibbonIconSize: Dp = 10.dp
+    val PinRibbonIconTopPadding: Dp = 4.dp
+    val PinRibbonGridEndPadding: Dp = 7.dp
+    val PinRibbonListCardEndPadding: Dp = 14.dp
+    val PinRibbonListFlatEndPadding: Dp = 8.dp
+    const val PIN_RIBBON_ICON_ROTATION: Float = 35f
+
+    // Swallowtail bookmark ribbon hanging flush from the top edge of a book cover or list card.
+    val PinRibbonShape: Shape = GenericShape { size, _ ->
+        val w = size.width
+        val h = size.height
+        moveTo(0f, 0f)
+        lineTo(w, 0f)
+        lineTo(w, h * 0.930f)
+        cubicTo(
+            w, h * 0.970f,
+            w * 0.944f, h * 0.991f,
+            w * 0.906f, h * 0.965f,
+        )
+        lineTo(w * 0.539f, h * 0.757f)
+        cubicTo(
+            w * 0.517f, h * 0.743f,
+            w * 0.483f, h * 0.743f,
+            w * 0.461f, h * 0.757f,
+        )
+        lineTo(w * 0.094f, h * 0.965f)
+        cubicTo(
+            w * 0.056f, h * 0.991f,
+            0f, h * 0.970f,
+            0f, h * 0.930f,
+        )
+        close()
+    }
 
     val ListTitleStyle: TextStyle
         @Composable
@@ -790,7 +827,7 @@ private fun ListBookCard(
     val selectionState = BookCardSelectionState.fromBoolean(isSelected)
     val badgeEndInset = when {
         isInSelectionMode || selectionState.isActive -> 32.dp
-        isPinned -> 28.dp
+        isPinned -> 32.dp
         else -> 0.dp
     }
     val isCompact = style.listDensity == BookshelfListDensity.Compact
@@ -1464,7 +1501,7 @@ private fun GridCardCoverSlot(
             CardPinOverlay(
                 isPinned = isPinned,
                 isSelectionActive = isInSelectionMode || selectionState.isActive,
-                badgePadding = 6.dp
+                endPadding = BookCardTokens.PinRibbonGridEndPadding,
             )
         }
     }
@@ -1568,7 +1605,11 @@ private fun ListCardShell(
             CardPinOverlay(
                 isPinned = isPinned,
                 isSelectionActive = isInSelectionMode || selectionState.isActive,
-                badgePadding = badgePadding
+                endPadding = if (isFlat) {
+                    BookCardTokens.PinRibbonListFlatEndPadding
+                } else {
+                    BookCardTokens.PinRibbonListCardEndPadding
+                },
             )
         }
     }
@@ -1726,8 +1767,9 @@ private fun RemoteUpdateIndicatorDot(modifier: Modifier = Modifier) {
 @Composable
 private fun BoxScope.LazyPopBadgeOverlay(
     visible: Boolean,
-    badgePadding: Dp,
+    endPadding: Dp,
     modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     var everShown by remember { mutableStateOf(visible) }
@@ -1737,12 +1779,20 @@ private fun BoxScope.LazyPopBadgeOverlay(
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = MotionTokens.SnappyPlacementFloat) +
-            scaleIn(initialScale = 0.55f, animationSpec = MotionTokens.SnappyToggleFloat),
+            scaleIn(
+                initialScale = 0.65f,
+                transformOrigin = TransformOrigin(0.5f, 0f),
+                animationSpec = MotionTokens.SnappyToggleFloat,
+            ),
         exit = fadeOut(animationSpec = MotionTokens.SnappyPlacementFloat) +
-            scaleOut(targetScale = 0.55f, animationSpec = MotionTokens.SnappyPlacementFloat),
+            scaleOut(
+                targetScale = 0.65f,
+                transformOrigin = TransformOrigin(0.5f, 0f),
+                animationSpec = MotionTokens.SnappyPlacementFloat,
+            ),
         modifier = modifier
             .align(Alignment.TopEnd)
-            .padding(badgePadding)
+            .padding(top = topPadding, end = endPadding)
     ) {
         content()
     }
@@ -1752,36 +1802,57 @@ private fun BoxScope.LazyPopBadgeOverlay(
 private fun BoxScope.CardPinOverlay(
     isPinned: Boolean,
     isSelectionActive: Boolean,
-    badgePadding: Dp,
+    endPadding: Dp,
     modifier: Modifier = Modifier
 ) {
     LazyPopBadgeOverlay(
         visible = isPinned && !isSelectionActive,
-        badgePadding = badgePadding,
+        endPadding = endPadding,
         modifier = modifier,
     ) {
-        val bgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-        val borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+        val colors = MaterialTheme.colorScheme
+        val ribbonColor = colors.primary
+        val highlightColor = Color.White.copy(alpha = if (colors.isDark) 0.24f else 0.18f)
+        val outlineColor = colors.scrim.copy(alpha = 0.14f)
         Box(
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.TopCenter,
             modifier = Modifier
-                .size(20.dp)
-                .aperireDropShadow(shape = CircleShape, level = AperireShadowLevel.Subtle)
-                .drawBehind {
-                    val strokePx = 0.75.dp.toPx()
-                    drawCircle(color = bgColor)
-                    drawCircle(
-                        color = borderColor,
-                        radius = (size.minDimension - strokePx) / 2f,
-                        style = Stroke(width = strokePx)
+                .width(BookCardTokens.PinRibbonWidth)
+                .height(BookCardTokens.PinRibbonHeight)
+                .aperireDropShadow(
+                    shape = BookCardTokens.PinRibbonShape,
+                    level = AperireShadowLevel.Subtle,
+                )
+                .drawWithCache {
+                    val outline = BookCardTokens.PinRibbonShape.createOutline(
+                        size = size,
+                        layoutDirection = layoutDirection,
+                        density = this,
                     )
+                    val topHighlightHeight = 1.2.dp.toPx()
+                    val strokePx = 0.6.dp.toPx()
+                    onDrawBehind {
+                        drawOutline(outline = outline, color = ribbonColor)
+                        drawRect(
+                            color = highlightColor,
+                            size = Size(size.width, topHighlightHeight),
+                        )
+                        drawOutline(
+                            outline = outline,
+                            color = outlineColor,
+                            style = Stroke(width = strokePx),
+                        )
+                    }
                 }
         ) {
             Icon(
                 imageVector = AperireIcons.KeepFilled,
                 contentDescription = stringResource(R.string.bookshelf_pinned_badge_cd),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(12.dp)
+                tint = colors.onPrimary,
+                modifier = Modifier
+                    .padding(top = BookCardTokens.PinRibbonIconTopPadding)
+                    .size(BookCardTokens.PinRibbonIconSize)
+                    .graphicsLayer { rotationZ = BookCardTokens.PIN_RIBBON_ICON_ROTATION }
             )
         }
     }
