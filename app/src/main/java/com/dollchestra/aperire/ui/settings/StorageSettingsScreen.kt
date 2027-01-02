@@ -473,6 +473,7 @@ private fun StorageSettingsModalHost(
             AperireConfirmDialog(
                 title = stringResource(R.string.data_backup_clear_cache_title),
                 message = stringResource(R.string.data_backup_clear_cache_confirm),
+                icon = AperireIcons.CleaningServices,
                 isDestructive = false,
                 confirmText = stringResource(DesignSystemR.string.action_confirm),
                 dismissText = stringResource(DesignSystemR.string.action_cancel),
@@ -487,6 +488,7 @@ private fun StorageSettingsModalHost(
             AperireConfirmDialog(
                 title = stringResource(R.string.data_backup_clear_online_cache_title),
                 message = stringResource(R.string.data_backup_clear_online_cache_confirm),
+                icon = AperireIcons.CleaningServices,
                 isDestructive = false,
                 confirmText = stringResource(DesignSystemR.string.action_confirm),
                 dismissText = stringResource(DesignSystemR.string.action_cancel),
@@ -501,6 +503,7 @@ private fun StorageSettingsModalHost(
             AperireConfirmDialog(
                 title = stringResource(R.string.data_backup_clean_orphan_covers_title),
                 message = stringResource(R.string.data_backup_clean_covers_confirm),
+                icon = AperireIcons.CleaningServices,
                 isDestructive = false,
                 confirmText = stringResource(DesignSystemR.string.action_confirm),
                 dismissText = stringResource(DesignSystemR.string.action_cancel),

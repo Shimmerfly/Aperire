@@ -35,7 +35,7 @@ import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
+import com.dollchestra.aperire.ui.designsystem.theme.DialogShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
@@ -76,7 +76,7 @@ fun AperireDialog(
         text = content,
         confirmButton = confirmButton,
         dismissButton = dismissButton,
-        shape = ExpressiveShapes.extraLarge,
+        shape = DialogShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
     )

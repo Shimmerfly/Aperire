@@ -944,6 +944,7 @@ internal fun WebDavConfigurationContent(
         AperireConfirmDialog(
             title = stringResource(R.string.accounts_clear_config),
             message = stringResource(R.string.accounts_clear_config_confirm),
+            icon = AperireIcons.DeleteSweep,
             isDestructive = true,
             confirmText = stringResource(DesignSystemR.string.action_confirm),
             dismissText = stringResource(DesignSystemR.string.action_cancel),
@@ -1113,6 +1114,7 @@ internal fun S3ConfigurationContent(
         AperireConfirmDialog(
             title = stringResource(R.string.accounts_clear_config),
             message = stringResource(R.string.accounts_s3_clear_config_confirm),
+            icon = AperireIcons.DeleteSweep,
             isDestructive = true,
             confirmText = stringResource(DesignSystemR.string.action_confirm),
             dismissText = stringResource(DesignSystemR.string.action_cancel),

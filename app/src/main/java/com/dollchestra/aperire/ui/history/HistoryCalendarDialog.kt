@@ -99,6 +99,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import com.dollchestra.aperire.ui.designsystem.kit.timeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.DialogShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -423,7 +424,7 @@ internal fun HistoryCalendarDialogCard(
     val isTextInputMode = mode == HistoryCalendarMode.TextInput
 
     Surface(
-        shape = ExpressiveShapes.extraLarge,
+        shape = DialogShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = HistoryCalendarDefaults.DialogTonalElevation,
         modifier = modifier

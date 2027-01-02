@@ -358,6 +358,7 @@ fun HistoryContent(
         AperireConfirmDialog(
             title = stringResource(R.string.book_purge_confirm_title),
             message = stringResource(R.string.book_purge_confirm_msg, targetBook.title),
+            icon = AperireIcons.DeleteForever,
             isDestructive = true,
             confirmText = stringResource(R.string.book_purge_record_action),
             onConfirm = {

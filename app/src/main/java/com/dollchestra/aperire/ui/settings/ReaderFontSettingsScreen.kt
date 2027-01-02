@@ -240,6 +240,7 @@ fun ReaderFontSettingsScreen(
         AperireConfirmDialog(
             title = stringResource(R.string.reader_font_settings_delete_title),
             message = stringResource(R.string.reader_font_settings_delete_message, font.name),
+            icon = AperireIcons.Delete,
             isDestructive = true,
             confirmText = stringResource(R.string.action_delete),
             dismissText = stringResource(DesignSystemR.string.action_cancel),

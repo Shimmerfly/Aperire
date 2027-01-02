@@ -135,6 +135,7 @@ fun ReaderSettingsScreen(
         AperireConfirmDialog(
             title = stringResource(R.string.reader_settings_reset_typography),
             message = stringResource(R.string.reader_settings_reset_typography_message),
+            icon = AperireIcons.RestartAlt,
             confirmText = stringResource(R.string.reader_settings_reset_typography_confirm),
             dismissText = stringResource(DesignSystemR.string.action_cancel),
             onConfirm = {

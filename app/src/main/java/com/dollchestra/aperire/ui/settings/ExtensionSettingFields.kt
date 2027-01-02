@@ -841,6 +841,7 @@ private fun TextSettingDialog(
     var input by remember(spec.key, initialValue) { mutableStateOf(initialValue) }
     AperireDialog(
         title = spec.label,
+        icon = AperireIcons.Edit,
         onDismissRequest = onDismiss,
         confirmButton = {
             AperireDialogConfirmButton(
@@ -934,6 +935,7 @@ private fun NumberSettingDialog(
 
     AperireDialog(
         title = spec.label,
+        icon = AperireIcons.Numbers,
         onDismissRequest = onDismiss,
         confirmButton = {
             AperireDialogConfirmButton(

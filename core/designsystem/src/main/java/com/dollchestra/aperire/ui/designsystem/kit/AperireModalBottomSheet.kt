@@ -121,11 +121,12 @@ private val SHEET_DISSOLVE_SHIFT_Y = 8.dp
 private val SHEET_DISSOLVE_TRANSFORM_ORIGIN = TransformOrigin(0.5f, 1f)
 private const val SHEET_DISMISS_VELOCITY_THRESHOLD = 900f
 private const val SHEET_DEFAULT_MAX_HEIGHT_FRACTION = 0.75f
-private const val SHEET_IME_PORTRAIT_FALLBACK_FRACTION = 0.36f
+private const val SHEET_IME_PORTRAIT_FALLBACK_FRACTION = 0.30f
 private const val SHEET_IME_LANDSCAPE_FALLBACK_FRACTION = 0.45f
 private val SHEET_IME_MIN_RECORDABLE_HEIGHT = 120.dp
 private const val SHEET_IME_SETTLE_DEBOUNCE_MS = 120L
 private const val SHEET_IME_PREALLOCATE_TIMEOUT_MS = 380L
+private const val SHEET_IME_RISING_SAFETY_TIMEOUT_MS = 760L
 private val ZERO_PEEK_PROGRESS: () -> Float = { 0f }
 private val ZERO_WINDOW_INSETS = WindowInsets(0, 0, 0, 0)
 
@@ -726,7 +727,14 @@ private fun SheetImeHeightSyncEffect(
         if (preallocateEnabled) {
             launch {
                 delay(SHEET_IME_PREALLOCATE_TIMEOUT_MS)
-                releasePreallocate(imeInsets.getBottom(density))
+                val liveImePx = imeInsets.getBottom(density)
+                if (liveImePx <= 0) {
+                    releasePreallocate(0)
+                } else {
+                    // Keyboard is already rising; allow it to finish settling instead of dropping mid-flight.
+                    delay(SHEET_IME_RISING_SAFETY_TIMEOUT_MS - SHEET_IME_PREALLOCATE_TIMEOUT_MS)
+                    releasePreallocate(imeInsets.getBottom(density))
+                }
             }
         }
         snapshotFlow { imeInsets.getBottom(density) }

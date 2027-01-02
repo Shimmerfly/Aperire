@@ -337,7 +337,7 @@ fun AperireSearchField(
 ) {
     Surface(
         shape = AperireTextFieldDefaults.Shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = resolveDefaultTextFieldContainerColor(),
         modifier = modifier
             .fillMaxWidth()
             .height(SearchFieldHeight),
@@ -602,12 +602,15 @@ private fun AperireTextFieldShell(
     modifier: Modifier = Modifier,
     fieldContent: @Composable () -> Unit,
 ) {
-    val resolvedContainerColor = if (containerColor != Color.Unspecified) {
+    val baseContainerColor = if (containerColor != Color.Unspecified) {
         containerColor
-    } else if (enabled) {
-        MaterialTheme.colorScheme.surfaceContainer
     } else {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = AperireTextFieldDefaults.DisabledContainerAlpha)
+        resolveDefaultTextFieldContainerColor()
+    }
+    val resolvedContainerColor = if (enabled) {
+        baseContainerColor
+    } else {
+        baseContainerColor.copy(alpha = AperireTextFieldDefaults.DisabledContainerAlpha)
     }
     val labelColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = AperireTextFieldDefaults.DisabledAlpha)
@@ -709,5 +712,16 @@ private fun AperireTextFieldShell(
                 ),
             )
         }
+    }
+}
+
+@Composable
+private fun resolveDefaultTextFieldContainerColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    // Avoid blending invisibly when hosted directly on a surfaceContainer modal sheet.
+    return if (LocalSheetContainerColor.current == colors.surfaceContainer) {
+        colors.surfaceContainerLow
+    } else {
+        colors.surfaceContainer
     }
 }

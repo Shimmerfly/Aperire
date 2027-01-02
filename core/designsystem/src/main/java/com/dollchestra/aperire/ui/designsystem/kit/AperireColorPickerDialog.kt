@@ -62,6 +62,7 @@ import com.dollchestra.aperire.core.designsystem.R
 import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
+import com.dollchestra.aperire.ui.designsystem.theme.DialogShape
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
@@ -90,7 +91,7 @@ fun AperireColorPickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            shape = ExpressiveShapes.extraLarge,
+            shape = DialogShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = modifier
@@ -569,7 +570,7 @@ internal fun hsvToColor(hue: Float, saturation: Float, value: Float): Color {
 private fun ColorPickerPreviewHost(hue: Float, saturation: Float, value: Float) {
     val state = remember { ColorPickerState(hue, saturation, value) }
     Surface(
-        shape = ExpressiveShapes.extraLarge,
+        shape = DialogShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.padding(16.dp),
     ) {

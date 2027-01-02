@@ -28,7 +28,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -209,19 +211,30 @@ fun CategoryEditorSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-                AperireTextField(
+                OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = stringResource(R.string.bookshelf_add_category_hint),
+                    label = { Text(stringResource(R.string.bookshelf_add_category_hint)) },
+                    singleLine = true,
                     isError = isDuplicateName,
                     supportingText = if (isDuplicateName) {
-                        stringResource(R.string.bookshelf_settings_category_exists)
+                        { Text(stringResource(R.string.bookshelf_settings_category_exists)) }
                     } else {
                         null
                     },
-                    options = AperireTextFieldOptions(
-                        clearContentDescription = stringResource(R.string.bookshelf_category_clear_input),
-                    ),
+                    trailingIcon = if (nameInput.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { nameInput = "" }) {
+                                Icon(
+                                    imageVector = AperireIcons.Close,
+                                    contentDescription = stringResource(R.string.bookshelf_category_clear_input),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    shape = AperireTextFieldDefaults.Shape,
                     modifier = Modifier.fillMaxWidth(),
                 )
 

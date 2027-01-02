@@ -15,6 +15,7 @@ val ExpressiveShapes = Shapes(
 
 val PillShape = CircleShape
 val CardShape = RoundedCornerShape(16.dp)
+val DialogShape = RoundedCornerShape(32.dp)
 val DockShape = RoundedCornerShape(36.dp)
 val SheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 val HoverStateLayerShape = RoundedCornerShape(4.dp)

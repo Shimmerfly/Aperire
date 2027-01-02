@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -67,6 +66,9 @@ import com.dollchestra.aperire.domain.extension.ExtensionRepositorySnapshot
 import com.dollchestra.aperire.domain.extension.SUPPORTED_EXTENSION_API_VERSION
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
@@ -1215,29 +1217,16 @@ private fun AddRepositoryDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    AperireDialog(
+        title = stringResource(R.string.extensions_management_add_repo_title),
+        icon = AperireIcons.LibraryAdd,
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.extensions_management_add_repo_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.extensions_management_add_repo_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                AperireTextField(
-                    value = urlInput,
-                    onValueChange = onUrlChange,
-                    placeholder = stringResource(R.string.extensions_management_add_repo_hint),
-                    enabled = !isAdding,
-                    isError = error != null,
-                    supportingText = error,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
         confirmButton = {
-            Button(enabled = !isAdding && urlInput.isNotBlank(), onClick = onConfirm) {
+            Button(
+                enabled = !isAdding && urlInput.isNotBlank(),
+                shape = PillShape,
+                onClick = onConfirm,
+            ) {
                 if (isAdding) {
                     CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1248,11 +1237,31 @@ private fun AddRepositoryDialog(
             }
         },
         dismissButton = {
-            TextButton(enabled = !isAdding, onClick = onDismiss) {
-                Text(stringResource(DesignSystemR.string.action_cancel))
+            if (!isAdding) {
+                AperireDialogDismissButton(
+                    text = stringResource(DesignSystemR.string.action_cancel),
+                    onClick = onDismiss,
+                )
             }
         },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.extensions_management_add_repo_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AperireTextField(
+                value = urlInput,
+                onValueChange = onUrlChange,
+                placeholder = stringResource(R.string.extensions_management_add_repo_hint),
+                enabled = !isAdding,
+                isError = error != null,
+                supportingText = error,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1280,82 +1289,80 @@ internal fun InstallApprovalDialog(
     onConfirm: () -> Unit,
 ) {
     val hasNewDomains = approval.newlyAddedDomains.isNotEmpty()
-    AlertDialog(
+    AperireDialog(
+        title = stringResource(
+            if (approval.isUpdate) {
+                R.string.extensions_management_update_dialog_title
+            } else {
+                R.string.extensions_management_install_dialog_title
+            },
+            approval.manifest.name,
+        ),
+        icon = if (hasNewDomains) AperireIcons.Warning else AperireIcons.Extension,
+        isDestructive = hasNewDomains,
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
+        confirmButton = {
+            AperireDialogConfirmButton(
+                text = stringResource(
                     if (approval.isUpdate) {
-                        R.string.extensions_management_update_dialog_title
+                        R.string.extensions_management_update_dialog_confirm
                     } else {
-                        R.string.extensions_management_install_dialog_title
-                    },
-                    approval.manifest.name,
-                )
+                        R.string.extensions_management_install_dialog_confirm
+                    }
+                ),
+                isDestructive = hasNewDomains,
+                onClick = onConfirm,
             )
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = if (hasNewDomains) {
-                        stringResource(R.string.extensions_management_update_domains_warning)
-                    } else {
-                        stringResource(R.string.extensions_management_install_dialog_desc)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (hasNewDomains) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                if (hasNewDomains) {
-                    Text(
-                        text = approval.newlyAddedDomains.joinToString("\n") { "• $it" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.extensions_management_install_dialog_domains),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = approval.manifest.domains.joinToString("\n") { "• $it" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.extensions_management_install_dialog_source,
-                        approval.repoLabel,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = onConfirm) {
-                Text(
-                    stringResource(
-                        if (approval.isUpdate) {
-                            R.string.extensions_management_update_dialog_confirm
-                        } else {
-                            R.string.extensions_management_install_dialog_confirm
-                        }
-                    )
-                )
-            }
-        },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(DesignSystemR.string.action_cancel))
-            }
+            AperireDialogDismissButton(
+                text = stringResource(DesignSystemR.string.action_cancel),
+                onClick = onDismiss,
+            )
         },
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (hasNewDomains) {
+                    stringResource(R.string.extensions_management_update_domains_warning)
+                } else {
+                    stringResource(R.string.extensions_management_install_dialog_desc)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (hasNewDomains) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (hasNewDomains) {
+                Text(
+                    text = approval.newlyAddedDomains.joinToString("\n") { "• $it" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(
+                text = stringResource(R.string.extensions_management_install_dialog_domains),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = approval.manifest.domains.joinToString("\n") { "• $it" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(
+                    R.string.extensions_management_install_dialog_source,
+                    approval.repoLabel,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 internal inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
