@@ -11,6 +11,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.aperirePopoverTouchAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPopoverTouchAnchorState
+import com.dollchestra.aperire.ui.reader.LocalBookThemeSeed
 import com.dollchestra.aperire.ui.reader.newCustomPreset
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
@@ -79,6 +80,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -133,6 +135,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.listSections
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.toHex
@@ -1602,9 +1605,25 @@ private fun ViewportMockupCanvas(
     modifier: Modifier = Modifier
 ) {
     val settings = rememberSetting(settingsProvider) { it }
+    val context = LocalContext.current
+    val appearanceSettings = LocalAppearanceSettings.current
+    val bookThemeSeed = LocalBookThemeSeed.current
     val isSystemDark = isSystemInDarkTheme()
-    val previewColors = remember(settings.selectedThemeId, settings.customThemes, settings.themeMode, isSystemDark) {
-        settings.resolveColors(isSystemDark)
+    val previewColors = remember(
+        settings.selectedThemeId,
+        settings.customThemes,
+        settings.themeMode,
+        isSystemDark,
+        context,
+        appearanceSettings,
+        bookThemeSeed,
+    ) {
+        settings.resolveColors(
+            context = context,
+            appearanceSettings = appearanceSettings,
+            isSystemInDark = isSystemDark,
+            bookThemeSeed = bookThemeSeed,
+        )
     }
     val previewFontFamily = rememberStatusBarFontFamily(settings)
     val previewContentAlpha = if (settings.statusBarDimmed) 0.55f else 0.88f

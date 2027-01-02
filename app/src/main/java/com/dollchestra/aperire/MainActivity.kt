@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.dollchestra.aperire.data.AppDataRegistry
 import com.dollchestra.aperire.data.preferences.AppLanguageStore
+import com.dollchestra.aperire.data.preferences.AppearanceSettingsStore
 import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
 import com.dollchestra.aperire.data.transfer.TransferForegroundService
@@ -170,8 +171,13 @@ class MainActivity : ComponentActivity() {
         if (startupResumeBookId != null) {
             val systemIsDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
+            val initialAppearance = AppearanceSettingsStore.getInitialSettingsSync(applicationContext)
             val initialReadingColors = ReadingSettingsStore.getInitialSettingsSync(applicationContext)
-                .resolveColors(systemIsDark)
+                .resolveColors(
+                    context = applicationContext,
+                    appearanceSettings = initialAppearance,
+                    isSystemInDark = systemIsDark,
+                )
             window.setBackgroundDrawable(initialReadingColors.background.toArgb().toDrawable())
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT

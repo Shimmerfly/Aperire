@@ -724,7 +724,12 @@ object ReaderEngineWarmup {
             val customCss = ReaderResourceStorage.readCustomCss(appContext)
             val systemIsDark = (appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-            val colors = settings.resolveColors(systemIsDark)
+            val appearance = AppDataRegistry.appearanceSettingsStore(appContext).settingsState.value
+            val colors = settings.resolveColors(
+                context = appContext,
+                appearanceSettings = appearance,
+                isSystemInDark = systemIsDark,
+            )
             val resolvedLayout = if (settings.writingMode == WritingMode.VerticalRtl) {
                 ResolvedWritingLayout(WritingDirection.VerticalRl, ReadingProgression.Rtl)
             } else {

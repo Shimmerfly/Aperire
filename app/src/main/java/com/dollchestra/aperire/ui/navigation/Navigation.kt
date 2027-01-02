@@ -68,6 +68,7 @@ import com.dollchestra.aperire.ui.components.TransferTopBarAction
 import com.dollchestra.aperire.ui.components.book.peekCachedCoverImageBitmap
 import com.dollchestra.aperire.ui.designsystem.kit.LocalScaffoldTopBarLeadingAction
 import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackScope
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
 import com.dollchestra.aperire.ui.designsystem.theme.canvasContainer
 import com.dollchestra.aperire.ui.discover.DiscoverAuthorScreen
 import com.dollchestra.aperire.ui.discover.DiscoverAuthorViewModel
@@ -853,9 +854,14 @@ private fun CoverFlightHost(
     val isSystemInDark = isSystemInDarkTheme()
 
     if (bookOpenFlight != null) {
-        val pageBackgroundColor = remember(application, isSystemInDark) {
+        val appearanceSettings = LocalAppearanceSettings.current
+        val pageBackgroundColor = remember(application, appearanceSettings, isSystemInDark) {
             AppDataRegistry.readingSettingsStore(application).settingsState.value
-                .resolveColors(isSystemInDark)
+                .resolveColors(
+                    context = application,
+                    appearanceSettings = appearanceSettings,
+                    isSystemInDark = isSystemInDark,
+                )
                 .background
         }
         BookOpen3DFlightOverlay(

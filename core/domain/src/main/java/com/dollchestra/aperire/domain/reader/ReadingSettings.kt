@@ -923,7 +923,8 @@ data class ReadingSettings(
     }
 
     companion object {
-        const val DEFAULT_THEME_ID = "wheat"
+        const val MONET_THEME_ID = "monet"
+        const val DEFAULT_THEME_ID = MONET_THEME_ID
         const val MIN_EYE_CARE_WARMTH = 0f
         const val MAX_EYE_CARE_WARMTH = 1f
         const val DEFAULT_EYE_CARE_WARMTH = 0f

@@ -190,6 +190,8 @@ class ReaderGroundedChromeUiTest {
         composeRule.onNodeWithText(custom.name).assertIsDisplayed().performClick()
         assertEquals(custom.id, selectedTheme)
         composeRule.onNodeWithText(context.getString(R.string.theme_wheat)).performClick()
+        assertEquals("wheat", selectedTheme)
+        composeRule.onNodeWithText(context.getString(R.string.theme_monet)).performClick()
         assertEquals(ReadingSettings.DEFAULT_THEME_ID, selectedTheme)
 
         // Switch to 3x3 Tools Grid

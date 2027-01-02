@@ -431,6 +431,7 @@
     <string name="reader_settings_double_tap_theme">ライト・ダークテーマの切り替え</string>
 
     <!-- 読書テーマと配色 (Themes & Colors) -->
+    <string name="theme_monet">モネ</string>
     <string name="theme_paper">紙墨</string>
     <string name="theme_wheat">麦黄</string>
     <string name="theme_grass">青草</string>

@@ -436,6 +436,7 @@
     <string name="reader_settings_double_tap_theme">Switch light/dark theme</string>
 
     <!-- Themes & Colors -->
+    <string name="theme_monet">Monet</string>
     <string name="theme_paper">Paper</string>
     <string name="theme_wheat">Wheat</string>
     <string name="theme_grass">Grass</string>

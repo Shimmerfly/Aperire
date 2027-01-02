@@ -431,6 +431,7 @@
     <string name="reader_settings_double_tap_theme">切換淺色/深色主題</string>
 
     <!-- 閱讀主題與配色 (Themes & Colors) -->
+    <string name="theme_monet">莫內</string>
     <string name="theme_paper">紙墨</string>
     <string name="theme_wheat">麥黃</string>
     <string name="theme_grass">青草</string>

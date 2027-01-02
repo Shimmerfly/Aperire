@@ -19,7 +19,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -29,13 +31,23 @@ import com.dollchestra.aperire.domain.reader.CustomFontItem
 import com.dollchestra.aperire.domain.reader.FontClassification
 import com.dollchestra.aperire.domain.reader.ReaderThemeItem
 import com.dollchestra.aperire.domain.reader.ReadingSettings
-import com.dollchestra.aperire.domain.system.DarkModePreference
+import com.dollchestra.aperire.domain.system.AppearanceSettings
 import com.dollchestra.aperire.ui.designsystem.theme.AperireColorSchemeOverride
 import com.dollchestra.aperire.ui.designsystem.theme.BookThemeSeed
+import com.dollchestra.aperire.ui.designsystem.theme.DefaultSeedColorPresets
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
+import com.dollchestra.aperire.ui.designsystem.theme.buildAppColorScheme
+import com.dollchestra.aperire.ui.designsystem.theme.buildBookColorScheme
+import com.dollchestra.aperire.ui.designsystem.theme.isDark
+import com.dollchestra.aperire.ui.designsystem.theme.isPureDark
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
+import com.dollchestra.aperire.ui.designsystem.theme.resolveSeedColor
+import com.dollchestra.aperire.ui.designsystem.theme.toHex
+import com.materialkolor.hct.Hct
 import com.materialkolor.ktx.blend
 import com.materialkolor.ktx.toHct
 import com.materialkolor.palettes.TonalPalette
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val SURFACE_TONE_DELTA = 5.0
@@ -45,6 +57,23 @@ private val EYE_CARE_WARM_TINT = Color(0xFFFF9329)
 private const val EYE_CARE_MAX_ALPHA_LIGHT = 0.26f
 private const val EYE_CARE_MAX_ALPHA_DARK = 0.18f
 private const val EYE_CARE_MIN_VISIBLE_WARMTH = 0.001f
+
+// HCT targets for clear Monet-tinted paper & softly tinted ink (still >10:1 AAA contrast).
+private const val MONET_LIGHT_BG_TONE = 92.5
+private const val MONET_LIGHT_BG_CHROMA_RATIO = 0.55
+private const val MONET_LIGHT_BG_MAX_CHROMA = 24.0
+private const val MONET_LIGHT_TEXT_TONE = 22.0
+private const val MONET_LIGHT_TEXT_CHROMA_RATIO = 0.58
+private const val MONET_LIGHT_TEXT_MAX_CHROMA = 24.0
+private const val MONET_DARK_BG_TONE = 13.5
+private const val MONET_DARK_BG_CHROMA_RATIO = 0.60
+private const val MONET_DARK_BG_MAX_CHROMA = 18.0
+private const val MONET_DARK_TEXT_TONE = 82.0
+private const val MONET_DARK_TEXT_CHROMA_RATIO = 0.58
+private const val MONET_DARK_TEXT_MAX_CHROMA = 22.0
+private const val MONET_PURE_DARK_TEXT_TONE = 80.0
+private const val MONET_PURE_DARK_TEXT_CHROMA_RATIO = 0.62
+private const val MONET_PURE_DARK_TEXT_MAX_CHROMA = 22.0
 
 @Immutable
 data class ReaderChromePalette(
@@ -96,7 +125,8 @@ data class BuiltInReaderTheme(
     val lightBgHex: String,
     val lightTextHex: String,
     val darkBgHex: String,
-    val darkTextHex: String
+    val darkTextHex: String,
+    val isDynamic: Boolean = false,
 ) {
     private val lightColors: ReadingColors by lazy(LazyThreadSafetyMode.PUBLICATION) {
         computeReadingColors(lightBgHex, lightTextHex, isDark = false)
@@ -112,8 +142,17 @@ data class BuiltInReaderTheme(
 }
 
 val BuiltInReaderThemes: List<BuiltInReaderTheme> = listOf(
+    BuiltInReaderTheme(
+        id = ReadingSettings.MONET_THEME_ID,
+        nameRes = R.string.theme_monet,
+        lightBgHex = "#DDEFE1",
+        lightTextHex = "#1E3B29",
+        darkBgHex = "#15251B",
+        darkTextHex = "#B8D6C1",
+        isDynamic = true,
+    ),
     BuiltInReaderTheme("paper", R.string.theme_paper, "#F9F9FA", "#18191B", "#000000", "#ADADAD"),
-    BuiltInReaderTheme(ReadingSettings.DEFAULT_THEME_ID, R.string.theme_wheat, "#F5EEDC", "#382B1E", "#181512", "#C8BEB0"),
+    BuiltInReaderTheme("wheat", R.string.theme_wheat, "#F5EEDC", "#382B1E", "#181512", "#C8BEB0"),
     BuiltInReaderTheme("grass", R.string.theme_grass, "#EBF3EA", "#1E2D20", "#121913", "#B8C7B9"),
     BuiltInReaderTheme("deep_sea", R.string.theme_deep_sea, "#EEF3F8", "#1B2735", "#0E1724", "#96A9BC"),
     BuiltInReaderTheme("sunset", R.string.theme_sunset, "#FBF0E6", "#3D2618", "#1B1410", "#D1BAA8")
@@ -123,9 +162,10 @@ private val BuiltInReaderThemesByLowerId: Map<String, BuiltInReaderTheme> =
     BuiltInReaderThemes.associateBy { it.id.lowercase() }
 
 private val DefaultBuiltInTheme: BuiltInReaderTheme =
-    BuiltInReaderThemesByLowerId[ReadingSettings.DEFAULT_THEME_ID.lowercase()] ?: BuiltInReaderThemes[1]
+    BuiltInReaderThemesByLowerId[ReadingSettings.DEFAULT_THEME_ID.lowercase()] ?: BuiltInReaderThemes.first()
 
 val LocalReadingColors = staticCompositionLocalOf { DefaultBuiltInTheme.toReadingColors(isDark = false) }
+val LocalBookThemeSeed = staticCompositionLocalOf<BookThemeSeed?> { null }
 
 data class ReaderFontOption(
     val id: String,
@@ -193,8 +233,42 @@ fun FontClassification.labelRes(): Int = when (this) {
 @Composable
 fun rememberBuiltInReaderThemes(): List<ReaderThemeItem> {
     val resources = LocalResources.current
-    return remember(resources) {
-        BuiltInReaderThemes.map { it.toReaderThemeItem(resources.getString(it.nameRes)) }
+    val context = LocalContext.current
+    val appearanceSettings = LocalAppearanceSettings.current
+    val bookThemeSeed = LocalBookThemeSeed.current
+    return remember(resources, context, appearanceSettings, bookThemeSeed) {
+        val fallbackSeed = resolveSeedColor(context, appearanceSettings.seedColorHex)
+        val lightMonet = computeMonetReadingColors(
+            buildBookColorScheme(
+                settings = appearanceSettings,
+                fallbackSeedColor = fallbackSeed,
+                isDark = false,
+                bookThemeSeed = bookThemeSeed,
+            )
+        )
+        val darkMonet = computeMonetReadingColors(
+            buildBookColorScheme(
+                settings = appearanceSettings,
+                fallbackSeedColor = fallbackSeed,
+                isDark = true,
+                bookThemeSeed = bookThemeSeed,
+            )
+        )
+        BuiltInReaderThemes.map { theme ->
+            if (theme.isDynamic) {
+                ReaderThemeItem(
+                    id = theme.id,
+                    name = resources.getString(theme.nameRes),
+                    isBuiltIn = true,
+                    lightBgHex = lightMonet.background.toHex(),
+                    lightTextHex = lightMonet.onBackground.toHex(),
+                    darkBgHex = darkMonet.background.toHex(),
+                    darkTextHex = darkMonet.onBackground.toHex(),
+                )
+            } else {
+                theme.toReaderThemeItem(resources.getString(theme.nameRes))
+            }
+        }
     }
 }
 
@@ -244,35 +318,148 @@ fun ReadingThemeProvider(
     bookThemeSeed: BookThemeSeed? = null,
     content: @Composable () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
-    val readingColors = remember(
-        settings.selectedThemeId,
-        settings.customThemes,
-        settings.themeMode,
-        isDark
+    val isSystemDark = isSystemInDarkTheme()
+    val effectiveIsDark = settings.themeMode.isDark(isSystemDark)
+    AperireColorSchemeOverride(
+        isDark = effectiveIsDark,
+        bookThemeSeed = bookThemeSeed,
     ) {
-        settings.resolveColors(isDark)
-    }
-    CompositionLocalProvider(LocalReadingColors provides readingColors) {
-        AperireColorSchemeOverride(
-            isDark = readingColors.isDark,
-            bookThemeSeed = bookThemeSeed,
-            content = content
+        val activeColorScheme = MaterialTheme.colorScheme
+        val readingColors = remember(
+            settings.selectedThemeId,
+            settings.customThemes,
+            settings.themeMode,
+            isSystemDark,
+            activeColorScheme,
+        ) {
+            settings.resolveColors(
+                isSystemInDark = isSystemDark,
+                monetColorScheme = activeColorScheme,
+            )
+        }
+        CompositionLocalProvider(
+            LocalReadingColors provides readingColors,
+            LocalBookThemeSeed provides bookThemeSeed,
+            content = content,
         )
     }
 }
 
-fun ReadingSettings.resolveColors(isSystemInDark: Boolean): ReadingColors {
-    val isDark = when (themeMode) {
-        DarkModePreference.System -> isSystemInDark
-        DarkModePreference.Light -> false
-        DarkModePreference.Dark -> true
-    }
+private val DefaultMonetLightColors: ReadingColors by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    computeMonetReadingColors(
+        buildAppColorScheme(
+            seedColor = DefaultSeedColorPresets.first().color,
+            isDark = false,
+            isAmoled = false,
+            style = AppearanceSettings.DEFAULT.paletteStyle,
+            specVersion = AppearanceSettings.DEFAULT.specVersion,
+            contrastLevel = AppearanceSettings.DEFAULT.contrastLevel,
+        )
+    )
+}
+
+private val DefaultMonetDarkColors: ReadingColors by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    computeMonetReadingColors(
+        buildAppColorScheme(
+            seedColor = DefaultSeedColorPresets.first().color,
+            isDark = true,
+            isAmoled = false,
+            style = AppearanceSettings.DEFAULT.paletteStyle,
+            specVersion = AppearanceSettings.DEFAULT.specVersion,
+            contrastLevel = AppearanceSettings.DEFAULT.contrastLevel,
+        )
+    )
+}
+
+fun ReadingSettings.usesMonetTheme(): Boolean {
+    if (customThemes.any { it.id.equals(selectedThemeId, ignoreCase = true) }) return false
+    val builtIn = BuiltInReaderThemesByLowerId[selectedThemeId.lowercase()] ?: DefaultBuiltInTheme
+    return builtIn.isDynamic
+}
+
+fun ReadingSettings.resolveColors(
+    isSystemInDark: Boolean,
+    monetColorScheme: ColorScheme? = null,
+): ReadingColors {
+    val isDark = themeMode.isDark(isSystemInDark)
     customThemes.find { it.id.equals(selectedThemeId, ignoreCase = true) }?.let {
         return it.toReadingColors(isDark)
     }
     val builtIn = BuiltInReaderThemesByLowerId[selectedThemeId.lowercase()] ?: DefaultBuiltInTheme
+    if (builtIn.isDynamic) {
+        return monetColorScheme?.let(::computeMonetReadingColors)
+            ?: if (isDark) DefaultMonetDarkColors else DefaultMonetLightColors
+    }
     return builtIn.toReadingColors(isDark)
+}
+
+fun ReadingSettings.resolveColors(
+    context: Context,
+    appearanceSettings: AppearanceSettings,
+    isSystemInDark: Boolean,
+    bookThemeSeed: BookThemeSeed? = null,
+): ReadingColors {
+    val isDark = themeMode.isDark(isSystemInDark)
+    val monetScheme = if (usesMonetTheme()) {
+        val fallbackSeed = resolveSeedColor(context, appearanceSettings.seedColorHex)
+        buildBookColorScheme(
+            settings = appearanceSettings,
+            fallbackSeedColor = fallbackSeed,
+            isDark = isDark,
+            bookThemeSeed = bookThemeSeed,
+        )
+    } else {
+        null
+    }
+    return resolveColors(isSystemInDark = isSystemInDark, monetColorScheme = monetScheme)
+}
+
+fun computeMonetReadingColors(colorScheme: ColorScheme): ReadingColors {
+    val primaryHct = colorScheme.primary.toHct()
+    val isDark = colorScheme.isDark
+    val bg: Color
+    val fg: Color
+    if (!isDark) {
+        bg = Color(
+            Hct.from(
+                primaryHct.hue,
+                min(primaryHct.chroma * MONET_LIGHT_BG_CHROMA_RATIO, MONET_LIGHT_BG_MAX_CHROMA),
+                MONET_LIGHT_BG_TONE,
+            ).toInt()
+        )
+        fg = Color(
+            Hct.from(
+                primaryHct.hue,
+                min(primaryHct.chroma * MONET_LIGHT_TEXT_CHROMA_RATIO, MONET_LIGHT_TEXT_MAX_CHROMA),
+                MONET_LIGHT_TEXT_TONE,
+            ).toInt()
+        )
+    } else if (colorScheme.isPureDark) {
+        bg = Color.Black
+        fg = Color(
+            Hct.from(
+                primaryHct.hue,
+                min(primaryHct.chroma * MONET_PURE_DARK_TEXT_CHROMA_RATIO, MONET_PURE_DARK_TEXT_MAX_CHROMA),
+                MONET_PURE_DARK_TEXT_TONE,
+            ).toInt()
+        )
+    } else {
+        bg = Color(
+            Hct.from(
+                primaryHct.hue,
+                min(primaryHct.chroma * MONET_DARK_BG_CHROMA_RATIO, MONET_DARK_BG_MAX_CHROMA),
+                MONET_DARK_BG_TONE,
+            ).toInt()
+        )
+        fg = Color(
+            Hct.from(
+                primaryHct.hue,
+                min(primaryHct.chroma * MONET_DARK_TEXT_CHROMA_RATIO, MONET_DARK_TEXT_MAX_CHROMA),
+                MONET_DARK_TEXT_TONE,
+            ).toInt()
+        )
+    }
+    return computeReadingColors(bg = bg, fg = fg, isDark = isDark)
 }
 
 fun ReaderThemeItem.toReadingColors(isDark: Boolean): ReadingColors =
@@ -380,10 +567,17 @@ internal fun computeReadingColors(
     bgHex: String,
     fgHex: String,
     isDark: Boolean
-): ReadingColors {
-    val bg = parseHexColor(bgHex)
-    val fg = parseHexColor(fgHex)
+): ReadingColors = computeReadingColors(
+    bg = parseHexColor(bgHex),
+    fg = parseHexColor(fgHex),
+    isDark = isDark,
+)
 
+internal fun computeReadingColors(
+    bg: Color,
+    fg: Color,
+    isDark: Boolean,
+): ReadingColors {
     val bgTone = bg.toHct().tone
     val targetSurfaceTone = if (isDark) {
         (bgTone + SURFACE_TONE_DELTA).roundToInt().coerceIn(0, 100)
