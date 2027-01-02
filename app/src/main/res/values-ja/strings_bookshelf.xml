@@ -179,6 +179,7 @@
     <string name="book_detail_reset_progress">読書進捗をリセット</string>
     <string name="book_detail_reset_confirm_title">読書進捗をリセット</string>
     <string name="book_detail_reset_confirm_msg">読書進捗をリセットして最初に戻りますか？</string>
+    <string name="book_detail_reset_progress_done">読書進捗をリセットしました</string>
     <string name="book_detail_mark_finished">読了にする</string>
     <string name="book_detail_mark_finished_done">読了にしました</string>
     <string name="book_detail_reparse_book">書籍を再解析</string>

@@ -83,7 +83,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -165,6 +168,9 @@ class BookRepository internal constructor(
     private val progressMutexStripes = Array(PROGRESS_LOCK_STRIPES) { Mutex() }
     private val progressSequenceCounter = AtomicLong(0L)
     private val latestAppliedProgressSeqs = ConcurrentHashMap<Long, Long>()
+    private val progressResetEpochs = ConcurrentHashMap<Long, Long>()
+    private val _progressResetEvents = MutableSharedFlow<Long>(extraBufferCapacity = 16)
+    val progressResetEvents: SharedFlow<Long> = _progressResetEvents.asSharedFlow()
     private val sharedFlowScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private val sharedAllBooksFlow: Flow<List<Book>> by lazy {
@@ -239,6 +245,8 @@ class BookRepository internal constructor(
     fun peekChapters(bookId: Long): List<Chapter>? = cache.getChapters(bookId)
 
     fun peekProgress(bookId: Long): ReadingProgress? = cache.getProgress(bookId)
+
+    fun getProgressResetEpoch(bookId: Long): Long = progressResetEpochs[bookId] ?: 0L
 
     @androidx.annotation.VisibleForTesting
     fun evictBookCacheForTest(bookId: Long) = cache.evictBook(bookId)
@@ -737,8 +745,10 @@ class BookRepository internal constructor(
                     bookDao.updateLastRead(bookId, 0L)
                 }
                 latestAppliedProgressSeqs[bookId] = seq
+                progressResetEpochs.merge(bookId, 1L, Long::plus)
                 cache.putAndMarkPersistedProgress(resetEntity.toDomain(), now)
                 cache.updateBookIfPresent(bookId) { cached -> cached.copy(lastReadAt = 0L) }
+                _progressResetEvents.tryEmit(bookId)
             }
         }
     }

@@ -191,6 +191,7 @@
     <string name="book_detail_reset_progress">Reset reading progress</string>
     <string name="book_detail_reset_confirm_title">Reset reading progress</string>
     <string name="book_detail_reset_confirm_msg">Clear reading progress and return to the beginning?</string>
+    <string name="book_detail_reset_progress_done">Reading progress reset</string>
     <string name="book_detail_mark_finished">Mark as finished</string>
     <string name="book_detail_mark_finished_done">Marked as finished</string>
     <string name="book_detail_reparse_book">Reparse book</string>

@@ -1200,6 +1200,7 @@ internal fun BookDetailTopActionBar(
     val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val importOrigin = remember(book.sourceUri) { book.resolveImportOrigin() }
     val cloudRemotePath = remember(book.sourceUri, book.sourceDisplayPath) { book.extractCloudDirectoryPath() }
+    val hasCover = !book.coverPath.isNullOrBlank()
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1211,6 +1212,7 @@ internal fun BookDetailTopActionBar(
         HeaderFloatingIconButton(
             buttonColor = containerColor,
             cutEdgeColor = cutEdgeColor,
+            showSurface = hasCover,
             collapseProgress = collapseProgress,
             onClick = onBack
         ) {
@@ -1319,6 +1321,7 @@ internal fun BookDetailTopActionBar(
             HeaderFloatingIconButton(
                 buttonColor = containerColor,
                 cutEdgeColor = cutEdgeColor,
+                showSurface = hasCover,
                 collapseProgress = collapseProgress,
                 onClick = { showMoreMenu = true }
             ) {
@@ -1443,35 +1446,38 @@ private fun BookDetailPinnedInfoMeta(
 private fun HeaderFloatingIconButton(
     buttonColor: Color,
     cutEdgeColor: Color,
+    showSurface: Boolean,
     collapseProgress: () -> Float,
     onClick: () -> Unit,
     icon: @Composable () -> Unit
 ) {
     Box(modifier = Modifier.size(40.dp)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val shadowProgress = 1f - ((collapseProgress() - 0.26f) / (0.46f - 0.26f)).coerceIn(0f, 1f)
-                    shadowElevation = 4.dp.toPx() * shadowProgress
-                    ambientShadowColor = Color.Black.copy(alpha = 0.22f * shadowProgress)
-                    spotShadowColor = Color.Black.copy(alpha = 0.32f * shadowProgress)
-                    shape = CircleShape
-                    clip = false
-                }
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = buttonColor,
-                border = BorderStroke(0.5.dp, cutEdgeColor),
-                shadowElevation = 0.dp,
+        if (showSurface) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val bgAlpha = 1f - ((collapseProgress() - 0.44f) / (0.76f - 0.44f)).coerceIn(0f, 1f)
-                        alpha = bgAlpha
+                        val shadowProgress = 1f - ((collapseProgress() - 0.26f) / (0.46f - 0.26f)).coerceIn(0f, 1f)
+                        shadowElevation = 4.dp.toPx() * shadowProgress
+                        ambientShadowColor = Color.Black.copy(alpha = 0.22f * shadowProgress)
+                        spotShadowColor = Color.Black.copy(alpha = 0.32f * shadowProgress)
+                        shape = CircleShape
+                        clip = false
                     }
-            ) {}
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = buttonColor,
+                    border = BorderStroke(0.5.dp, cutEdgeColor),
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val bgAlpha = 1f - ((collapseProgress() - 0.44f) / (0.76f - 0.44f)).coerceIn(0f, 1f)
+                            alpha = bgAlpha
+                        }
+                ) {}
+            }
         }
         Box(
             contentAlignment = Alignment.Center,

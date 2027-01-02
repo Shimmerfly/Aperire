@@ -931,7 +931,12 @@ class BookDetailViewModel(
             _uiState.update { state ->
                 val currentReady = state.loadState as? BookDetailLoadState.Ready ?: return@update state
                 if (currentReady.book.id != targetId) return@update state
-                state.copy(loadState = currentReady.copy(progress = progress))
+                state.copy(
+                    loadState = currentReady.copy(
+                        book = currentReady.book.copy(lastReadAt = 0L),
+                        progress = progress,
+                    ),
+                )
             }
         }
     }

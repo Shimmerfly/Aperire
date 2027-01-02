@@ -799,11 +799,20 @@ fun BookDetailContent(
                     AperireConfirmDialog(
                         title = stringResource(R.string.book_detail_reset_confirm_title),
                         message = stringResource(R.string.book_detail_reset_confirm_msg),
+                        icon = AperireIcons.RestartAlt,
                         isDestructive = true,
                         confirmText = stringResource(DesignSystemR.string.action_confirm),
                         onConfirm = {
                             onAction(BookDetailAction.ResetProgress)
                             showResetDialog = false
+                            snackbarScope.launch {
+                                snackbarHostState.showSnackbar(
+                                    message = currentSnackbarResources.getString(
+                                        R.string.book_detail_reset_progress_done
+                                    ),
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
                         },
                         onDismiss = { showResetDialog = false }
                     )
@@ -823,6 +832,7 @@ fun BookDetailContent(
                     AperireConfirmDialog(
                         title = stringResource(R.string.book_purge_confirm_title),
                         message = stringResource(R.string.book_purge_confirm_msg, book.title),
+                        icon = AperireIcons.DeleteForever,
                         isDestructive = true,
                         confirmText = stringResource(R.string.book_purge_record_action),
                         onConfirm = {

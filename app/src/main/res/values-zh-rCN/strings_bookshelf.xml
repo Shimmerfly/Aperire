@@ -179,6 +179,7 @@
     <string name="book_detail_reset_progress">重置阅读进度</string>
     <string name="book_detail_reset_confirm_title">重置阅读进度</string>
     <string name="book_detail_reset_confirm_msg">确定清空本书的阅读进度并回到开头吗？</string>
+    <string name="book_detail_reset_progress_done">已重置阅读进度</string>
     <string name="book_detail_mark_finished">标记为已读完</string>
     <string name="book_detail_mark_finished_done">已标记为已读完</string>
     <string name="book_detail_reparse_book">重新解析书籍</string>
