@@ -1173,6 +1173,24 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun markBooksAsFinished(bookIds: Set<Long>) {
+        if (bookIds.isEmpty()) return
+        viewModelScope.launch {
+            bookIds.forEach { bookId ->
+                bookRepository.markAsFinished(bookId)
+            }
+        }
+    }
+
+    fun resetBooksProgress(bookIds: Set<Long>) {
+        if (bookIds.isEmpty()) return
+        viewModelScope.launch {
+            bookIds.forEach { bookId ->
+                bookRepository.resetProgress(bookId)
+            }
+        }
+    }
+
     fun updateBooksCategories(
         bookIds: Set<Long>,
         addCategoryIds: Set<Long>,

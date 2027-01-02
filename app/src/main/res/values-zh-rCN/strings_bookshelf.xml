@@ -67,6 +67,16 @@
     <plurals name="bookshelf_delete_batch_success">
         <item quantity="other">已移除 %1$d 本书</item>
     </plurals>
+    <string name="bookshelf_action_reading_progress">阅读进度</string>
+    <plurals name="bookshelf_reset_progress_multiple_confirm">
+        <item quantity="other">确定清空已选 %1$d 本书的阅读进度并回到开头吗？</item>
+    </plurals>
+    <plurals name="bookshelf_mark_finished_batch_success">
+        <item quantity="other">已将 %1$d 本书标记为已读完</item>
+    </plurals>
+    <plurals name="bookshelf_reset_progress_batch_success">
+        <item quantity="other">已重置 %1$d 本书的阅读进度</item>
+    </plurals>
     <plurals name="bookshelf_set_category_batch_success">
         <item quantity="other">已更新 %1$d 本书的分类</item>
     </plurals>

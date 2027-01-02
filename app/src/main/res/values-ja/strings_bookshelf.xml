@@ -67,6 +67,16 @@
     <plurals name="bookshelf_delete_batch_success">
         <item quantity="other">%1$d 冊を削除しました</item>
     </plurals>
+    <string name="bookshelf_action_reading_progress">読書進捗</string>
+    <plurals name="bookshelf_reset_progress_multiple_confirm">
+        <item quantity="other">選択した %1$d 冊の読書進捗をリセットして最初に戻りますか？</item>
+    </plurals>
+    <plurals name="bookshelf_mark_finished_batch_success">
+        <item quantity="other">%1$d 冊を読了にしました</item>
+    </plurals>
+    <plurals name="bookshelf_reset_progress_batch_success">
+        <item quantity="other">%1$d 冊の読書進捗をリセットしました</item>
+    </plurals>
     <plurals name="bookshelf_set_category_batch_success">
         <item quantity="other">%1$d 冊のカテゴリを更新しました</item>
     </plurals>

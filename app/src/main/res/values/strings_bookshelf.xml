@@ -73,6 +73,19 @@
         <item quantity="one">Removed %1$d book</item>
         <item quantity="other">Removed %1$d books</item>
     </plurals>
+    <string name="bookshelf_action_reading_progress">Reading progress</string>
+    <plurals name="bookshelf_reset_progress_multiple_confirm">
+        <item quantity="one">Clear reading progress for %1$d selected book and return to the beginning?</item>
+        <item quantity="other">Clear reading progress for %1$d selected books and return to the beginning?</item>
+    </plurals>
+    <plurals name="bookshelf_mark_finished_batch_success">
+        <item quantity="one">Marked %1$d book as finished</item>
+        <item quantity="other">Marked %1$d books as finished</item>
+    </plurals>
+    <plurals name="bookshelf_reset_progress_batch_success">
+        <item quantity="one">Reset reading progress for %1$d book</item>
+        <item quantity="other">Reset reading progress for %1$d books</item>
+    </plurals>
     <plurals name="bookshelf_set_category_batch_success">
         <item quantity="one">Updated categories for %1$d book</item>
         <item quantity="other">Updated categories for %1$d books</item>

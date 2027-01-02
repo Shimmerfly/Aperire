@@ -189,6 +189,8 @@ sealed interface BookshelfAction {
         val pinned: Boolean
     ) : BookshelfAction
     data class DeleteBooks(val bookIds: Set<Long>) : BookshelfAction
+    data class MarkBooksAsFinished(val bookIds: Set<Long>) : BookshelfAction
+    data class ResetBooksProgress(val bookIds: Set<Long>) : BookshelfAction
     data class SetViewMode(val viewMode: BookshelfViewMode) : BookshelfAction
     data class SetGroupBy(val groupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupBy(val subGroupBy: BookshelfGroupBy) : BookshelfAction
@@ -233,6 +235,14 @@ internal sealed interface BookshelfModal {
         init {
             require(bookIds.isNotEmpty()) {
                 "DeleteConfirm requires non-empty bookIds"
+            }
+        }
+    }
+
+    data class ResetProgressConfirm(val bookIds: Set<Long>) : BookshelfModal {
+        init {
+            require(bookIds.isNotEmpty()) {
+                "ResetProgressConfirm requires non-empty bookIds"
             }
         }
     }
@@ -298,6 +308,9 @@ private fun reconcileBookshelfModal(
     is BookshelfModal.DeleteConfirm ->
         modal.bookIds.intersect(prunedSelection).takeIf { it.isNotEmpty() }
             ?.let(BookshelfModal::DeleteConfirm) ?: BookshelfModal.None
+    is BookshelfModal.ResetProgressConfirm ->
+        modal.bookIds.intersect(prunedSelection).takeIf { it.isNotEmpty() }
+            ?.let(BookshelfModal::ResetProgressConfirm) ?: BookshelfModal.None
     is BookshelfModal.UploadToCloud ->
         modal.bookIds.intersect(prunedSelection).takeIf { it.isNotEmpty() }
             ?.let(BookshelfModal::UploadToCloud) ?: BookshelfModal.None
@@ -334,6 +347,7 @@ private fun BookshelfInteractionState.withUpdatedSelection(
         }
         is BookshelfModal.CategoryAssignment,
         is BookshelfModal.DeleteConfirm,
+        is BookshelfModal.ResetProgressConfirm,
         is BookshelfModal.UploadToCloud,
         is BookshelfModal.MergeGroups -> BookshelfModal.None
     }
@@ -434,6 +448,22 @@ internal fun BookshelfInteractionState.openDeleteConfirm(
     return BookshelfInteractionState(
         selectedBookIds = snapshot,
         activeModal = BookshelfModal.DeleteConfirm(snapshot),
+        preSelectAllBookIds = preSelectAllBookIds?.intersect(snapshot)?.takeIf { it.isNotEmpty() },
+    )
+}
+
+internal fun BookshelfInteractionState.openResetProgressConfirm(
+    validBookIds: Set<Long>? = null
+): BookshelfInteractionState {
+    val snapshot = if (validBookIds != null) {
+        selectedBookIds.intersect(validBookIds)
+    } else {
+        selectedBookIds
+    }
+    if (snapshot.isEmpty()) return clearSelection()
+    return BookshelfInteractionState(
+        selectedBookIds = snapshot,
+        activeModal = BookshelfModal.ResetProgressConfirm(snapshot),
         preSelectAllBookIds = preSelectAllBookIds?.intersect(snapshot)?.takeIf { it.isNotEmpty() },
     )
 }
@@ -783,6 +813,26 @@ fun BookshelfScreen(
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(
                             resources.getQuantityString(R.plurals.bookshelf_delete_batch_success, count, count),
+                            withDismissAction = true
+                        )
+                    }
+                }
+                is BookshelfAction.MarkBooksAsFinished -> {
+                    val count = action.bookIds.size
+                    viewModel.markBooksAsFinished(action.bookIds)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            resources.getQuantityString(R.plurals.bookshelf_mark_finished_batch_success, count, count),
+                            withDismissAction = true
+                        )
+                    }
+                }
+                is BookshelfAction.ResetBooksProgress -> {
+                    val count = action.bookIds.size
+                    viewModel.resetBooksProgress(action.bookIds)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            resources.getQuantityString(R.plurals.bookshelf_reset_progress_batch_success, count, count),
                             withDismissAction = true
                         )
                     }
@@ -1937,6 +1987,26 @@ fun BookshelfContent(
                 onDismiss = { selection.update { dismissModal(currentValidBookIds) } }
             )
         }
+        is BookshelfModal.ResetProgressConfirm -> {
+            val count = modal.bookIds.size
+            val confirmMessage = if (count == 1) {
+                stringResource(R.string.book_detail_reset_confirm_msg)
+            } else {
+                pluralStringResource(R.plurals.bookshelf_reset_progress_multiple_confirm, count, count)
+            }
+
+            AperireConfirmDialog(
+                title = stringResource(R.string.book_detail_reset_confirm_title),
+                message = confirmMessage,
+                icon = AperireIcons.RestartAlt,
+                isDestructive = true,
+                onConfirm = {
+                    onAction(BookshelfAction.ResetBooksProgress(modal.bookIds))
+                    selection.update { completeModalAction() }
+                },
+                onDismiss = { selection.update { dismissModal(currentValidBookIds) } }
+            )
+        }
         is BookshelfModal.UploadToCloud -> {
             val targetBooks = remember(books, modal.bookIds) {
                 books.filter { it.id in modal.bookIds && it.resolveImportOrigin() == BookImportOrigin.Local }
@@ -2167,6 +2237,22 @@ private fun BookshelfSelectionDockHost(
         },
         onOpenBookDetail = { bookId -> onAction(BookshelfAction.OpenBookDetail(bookId)) },
         onOpenDeleteConfirm = { selection.update { openDeleteConfirm(validBookIdsProvider()) } },
+        onProgressAction = { progressAction ->
+            val snapshot = selectedBookIds.intersect(validBookIdsProvider())
+            if (snapshot.isEmpty()) {
+                selection.update { clearSelection() }
+            } else {
+                when (progressAction) {
+                    BookshelfBatchProgressAction.MarkFinished -> {
+                        onAction(BookshelfAction.MarkBooksAsFinished(snapshot))
+                        selection.update { clearSelection() }
+                    }
+                    BookshelfBatchProgressAction.ResetProgress -> {
+                        selection.update { openResetProgressConfirm(validBookIdsProvider()) }
+                    }
+                }
+            }
+        },
         modifier = modifier,
     )
 }

@@ -42,12 +42,12 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
@@ -142,9 +142,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-private val SELECTION_DOCK_ITEM_GAP = 10.dp
-private val SELECTION_DOCK_ACTION_WIDTH = 48.dp
-private val SELECTION_DOCK_ACTION_HEIGHT = 44.dp
+private val SELECTION_DOCK_ACTION_SIZE = 44.dp
+private val SELECTION_DOCK_ACTIVE_SHAPE = RoundedCornerShape(14.dp)
+private val SELECTION_DOCK_DIVIDER_HEIGHT = 24.dp
+private val SELECTION_DOCK_PROGRESS_MENU_WIDTH = 220.dp
 private val SELECTION_DOCK_BACK_SLIDE = 18.dp
 private val OVERFLOW_MENU_WIDTH = 236.dp
 private val TITLE_BADGE_HEIGHT = 20.dp
@@ -449,7 +450,6 @@ private fun BookshelfCategoryTitleDropdown(
         AperirePopoverMenu(
             expanded = expanded && LocalTitleMenuAnchor.current,
             onDismissRequest = { onExpandedChange(false) },
-            direction = PopoverDirection.Below,
             alignment = PopoverAlignment.Start,
             width = 228.dp,
         ) {
@@ -463,11 +463,17 @@ private fun BookshelfCategoryTitleDropdown(
                         is BookshelfCategory.Custom -> category.name
                     }
                 },
-                optionTrailingContent = { category, _ ->
+                optionTrailingContent = { category, isSelected ->
                     categoryCounts[category.key]?.let { count ->
                         Text(
                             text = count.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Medium,
+                            color = if (isSelected) {
+                                LocalContentColor.current.copy(alpha = 0.88f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f)
+                            },
                         )
                     }
                 },
@@ -708,7 +714,6 @@ private fun BookshelfOverflowMenuButton(
         AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            direction = PopoverDirection.Below,
             alignment = PopoverAlignment.End,
             width = OVERFLOW_MENU_WIDTH,
         ) {
@@ -771,6 +776,11 @@ private fun BookshelfTooltipIconButton(
  * 书架多选态底部上下文悬浮操作栏：与主界面悬浮导航条共享相同底距与「左主药丸 + 右独立圆钮」几何语言，
  * 将批量对象操作下沉至拇指区并将删除动作独立隔离。
  */
+internal enum class BookshelfBatchProgressAction {
+    MarkFinished,
+    ResetProgress,
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BookshelfSelectionDock(
@@ -788,12 +798,20 @@ internal fun BookshelfSelectionDock(
     canTogglePin: Boolean = false,
     isPinnedSelection: Boolean = false,
     onTogglePin: () -> Unit = {},
+    onProgressAction: ((BookshelfBatchProgressAction) -> Unit)? = null,
 ) {
     val navBars = WindowInsets.navigationBarsIgnoringVisibility
     val mandatoryGestures = WindowInsets.mandatorySystemGestures
     val ime = WindowInsets.ime
     val colors = MaterialTheme.colorScheme
     val shadowLevel = AperireShadowLevel.Floating
+    var progressMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(visible) {
+        if (!visible) {
+            progressMenuExpanded = false
+        }
+    }
 
     // 退场过渡帧保留最后一次有效的单选 ID，避免按钮收缩跳变。
     val cachedSingleBookIdRef = remember { Ref<Long>() }
@@ -865,108 +883,117 @@ internal fun BookshelfSelectionDock(
                 }
                 .padding(shadowLevel.bleedInsets),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SELECTION_DOCK_ITEM_GAP),
-            ) {
-                AperireDockSurface {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .height(AperireDockMetrics.Height)
-                            .padding(horizontal = 8.dp),
-                    ) {
-                        SelectionDockActionButton(
-                            icon = AperireIcons.Category,
-                            label = stringResource(R.string.bookshelf_book_action_set_category),
-                            tint = colors.primary,
-                            onClick = onOpenCategoryAssignment,
-                        )
-
-                        SelectionDockConditionalSlot(visible = canTogglePin) {
-                            val pinLabel = stringResource(
-                                if (isPinnedSelection) R.string.bookshelf_action_unpin else R.string.bookshelf_action_pin
-                            )
-                            SelectionDockActionButton(
-                                icon = if (isPinnedSelection) AperireIcons.KeepOff else AperireIcons.Keep,
-                                label = pinLabel,
-                                tint = if (isPinnedSelection) colors.onSecondaryContainer else colors.primary,
-                                containerColor = if (isPinnedSelection) colors.secondaryContainer else Color.Transparent,
-                                onClick = onTogglePin,
-                            )
-                        }
-
-                        SelectionDockConditionalSlot(visible = canUploadToCloud) {
-                            SelectionDockActionButton(
-                                icon = AperireIcons.CloudUpload,
-                                label = stringResource(R.string.bookshelf_book_action_upload_to_cloud),
-                                tint = colors.primary,
-                                onClick = onOpenUploadToCloud,
-                            )
-                        }
-
-                        SelectionDockConditionalSlot(visible = canMergeGroups) {
-                            SelectionDockActionButton(
-                                icon = AperireIcons.Merge,
-                                label = stringResource(R.string.bookshelf_action_merge_groups),
-                                tint = colors.onSecondaryContainer,
-                                containerColor = colors.secondaryContainer,
-                                onClick = onOpenMergeGroups,
-                            )
-                        }
-
-                        SelectionDockConditionalSlot(visible = singleSelectedBookId != null) {
-                            SelectionDockActionButton(
-                                icon = AperireIcons.Info,
-                                label = stringResource(R.string.bookshelf_action_detail),
-                                tint = colors.primary,
-                                onClick = {
-                                    val targetId = singleSelectedBookId ?: cachedSingleBookIdRef.value
-                                    if (targetId != null) {
-                                        onOpenBookDetail(targetId)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-
-                val deleteLabel = stringResource(R.string.bookshelf_book_action_delete)
-                TooltipBox(
-                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                    tooltip = {
-                        PlainTooltip {
-                            Text(deleteLabel)
-                        }
-                    },
-                    state = rememberTooltipState(),
+            AperireDockSurface {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .height(AperireDockMetrics.Height)
+                        .padding(horizontal = 10.dp),
                 ) {
-                    AperireDockSurface(
-                        shape = CircleShape,
-                        color = colors.errorContainer,
-                        modifier = Modifier.size(AperireDockMetrics.Height),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = ripple(color = colors.onErrorContainer),
-                                    role = Role.Button,
-                                    onClick = hapticClick(onOpenDeleteConfirm),
-                                ),
-                        ) {
-                            Icon(
-                                imageVector = AperireIcons.Delete,
-                                contentDescription = deleteLabel,
-                                tint = colors.onErrorContainer,
-                                modifier = Modifier.size(24.dp),
+                    SelectionDockActionButton(
+                        icon = AperireIcons.Category,
+                        label = stringResource(R.string.bookshelf_book_action_set_category),
+                        tint = colors.onSurfaceVariant,
+                        onClick = onOpenCategoryAssignment,
+                    )
+
+                    if (onProgressAction != null) {
+                        Box {
+                            SelectionDockActionButton(
+                                icon = AperireIcons.Checklist,
+                                label = stringResource(R.string.bookshelf_action_reading_progress),
+                                tint = if (progressMenuExpanded) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                                containerColor = if (progressMenuExpanded) colors.secondaryContainer else Color.Transparent,
+                                active = progressMenuExpanded,
+                                onClick = { progressMenuExpanded = !progressMenuExpanded },
                             )
+                            AperirePopoverMenu(
+                                expanded = progressMenuExpanded,
+                                onDismissRequest = { progressMenuExpanded = false },
+                                direction = PopoverDirection.Above,
+                                alignment = PopoverAlignment.Center,
+                                width = SELECTION_DOCK_PROGRESS_MENU_WIDTH,
+                            ) {
+                                AperireMenuActionGroup(
+                                    actions = listOf(
+                                        AperireMenuAction(
+                                            label = stringResource(R.string.book_detail_mark_finished),
+                                            onClick = { onProgressAction(BookshelfBatchProgressAction.MarkFinished) },
+                                            icon = AperireIcons.CheckCircleOutline,
+                                        ),
+                                        AperireMenuAction(
+                                            label = stringResource(R.string.book_detail_reset_progress),
+                                            onClick = { onProgressAction(BookshelfBatchProgressAction.ResetProgress) },
+                                            icon = AperireIcons.RestartAlt,
+                                            destructive = true,
+                                        ),
+                                    ),
+                                )
+                            }
                         }
                     }
+
+                    SelectionDockConditionalSlot(visible = canTogglePin) {
+                        val pinLabel = stringResource(
+                            if (isPinnedSelection) R.string.bookshelf_action_unpin else R.string.bookshelf_action_pin
+                        )
+                        SelectionDockActionButton(
+                            icon = if (isPinnedSelection) AperireIcons.KeepOff else AperireIcons.Keep,
+                            label = pinLabel,
+                            tint = if (isPinnedSelection) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                            containerColor = if (isPinnedSelection) colors.secondaryContainer else Color.Transparent,
+                            active = isPinnedSelection,
+                            onClick = onTogglePin,
+                        )
+                    }
+
+                    SelectionDockConditionalSlot(visible = canUploadToCloud) {
+                        SelectionDockActionButton(
+                            icon = AperireIcons.CloudUpload,
+                            label = stringResource(R.string.bookshelf_book_action_upload_to_cloud),
+                            tint = colors.onSurfaceVariant,
+                            onClick = onOpenUploadToCloud,
+                        )
+                    }
+
+                    SelectionDockConditionalSlot(visible = canMergeGroups) {
+                        SelectionDockActionButton(
+                            icon = AperireIcons.Merge,
+                            label = stringResource(R.string.bookshelf_action_merge_groups),
+                            tint = colors.primary,
+                            onClick = onOpenMergeGroups,
+                        )
+                    }
+
+                    SelectionDockConditionalSlot(visible = singleSelectedBookId != null) {
+                        SelectionDockActionButton(
+                            icon = AperireIcons.Info,
+                            label = stringResource(R.string.bookshelf_action_detail),
+                            tint = colors.onSurfaceVariant,
+                            onClick = {
+                                val targetId = singleSelectedBookId ?: cachedSingleBookIdRef.value
+                                if (targetId != null) {
+                                    onOpenBookDetail(targetId)
+                                }
+                            },
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .width(1.dp)
+                            .height(SELECTION_DOCK_DIVIDER_HEIGHT)
+                            .background(colors.outlineVariant.copy(alpha = 0.45f)),
+                    )
+
+                    SelectionDockActionButton(
+                        icon = AperireIcons.Delete,
+                        label = stringResource(R.string.bookshelf_book_action_delete),
+                        tint = colors.error,
+                        onClick = onOpenDeleteConfirm,
+                    )
                 }
             }
         }
@@ -999,7 +1026,9 @@ private fun SelectionDockActionButton(
     tint: Color,
     onClick: () -> Unit,
     containerColor: Color = Color.Transparent,
+    active: Boolean = false,
 ) {
+    val buttonShape = if (active) SELECTION_DOCK_ACTIVE_SHAPE else PillShape
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
@@ -1012,8 +1041,8 @@ private fun SelectionDockActionButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = SELECTION_DOCK_ACTION_WIDTH, height = SELECTION_DOCK_ACTION_HEIGHT)
-                .clip(PillShape)
+                .size(SELECTION_DOCK_ACTION_SIZE)
+                .clip(buttonShape)
                 .background(containerColor)
                 .clickable(
                     interactionSource = null,

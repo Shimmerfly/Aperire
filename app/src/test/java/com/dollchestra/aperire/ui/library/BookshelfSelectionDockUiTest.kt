@@ -118,6 +118,7 @@ class BookshelfSelectionDockUiTest {
         var mergeClicks = 0
         var detailBookId: Long? = null
         var deleteClicks = 0
+        val progressActions = mutableListOf<BookshelfBatchProgressAction>()
 
         composeRule.setContent {
             AperireTheme {
@@ -136,6 +137,7 @@ class BookshelfSelectionDockUiTest {
                         onOpenMergeGroups = { mergeClicks++ },
                         onOpenBookDetail = { detailBookId = it },
                         onOpenDeleteConfirm = { deleteClicks++ },
+                        onProgressAction = { progressActions.add(it) },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -149,6 +151,9 @@ class BookshelfSelectionDockUiTest {
         val mergeDesc = context.getString(R.string.bookshelf_action_merge_groups)
         val detailDesc = context.getString(R.string.bookshelf_action_detail)
         val deleteDesc = context.getString(R.string.bookshelf_book_action_delete)
+        val progressDesc = context.getString(R.string.bookshelf_action_reading_progress)
+        val markFinishedLabel = context.getString(R.string.book_detail_mark_finished)
+        val resetProgressLabel = context.getString(R.string.book_detail_reset_progress)
 
         // 1. 单选未置顶本地书：显示分类、置顶、上传云盘、详情、删除；隐藏合并分组
         composeRule.onNodeWithContentDescription(categoryDesc).assertIsDisplayed()
@@ -165,11 +170,27 @@ class BookshelfSelectionDockUiTest {
         composeRule.onNodeWithContentDescription(deleteDesc).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithContentDescription(progressDesc).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(markFinishedLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription(progressDesc)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(resetProgressLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
         assertEquals(1, pinClicks)
         assertEquals(1, categoryClicks)
         assertEquals(1, uploadClicks)
         assertEquals(42L, detailBookId)
         assertEquals(1, deleteClicks)
+        assertEquals(
+            listOf(BookshelfBatchProgressAction.MarkFinished, BookshelfBatchProgressAction.ResetProgress),
+            progressActions,
+        )
 
         // 2. 选中多个已置顶云端分组：置顶切换为取消置顶，隐藏详情和上传云盘，显示合并分组
         composeRule.runOnUiThread {
