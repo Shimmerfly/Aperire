@@ -64,7 +64,7 @@ private object MemoryPolicySectionDefaults {
     val CardGridGap = 10.dp
     val CardPadding = 14.dp
     val CardIdleCorner = 16.dp
-    val CardSelectedCorner = 22.dp
+    val CardSelectedCorner = 16.dp
     val CardBorderWidth = 1.5.dp
     val IconBadgeSize = 36.dp
     val IconSize = 20.dp

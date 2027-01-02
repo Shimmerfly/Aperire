@@ -91,7 +91,7 @@ private object BotanicalCalendarDefaults {
     val WeekRowHeight = 46.dp
     val DayTileWidth = 40.dp
     val DayTileHeight = 42.dp
-    val DayTileCorner = 13.dp
+    val DayTileCorner = 16.dp
     val PipSize = 3.dp
     val CompactDotSize = 4.dp
     val MilestoneBlossomRadius = 3.6.dp

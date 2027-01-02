@@ -709,7 +709,7 @@ private fun PageTurnAnimationCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tileShape = RoundedCornerShape(12.dp)
+    val tileShape = RoundedCornerShape(16.dp)
     val borderColor = if (isSelected) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -1053,7 +1053,7 @@ private fun TapZoneCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tileShape = RoundedCornerShape(12.dp)
+    val tileShape = RoundedCornerShape(16.dp)
     val borderColor = if (isSelected) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -2154,7 +2154,7 @@ private fun GridActionTileMatrix(
 @Composable
 private fun GridOverrideHintBanner() {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2272,7 +2272,7 @@ private fun CustomTapActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tileShape = RoundedCornerShape(12.dp)
+    val tileShape = RoundedCornerShape(16.dp)
     val accent = tapActionAccentColor(action)
     val containerColor = if (isSelected) {
         when (action) {

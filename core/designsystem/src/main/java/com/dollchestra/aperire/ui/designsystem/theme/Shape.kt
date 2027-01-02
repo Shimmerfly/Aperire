@@ -7,16 +7,16 @@ import androidx.compose.ui.unit.dp
 
 val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(16.dp)
 )
 
 val PillShape = CircleShape
-val CardShape = RoundedCornerShape(22.dp)
+val CardShape = RoundedCornerShape(16.dp)
 val DockShape = RoundedCornerShape(36.dp)
-val SheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+val SheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 
 /** 日本标准文库本（Bunkobon / A6 判）物理高宽黄金比例（1 : √2 ≈ 0.7071f）。 */
 const val BUNKOBON_ASPECT_RATIO = 1f / 1.41421356f

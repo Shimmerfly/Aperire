@@ -125,7 +125,7 @@ private object CategoryManagementDefaults {
     val AutoScrollMaxSpeed = 420.dp
     val RowControlTouchSize = 40.dp
     val RowActionIconSize = 20.dp
-    val MergeOptionShape = RoundedCornerShape(10.dp)
+    val MergeOptionShape = RoundedCornerShape(16.dp)
 }
 
 sealed interface CategoryManagementAction {

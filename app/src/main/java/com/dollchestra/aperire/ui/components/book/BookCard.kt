@@ -118,7 +118,7 @@ object BookCardDefaults {
     val CompactListCardHeight: Dp = 96.dp
     val FlatListCardHeight: Dp = 148.dp
     val FlatCompactListCardHeight: Dp = 104.dp
-    val CardCornerRadius: Dp = 12.dp
+    val CardCornerRadius: Dp = 16.dp
     val ListCardContentPadding: Dp = 6.dp
     val FlatListContentPadding: Dp = 4.dp
     val StandardCoverGap: Dp = 12.dp

@@ -125,7 +125,7 @@ private val GripBarWidth = 11.dp
 private val GripBarThickness = 1.8.dp
 private val GripBarSpacing = 3.2.dp
 private val EmptySegmentStartIndices = IntArray(0)
-private val BubbleShape = RoundedCornerShape(18.dp)
+private val BubbleShape = RoundedCornerShape(16.dp)
 
 private const val IDLE_THUMB_ALPHA = 0.30f
 private const val IDLE_TRACK_ALPHA = 0.16f

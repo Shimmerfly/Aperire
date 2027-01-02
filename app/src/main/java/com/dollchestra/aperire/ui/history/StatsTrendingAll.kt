@@ -115,7 +115,7 @@ private object StatsTrendingAllDefaults {
     val RingDragOuterSlop = 24.dp
     val EdgeFadeWidth = 16.dp
     val ChronicleItemMinWidth = 108.dp
-    val ChronicleCorner = 14.dp
+    val ChronicleCorner = 16.dp
 }
 
 @Composable

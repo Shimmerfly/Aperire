@@ -105,7 +105,7 @@ private object ReaderFontSettingsDefaults {
     val SmallIconSize = 18.dp
     val StandardIconSize = 20.dp
     val ImportButtonHeight = 52.dp
-    val SpecimenCardShape = RoundedCornerShape(20.dp)
+    val SpecimenCardShape = RoundedCornerShape(16.dp)
     val SpecimenCardPadding = 18.dp
     val SpecimenResetTrailingSpace = 36.dp
     val SpecimenResetButtonSize = 32.dp

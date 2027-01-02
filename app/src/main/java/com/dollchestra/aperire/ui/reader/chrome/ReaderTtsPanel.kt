@@ -171,7 +171,7 @@ fun ReaderTtsPanel(
                         haptics.click()
                         onLocateCurrentSentence()
                     },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
                     modifier = Modifier.fillMaxWidth()
                 ) {

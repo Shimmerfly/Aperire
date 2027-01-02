@@ -84,7 +84,7 @@ private val TRAIL_DOT_STEP = 7.dp
 private val MENU_MIN_WIDTH = 220.dp
 private val MENU_MAX_WIDTH = 280.dp
 private val MENU_MAX_HEIGHT = 360.dp
-private val MENU_SHAPE = RoundedCornerShape(24.dp)
+private val MENU_SHAPE = RoundedCornerShape(16.dp)
 private val TRAIL_DOT_RADII = arrayOf(1.85.dp, 1.65.dp, 1.45.dp, 1.3.dp, 1.15.dp)
 private val TRAIL_DOT_ALPHAS = floatArrayOf(0.56f, 0.44f, 0.36f, 0.28f, 0.24f)
 

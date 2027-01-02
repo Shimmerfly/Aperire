@@ -114,7 +114,7 @@ private object OnboardingStepDefaults {
     val ListWatermarkSize = 78.dp
     val ListWatermarkOffsetX = 10.dp
     val ListWatermarkOffsetY = 10.dp
-    val ExpandedCardCornerRadius = 24.dp
+    val ExpandedCardCornerRadius = 16.dp
     val ExpandedWatermarkSize = 116.dp
     val ExpandedWatermarkOffsetX = 18.dp
     val ExpandedWatermarkOffsetY = (-14).dp

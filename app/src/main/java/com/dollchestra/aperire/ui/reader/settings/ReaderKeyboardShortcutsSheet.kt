@@ -376,7 +376,7 @@ private fun ShortcutRecordingBanner(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth(),
@@ -425,7 +425,7 @@ private fun ShortcutNoticeBanner(
         )
     }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
         modifier = modifier.fillMaxWidth(),
     ) {

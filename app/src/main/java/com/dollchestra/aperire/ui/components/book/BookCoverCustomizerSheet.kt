@@ -85,7 +85,7 @@ import kotlinx.coroutines.launch
 private const val SKELETON_ITEM_COUNT = 6
 
 private val COVER_GRID_MIN_CELL_SIZE = 104.dp
-private val COVER_CARD_SHAPE = RoundedCornerShape(12.dp)
+private val COVER_CARD_SHAPE = RoundedCornerShape(16.dp)
 private val COVER_PREVIEW_SHAPE = RoundedCornerShape(14.dp)
 private val COVER_HEADER_MIN_HEIGHT = 40.dp
 private val COVER_ACTION_BUTTON_HEIGHT = 48.dp

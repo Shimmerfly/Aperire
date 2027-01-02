@@ -68,7 +68,7 @@ private object StatsDistributionDefaults {
     val SectionTopGap = 10.dp
     val HeaderGap = 4.dp
     val CardTopGap = 10.dp
-    val MetricPillCorner = 14.dp
+    val MetricPillCorner = 16.dp
     val LegendDotSize = 10.dp
     val SubBookCoverWidth = 36.dp
     const val MaxInlineBooks = 5

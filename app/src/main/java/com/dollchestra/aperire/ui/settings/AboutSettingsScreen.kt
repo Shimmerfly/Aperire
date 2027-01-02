@@ -131,9 +131,9 @@ private object AboutSettingsDefaults {
     val HeroWatermarkOffsetY = (-36).dp
 
     val EmblemBoxSize = 72.dp
-    val EmblemCornerRadius = 22.dp
+    val EmblemCornerRadius = 16.dp
     val EmblemFlowerSize = 50.dp
-    val UpdateStripCornerRadius = 18.dp
+    val UpdateStripCornerRadius = 16.dp
     val UpdateStripHorizontalPadding = 14.dp
     val UpdateStripVerticalPadding = 12.dp
     val UpdateSpinnerSize = 20.dp

@@ -1103,7 +1103,7 @@ private fun ImportCandidateTopHeader(
 
         if (isCloudScanning) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1128,7 +1128,7 @@ private fun ImportCandidateTopHeader(
 
         if (hasPendingDriveAuth) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1161,7 +1161,7 @@ private fun ImportCandidateTopHeader(
 
         if (cloudScanErrors.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1304,6 +1304,7 @@ private fun ImportFolderHeaderItem(
         else -> ToggleableState.Off
     }
     val colors = MaterialTheme.colorScheme
+    val haptics = AperireHaptics.current
     val canToggle = selectableCount > 0
     val toggleFolder = { onToggleAll(toggleState != ToggleableState.On) }
     val subtitleText = headerDisplay.parentPath ?: serviceLabel

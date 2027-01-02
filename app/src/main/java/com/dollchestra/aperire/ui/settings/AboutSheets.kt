@@ -83,8 +83,8 @@ private object AboutSheetDefaults {
 
     val HorizontalPadding = 20.dp
     val BottomPadding = 20.dp
-    val ReleaseCardShape = RoundedCornerShape(20.dp)
-    val NotesCardShape = RoundedCornerShape(18.dp)
+    val ReleaseCardShape = RoundedCornerShape(16.dp)
+    val NotesCardShape = RoundedCornerShape(16.dp)
     val ButtonIconSize = 18.dp
     val ProgressDeterminateWavelength = 36.dp
     val ProgressDeterminateWaveSpeed = 16.dp

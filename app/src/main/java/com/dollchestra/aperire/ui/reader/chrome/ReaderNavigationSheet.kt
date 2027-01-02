@@ -70,7 +70,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import kotlin.math.roundToInt
 
-private val RELATED_BOOK_ROW_SHAPE = RoundedCornerShape(14.dp)
+private val RELATED_BOOK_ROW_SHAPE = RoundedCornerShape(16.dp)
 private val RELATED_BOOK_COVER_SHAPE = RoundedCornerShape(8.dp)
 private val TAB_INDICATOR_SHAPE = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
 

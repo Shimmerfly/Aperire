@@ -1058,7 +1058,7 @@ private fun DiscoverBatchDownloadBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(16.dp),
         color = colors.surfaceContainerHighest,
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,

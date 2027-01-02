@@ -229,7 +229,7 @@ internal fun BookDetailSheet(
     }
 
     Surface(
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 10.dp,
         modifier = modifier.fillMaxWidth()

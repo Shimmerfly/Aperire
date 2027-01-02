@@ -51,7 +51,7 @@ private const val MIN_MONTH_POPOVER_SPAN = 24L
 
 private object StatsYearPickerDefaults {
     val YearTileHeight = 64.dp
-    val TileCorner = 18.dp
+    val TileCorner = 16.dp
 }
 
 @Immutable

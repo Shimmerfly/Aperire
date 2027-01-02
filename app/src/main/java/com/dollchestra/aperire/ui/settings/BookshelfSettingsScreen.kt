@@ -80,7 +80,7 @@ import kotlin.math.roundToInt
 // region 1. 入口与配置契约
 
 private object BookshelfSettingsDefaults {
-    val StageShape = RoundedCornerShape(22.dp)
+    val StageShape = RoundedCornerShape(16.dp)
     val StagePadding = 12.dp
     val HeroModeGap = 10.dp
     val PreviewStageContentHeight = 184.dp
