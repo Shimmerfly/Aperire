@@ -69,16 +69,17 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import kotlin.math.roundToInt
@@ -121,7 +122,6 @@ fun ReaderTopBar(
     topBarActions: ReaderTopBarActions = ReaderTopBarActions(),
 ) {
     val chromePalette = rememberReaderChromePalette()
-    val haptics = AperireHaptics.current
     var overflowMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(visible) {
@@ -242,11 +242,8 @@ fun ReaderTopBar(
                     }
 
                     topBarActions.onSearch?.let { onSearch ->
-                        IconButton(
-                            onClick = {
-                                haptics.click()
-                                onSearch()
-                            },
+                        AperireIconButton(
+                            onClick = onSearch,
                         ) {
                             Icon(
                                 imageVector = AperireIcons.Search,
@@ -258,10 +255,7 @@ fun ReaderTopBar(
 
                     topBarActions.onToggleBookmark?.let { onToggleBookmark ->
                         IconButton(
-                            onClick = {
-                                haptics.toggle(!topBarActions.isBookmarked)
-                                onToggleBookmark()
-                            },
+                            onClick = hapticToggle(topBarActions.isBookmarked, onToggleBookmark),
                         ) {
                             Icon(
                                 imageVector = if (topBarActions.isBookmarked) {
@@ -284,11 +278,8 @@ fun ReaderTopBar(
                         topBarActions.onOpenNote != null
                     if (hasOverflowItems) {
                         Box {
-                            IconButton(
-                                onClick = {
-                                    haptics.click()
-                                    overflowMenuExpanded = true
-                                },
+                            AperireIconButton(
+                                onClick = { overflowMenuExpanded = true },
                             ) {
                                 Icon(
                                     imageVector = AperireIcons.MoreVert,

@@ -76,13 +76,13 @@ import com.dollchestra.aperire.domain.stats.StatsPeriod
 import com.dollchestra.aperire.domain.stats.canStepStatsForward
 import com.dollchestra.aperire.ui.components.personaRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import com.dollchestra.aperire.ui.components.rememberDateFormatter
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -344,7 +344,6 @@ private fun StatsDateNavigator(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     val canStepForward = remember(anchorDate, period, today) {
         canStepStatsForward(anchorDate, period, today)
     }
@@ -385,10 +384,7 @@ private fun StatsDateNavigator(
                             role = Role.Button
                             contentDescription = prevDesc
                         }
-                        .clickable {
-                            haptics.click()
-                            onStepPrev()
-                        },
+                        .clickable(onClick = hapticClick(onStepPrev)),
                 ) {
                     Icon(
                         imageVector = AperireIcons.KeyboardArrowLeft,
@@ -433,10 +429,7 @@ private fun StatsDateNavigator(
                             role = Role.Button
                             contentDescription = nextDesc
                         }
-                        .clickable(enabled = canStepForward) {
-                            haptics.click()
-                            onStepNext()
-                        },
+                        .clickable(enabled = canStepForward, onClick = hapticClick(onStepNext)),
                 ) {
                     Icon(
                         imageVector = AperireIcons.KeyboardArrowRight,
@@ -462,10 +455,7 @@ private fun StatsDateNavigator(
                 ),
         ) {
             Surface(
-                onClick = {
-                    haptics.click()
-                    onResetToToday()
-                },
+                onClick = hapticClick(onResetToToday),
                 shape = CircleShape,
                 color = periodAccent.container,
                 modifier = Modifier
@@ -613,7 +603,6 @@ private fun HudTrailingSurface(
     onJumpToTimelineDate: ((Long) -> Unit)?,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     val currentHud = hudHost.stateFor(selectedPeriod).value
     var displayedHud by remember { mutableStateOf(currentHud) }
     SideEffect {
@@ -637,8 +626,8 @@ private fun HudTrailingSurface(
         colorScheme.onSurfaceVariant.copy(alpha = activeHud.textAlpha)
     }
     val drillEpochDay = activeHud.drillDownEpochDay
-    val canDrillDown = drillEpochDay != null &&
-        (selectedPeriod != StatsPeriod.Day || onJumpToTimelineDate != null)
+    val onDrillDown = if (selectedPeriod == StatsPeriod.Day) onJumpToTimelineDate else onDrillDownToDay
+    val canDrillDown = drillEpochDay != null && onDrillDown != null
     val drillActionDesc = if (canDrillDown) {
         stringResource(
             if (selectedPeriod == StatsPeriod.Day) {
@@ -652,16 +641,7 @@ private fun HudTrailingSurface(
     }
 
     Surface(
-        onClick = {
-            if (canDrillDown) {
-                haptics.click()
-                if (selectedPeriod == StatsPeriod.Day) {
-                    onJumpToTimelineDate?.invoke(drillEpochDay)
-                } else {
-                    onDrillDownToDay(drillEpochDay)
-                }
-            }
-        },
+        onClick = hapticClick { if (canDrillDown) onDrillDown(drillEpochDay) },
         enabled = canDrillDown,
         shape = PillShape,
         color = containerColor,

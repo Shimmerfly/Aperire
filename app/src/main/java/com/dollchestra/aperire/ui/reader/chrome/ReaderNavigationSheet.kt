@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,14 +58,15 @@ import com.dollchestra.aperire.ui.components.book.flattenAllNodes
 import com.dollchestra.aperire.ui.components.book.rememberTocNavigationState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDismissStyle
 import com.dollchestra.aperire.ui.designsystem.kit.LocalSheetDismissAction
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import kotlin.math.roundToInt
 
@@ -310,7 +310,6 @@ private fun ReaderNavigationTabBar(
     onTabChange: (ReaderNavigationTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val availableTabs = remember(showRelatedBooksTab) {
         if (showRelatedBooksTab) {
             listOf(ReaderNavigationTab.Toc, ReaderNavigationTab.Bookmarks, ReaderNavigationTab.Books)
@@ -344,10 +343,7 @@ private fun ReaderNavigationTabBar(
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 role = Role.Tab,
-                                onClick = {
-                                    haptics.click()
-                                    onTabChange(tab)
-                                },
+                                onClick = hapticClick { onTabChange(tab) },
                             )
                             .padding(horizontal = 6.dp, vertical = 6.dp),
                     ) {
@@ -394,11 +390,8 @@ private fun ReaderNavigationTabBar(
             }
 
             if (showExportAction) {
-                IconButton(
-                    onClick = {
-                        haptics.click()
-                        onExportNotesMarkdown()
-                    },
+                AperireIconButton(
+                    onClick = onExportNotesMarkdown,
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(

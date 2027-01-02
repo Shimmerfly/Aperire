@@ -79,6 +79,7 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccentPair
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import java.time.LocalTime
 import java.util.Locale
 import kotlin.math.PI
@@ -493,7 +494,6 @@ private fun ChronicleYearItem(
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val haptics = AperireHaptics.current
     val isActive = point.durationMs > 0L
     val containerColor = if (isPeak) {
         periodAccent.container.copy(alpha = 0.72f)
@@ -509,12 +509,7 @@ private fun ChronicleYearItem(
     val yearLabelColor = if (isPeak) periodAccent.onContainer else colorScheme.onSurfaceVariant
 
     Surface(
-        onClick = {
-            if (isActive) {
-                haptics.click()
-                onSelectYear(point.labelKey.toInt())
-            }
-        },
+        onClick = hapticClick { onSelectYear(point.labelKey.toInt()) },
         enabled = isActive,
         shape = RoundedCornerShape(StatsTrendingAllDefaults.ChronicleCorner),
         color = containerColor,

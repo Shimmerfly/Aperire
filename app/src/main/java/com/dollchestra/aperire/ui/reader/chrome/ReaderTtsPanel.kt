@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,9 +40,11 @@ import com.dollchestra.aperire.domain.reader.TtsErrorReason
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.domain.reader.TtsPlaybackStatus
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import java.util.Locale
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -61,7 +62,6 @@ fun ReaderTtsPanel(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = AperireHaptics.current
     val sleepTimerRemainingSec by sleepTimerRemainingFlow.collectAsState()
     val clampedRate = state.speechRate.coerceIn(
         ReadingSettings.MIN_TTS_SPEECH_RATE,
@@ -83,10 +83,7 @@ fun ReaderTtsPanel(
                     numericAnchor = clampedRate.toDouble(),
                     modifier = Modifier
                         .clip(PillShape)
-                        .clickable(role = Role.Button) {
-                            haptics.click()
-                            onOpenSettings()
-                        }
+                        .clickable(role = Role.Button, onClick = hapticClick(onOpenSettings))
                 )
                 if (sleepTimerRemainingSec > 0) {
                     ChromePanelBadge(
@@ -96,10 +93,7 @@ fun ReaderTtsPanel(
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier
                             .clip(PillShape)
-                            .clickable(role = Role.Button) {
-                                haptics.click()
-                                onOpenSettings()
-                            }
+                            .clickable(role = Role.Button, onClick = hapticClick(onOpenSettings))
                     )
                 }
             },
@@ -109,11 +103,8 @@ fun ReaderTtsPanel(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (state.isActive) {
-                        IconButton(
-                            onClick = {
-                                haptics.click()
-                                onStop()
-                            },
+                        AperireIconButton(
+                            onClick = onStop,
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
@@ -124,11 +115,8 @@ fun ReaderTtsPanel(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onOpenSettings()
-                        },
+                    AperireIconButton(
+                        onClick = onOpenSettings,
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
@@ -167,10 +155,7 @@ fun ReaderTtsPanel(
             }
             currentSegmentText.isNotBlank() -> {
                 Surface(
-                    onClick = {
-                        haptics.click()
-                        onLocateCurrentSentence()
-                    },
+                    onClick = hapticClick(onLocateCurrentSentence),
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
                     modifier = Modifier.fillMaxWidth()
@@ -206,11 +191,8 @@ fun ReaderTtsPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(
-                onClick = {
-                    haptics.click()
-                    onPrevSentence()
-                },
+            AperireIconButton(
+                onClick = onPrevSentence,
                 enabled = isCurrentBookActive && state.isActive,
                 modifier = Modifier.size(38.dp)
             ) {
@@ -226,10 +208,7 @@ fun ReaderTtsPanel(
                 activeIcon = AperireIcons.Pause,
                 inactiveIcon = AperireIcons.PlayArrow,
                 label = stringResource(if (isPlayingThisBook) R.string.reader_tts_pause else R.string.reader_tts_play),
-                onClick = {
-                    haptics.toggle(!isPlayingThisBook)
-                    onTogglePlayPause()
-                },
+                onClick = onTogglePlayPause,
                 height = 38.dp,
                 horizontalPadding = 16.dp,
                 iconSize = 18.dp,
@@ -239,11 +218,8 @@ fun ReaderTtsPanel(
                 modifier = Modifier.weight(1f)
             )
 
-            IconButton(
-                onClick = {
-                    haptics.click()
-                    onNextSentence()
-                },
+            AperireIconButton(
+                onClick = onNextSentence,
                 enabled = isCurrentBookActive && state.isActive,
                 modifier = Modifier.size(38.dp)
             ) {
@@ -266,7 +242,6 @@ fun ReaderTtsDockContent(
     modifier: Modifier = Modifier,
     isPreparingOverride: Boolean = false,
 ) {
-    val haptics = AperireHaptics.current
     val isPreparing = isPreparingOverride || state.status == TtsPlaybackStatus.Preparing
     val isActivePlayback = !isPreparingOverride && state.isPlaying
     val isLit = isActivePlayback || isPreparing
@@ -314,11 +289,9 @@ fun ReaderTtsDockContent(
                 .clip(PillShape)
                 .clickable(
                     role = Role.Button,
-                    onClickLabel = stringResource(R.string.reader_action_read_aloud)
-                ) {
-                    haptics.click()
-                    onOpenPanel()
-                }
+                    onClickLabel = stringResource(R.string.reader_action_read_aloud),
+                    onClick = hapticClick(onOpenPanel),
+                )
                 .padding(horizontal = 8.dp)
         ) {
             Icon(
@@ -340,10 +313,7 @@ fun ReaderTtsDockContent(
         }
 
         Surface(
-            onClick = {
-                haptics.toggle(!isLit)
-                onTogglePlayPause()
-            },
+            onClick = hapticToggle(isLit, onTogglePlayPause),
             shape = CircleShape,
             color = playBtnContainerColor,
             contentColor = playBtnContentColor,
@@ -371,11 +341,8 @@ fun ReaderTtsDockContent(
             }
         }
 
-        IconButton(
-            onClick = {
-                haptics.click()
-                onStop()
-            },
+        AperireIconButton(
+            onClick = onStop,
             modifier = Modifier.size(40.dp)
         ) {
             Icon(

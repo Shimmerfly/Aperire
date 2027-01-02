@@ -78,12 +78,12 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockMetrics
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDockSurface
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.ReaderChromePalette
 import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
@@ -425,7 +425,6 @@ private fun GroundedNavTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val indicatorColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         animationSpec = MotionTokens.smoothPlacement(),
@@ -445,10 +444,7 @@ private fun GroundedNavTab(
                 interactionSource = null,
                 indication = null,
                 role = Role.Tab,
-                onClick = {
-                    haptics.click()
-                    onClick()
-                },
+                onClick = hapticClick(onClick),
             )
             .padding(vertical = 2.dp),
     ) {

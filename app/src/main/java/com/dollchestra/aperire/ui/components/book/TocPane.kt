@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,15 +78,16 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollBubbleTone
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollHapticStyle
 import com.dollchestra.aperire.ui.designsystem.kit.AperireFastScrollItemKind
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.designsystem.theme.isDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -572,7 +572,6 @@ fun TocUtilityBar(
     chipColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     dividerColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
 ) {
-    val haptics = AperireHaptics.current
     val topNodes = navigationState.topNodes
     val showVolumePicker = navigationState.showTopRail && topNodes.size > 1
     val activeTopNode = remember(topNodes, navigationState.activeTopNodeId) {
@@ -601,10 +600,7 @@ fun TocUtilityBar(
             if (showVolumePicker && activeTopNode != null) {
                 Box(modifier = Modifier.weight(1f)) {
                     Surface(
-                        onClick = {
-                            haptics.click()
-                            pickerExpanded = true
-                        },
+                        onClick = hapticClick { pickerExpanded = true },
                         shape = TocPaneConfig.VOLUME_HEADER_SHAPE,
                         color = chipColor,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -694,11 +690,8 @@ fun TocUtilityBar(
             ) {
                 if (showVolumePicker) {
                     val allCollapsed = navigationState.areAllVolumesCollapsed
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            navigationState.setAllVolumesCollapsed(!allCollapsed)
-                        },
+                    AperireIconButton(
+                        onClick = { navigationState.setAllVolumesCollapsed(!allCollapsed) },
                         modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
@@ -711,11 +704,8 @@ fun TocUtilityBar(
                         )
                     }
                 }
-                IconButton(
-                    onClick = {
-                        haptics.click()
-                        navigationState.toggleReversed()
-                    },
+                AperireIconButton(
+                    onClick = navigationState::toggleReversed,
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
@@ -730,11 +720,8 @@ fun TocUtilityBar(
                     )
                 }
                 if (navigationState.currentReadingPos >= 0) {
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            navigationState.locateCurrentChapter()
-                        },
+                    AperireIconButton(
+                        onClick = navigationState::locateCurrentChapter,
                         modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
@@ -866,7 +853,6 @@ private fun TocSectionDivider(
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (isCollapsed) -90f else 0f,
         animationSpec = MotionTokens.snappyToggle(),
@@ -887,10 +873,7 @@ private fun TocSectionDivider(
             .clip(TocPaneConfig.VOLUME_HEADER_SHAPE)
             .then(
                 if (isCollapsible) {
-                    Modifier.clickable {
-                        haptics.click()
-                        onToggleCollapse()
-                    }
+                    Modifier.clickable(onClick = hapticClick(onToggleCollapse))
                 } else {
                     Modifier
                 },

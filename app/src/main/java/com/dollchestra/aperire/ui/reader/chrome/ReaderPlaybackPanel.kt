@@ -27,8 +27,8 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import kotlinx.coroutines.flow.StateFlow
@@ -66,7 +66,6 @@ fun ReaderPlaybackPanel(
     modifier: Modifier = Modifier,
 ) {
     val chromePalette = rememberReaderChromePalette()
-    val haptics = AperireHaptics.current
     var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
 
     Column(
@@ -92,20 +91,14 @@ fun ReaderPlaybackPanel(
                         icon = AperireIcons.Headphones,
                         selected = activeTab == ReaderPlaybackTab.ReadAloud,
                         mutedColor = chromePalette.muted,
-                        onClick = {
-                            haptics.click()
-                            activeTab = ReaderPlaybackTab.ReadAloud
-                        },
+                        onClick = { activeTab = ReaderPlaybackTab.ReadAloud },
                     )
                     PlaybackSegmentChip(
                         label = stringResource(R.string.reader_action_auto_turn),
                         icon = if (autoTurnState.isRunning) AperireIcons.AutoplayFilled else AperireIcons.Autoplay,
                         selected = activeTab == ReaderPlaybackTab.AutoTurn,
                         mutedColor = chromePalette.muted,
-                        onClick = {
-                            haptics.click()
-                            activeTab = ReaderPlaybackTab.AutoTurn
-                        },
+                        onClick = { activeTab = ReaderPlaybackTab.AutoTurn },
                     )
                 }
             }
@@ -146,7 +139,7 @@ private fun PlaybackSegmentChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        onClick = onClick,
+        onClick = hapticClick(onClick),
         shape = PillShape,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else mutedColor,

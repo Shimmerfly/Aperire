@@ -34,12 +34,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
 import com.dollchestra.aperire.ui.designsystem.theme.aperireShadowBleedGraphicsLayer
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 object AperireFabDefaults {
     val Shape: Shape = RoundedCornerShape(16.dp)
@@ -140,7 +140,6 @@ private fun AperireFabCore(
     visibilityScaleProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
@@ -158,10 +157,7 @@ private fun AperireFabCore(
     }
 
     Surface(
-        onClick = {
-            haptics.click()
-            onClick()
-        },
+        onClick = hapticClick(onClick),
         shape = shape,
         color = containerColor,
         contentColor = contentColor,

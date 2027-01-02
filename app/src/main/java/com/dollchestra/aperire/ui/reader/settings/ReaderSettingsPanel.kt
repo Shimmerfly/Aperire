@@ -53,7 +53,6 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.WritingMode
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
@@ -63,6 +62,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDockScrollToTopControl
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSliderPeekController
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTabPager
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireDockScrollToTopController
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 enum class ReaderSettingsCategory(
     @get:StringRes val titleRes: Int,
@@ -427,7 +427,6 @@ internal fun ReaderSettingsTopTabs(
     onCategorySelected: (ReaderSettingsCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     PrimaryTabRow(
         selectedTabIndex = selectedCategory.ordinal,
         containerColor = Color.Transparent,
@@ -445,10 +444,7 @@ internal fun ReaderSettingsTopTabs(
             val categoryTitle = stringResource(category.titleRes)
             Tab(
                 selected = isSelected,
-                onClick = {
-                    haptics.click()
-                    onCategorySelected(category)
-                },
+                onClick = hapticClick { onCategorySelected(category) },
                 selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 text = {

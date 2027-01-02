@@ -38,8 +38,9 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import com.dollchestra.aperire.ui.reader.BuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderChromePalette
@@ -86,8 +87,6 @@ fun ReaderAppearancePanel(
 ) {
     val chromePalette = rememberReaderChromePalette()
     val readingColors = LocalReadingColors.current
-    val haptics = AperireHaptics.current
-
     val clampedBrightness = state.brightness.coerceIn(
         ReadingSettings.MIN_CUSTOM_BRIGHTNESS,
         ReadingSettings.MAX_CUSTOM_BRIGHTNESS,
@@ -115,7 +114,6 @@ fun ReaderAppearancePanel(
                 actions.onCommitBrightness(false, finalValue)
             },
             onToggleAuto = {
-                haptics.toggle(!state.followSystemBrightness)
                 val nextFollow = !state.followSystemBrightness
                 actions.onPreviewBrightness(nextFollow, clampedBrightness)
                 actions.onCommitBrightness(nextFollow, clampedBrightness)
@@ -141,14 +139,8 @@ fun ReaderAppearancePanel(
             themeMode = state.themeMode,
             isDarkPaper = readingColors.isDark,
             chromePalette = chromePalette,
-            onSelectTheme = { id ->
-                haptics.click()
-                actions.onSelectTheme(id)
-            },
-            onCycleThemeMode = {
-                haptics.click()
-                actions.onCycleThemeMode()
-            },
+            onSelectTheme = actions.onSelectTheme,
+            onCycleThemeMode = actions.onCycleThemeMode,
         )
 
         QuickTypographyRow(
@@ -156,21 +148,14 @@ fun ReaderAppearancePanel(
             fontDisplayName = resolveReaderFontDisplayName(state.fontPreset, state.settings.customFonts),
             chromePalette = chromePalette,
             onStepFontSize = { delta ->
-                haptics.click()
                 val next = (state.fontSizeSp + delta).coerceIn(
                     ReadingSettings.MIN_FONT_SIZE_SP,
                     ReadingSettings.MAX_FONT_SIZE_SP,
                 )
                 actions.onUpdateFontSizeSp(next)
             },
-            onCycleFont = {
-                haptics.click()
-                actions.onCycleQuickFontPreset()
-            },
-            onOpenMore = {
-                haptics.click()
-                actions.onOpenTypographySettings()
-            },
+            onCycleFont = actions.onCycleQuickFontPreset,
+            onOpenMore = actions.onOpenTypographySettings,
         )
     }
 }
@@ -210,7 +195,7 @@ private fun BrightnessSliderRow(
             modifier = Modifier.size(18.dp),
         )
         Surface(
-            onClick = onToggleAuto,
+            onClick = hapticToggle(followSystem, onToggleAuto),
             shape = PillShape,
             color = if (followSystem) {
                 MaterialTheme.colorScheme.secondaryContainer
@@ -303,7 +288,7 @@ private fun PaperSwatchAndModeRow(
                 val isSelected = selectedThemeId.equals(preset.id, ignoreCase = true)
                 val colors = preset.toReadingColors(isDark = isDarkPaper)
                 Surface(
-                    onClick = { onSelectTheme(preset.id) },
+                    onClick = hapticClick { onSelectTheme(preset.id) },
                     shape = CircleShape,
                     color = colors.background,
                     border = BorderStroke(
@@ -327,7 +312,7 @@ private fun PaperSwatchAndModeRow(
         }
 
         Surface(
-            onClick = onCycleThemeMode,
+            onClick = hapticClick(onCycleThemeMode),
             shape = PillShape,
             color = chromePalette.surfaceElevated,
             contentColor = chromePalette.content,
@@ -391,7 +376,7 @@ private fun QuickTypographyRow(
                             enabled = canDecrease,
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.reader_appearance_font_decrease),
-                            onClick = { onStepFontSize(-FONT_STEP_SP) },
+                            onClick = hapticClick { onStepFontSize(-FONT_STEP_SP) },
                         )
                         .padding(horizontal = 14.dp, vertical = 5.dp),
                 ) {
@@ -416,7 +401,7 @@ private fun QuickTypographyRow(
                             enabled = canIncrease,
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.reader_appearance_font_increase),
-                            onClick = { onStepFontSize(FONT_STEP_SP) },
+                            onClick = hapticClick { onStepFontSize(FONT_STEP_SP) },
                         )
                         .padding(horizontal = 14.dp, vertical = 5.dp),
                 ) {
@@ -431,7 +416,7 @@ private fun QuickTypographyRow(
         }
 
         Surface(
-            onClick = onCycleFont,
+            onClick = hapticClick(onCycleFont),
             shape = PillShape,
             color = chromePalette.surfaceElevated,
             contentColor = chromePalette.content,
@@ -453,7 +438,7 @@ private fun QuickTypographyRow(
         }
 
         Surface(
-            onClick = onOpenMore,
+            onClick = hapticClick(onOpenMore),
             shape = PillShape,
             color = chromePalette.surfaceElevated,
             contentColor = MaterialTheme.colorScheme.primary,

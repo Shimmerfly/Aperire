@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -121,8 +120,6 @@ fun AperireSearchField(
     onSubmit: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
 ) {
-    val haptics = AperireHaptics.current
-
     Surface(
         shape = PillShape,
         color = defaultListContainerColor(),
@@ -178,9 +175,8 @@ fun AperireSearchField(
                     .let { base -> if (focusRequester != null) base.focusRequester(focusRequester) else base },
             )
             if (state.text.isNotEmpty()) {
-                IconButton(
+                AperireIconButton(
                     onClick = {
-                        haptics.click()
                         state.clearText()
                         onClear?.invoke()
                     },

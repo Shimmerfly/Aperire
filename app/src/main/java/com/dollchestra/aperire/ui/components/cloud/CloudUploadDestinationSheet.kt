@@ -74,7 +74,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchConte
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.navigation.findActivity
 import kotlinx.coroutines.launch
@@ -130,7 +129,6 @@ fun CloudUploadDestinationSheet(
     }
     val hasAnyRelativeDirectory = sampleRelativeDirs.isNotEmpty()
     var preserveLocalStructure by remember { mutableStateOf(true) }
-    val haptics = AperireHaptics.current
 
     val availableServices = remember(
         webDavConfig.isValid,

@@ -56,13 +56,13 @@ import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedBookshelfIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedHistoryIcon
 import com.dollchestra.aperire.ui.designsystem.icons.AnimatedSettingsIcon
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.DockShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -253,7 +253,6 @@ fun AperireDockTabItem(
     onPressDown: (() -> Unit)? = null,
     iconContent: @Composable (tintProvider: () -> Color, reselectTick: Int) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     var reselectTick by remember { mutableIntStateOf(0) }
 
@@ -288,8 +287,7 @@ fun AperireDockTabItem(
                 interactionSource = interactionSource,
                 indication = ripple(color = activeContent),
                 role = Role.Tab,
-                onClick = {
-                    haptics.click()
+                onClick = hapticClick {
                     if (isSelected) {
                         reselectTick++
                     }

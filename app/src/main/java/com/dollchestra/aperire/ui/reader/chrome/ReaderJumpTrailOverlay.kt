@@ -66,10 +66,10 @@ import com.dollchestra.aperire.domain.reader.SideEdgeSlot
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNumberTicker
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuTheme
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSelectableMenuItem
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.aperireDropShadow
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import com.dollchestra.aperire.ui.reader.engine.ReportSnapshotObstruction
 import kotlin.math.roundToInt
 
@@ -107,7 +107,6 @@ fun ReaderJumpTrailOverlay(
     side: SideEdgeSlot = SideEdgeSlot.Right,
     verticalBias: Float = SideEdgeTokens.TRACK_VERTICAL_BIAS
 ) {
-    val haptics = AperireHaptics.current
     val isRight = side == SideEdgeSlot.Right
     val edgeInset = ReaderEdgeRailMath.computeEdgeMarginInsetDp(edgeMarginDp).dp
     val railAlignment = BiasAlignment(
@@ -181,10 +180,7 @@ fun ReaderJumpTrailOverlay(
                 isRight = isRight,
                 indicatorColor = indicatorColor,
                 menuExpanded = menuExpanded,
-                onToggleMenu = {
-                    haptics.toggle(!menuExpanded)
-                    onToggleMenu()
-                }
+                onToggleMenu = hapticToggle(menuExpanded, onToggleMenu)
             )
         }
     }

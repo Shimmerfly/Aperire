@@ -60,6 +60,35 @@ data class AperireHaptics(
     }
 }
 
+// Bind feedback at the interactive control so callbacks shared by multiple controls stay feedback-free.
+@Composable
+fun hapticClick(onClick: (() -> Unit)?): () -> Unit {
+    if (onClick == null) return {}
+    val haptics = AperireHaptics.current
+    return {
+        haptics.click()
+        onClick()
+    }
+}
+
+@Composable
+fun hapticToggle(checked: Boolean, onClick: () -> Unit): () -> Unit {
+    val haptics = AperireHaptics.current
+    return {
+        haptics.toggle(!checked)
+        onClick()
+    }
+}
+
+@Composable
+fun hapticCheckedChange(onCheckedChange: (Boolean) -> Unit): (Boolean) -> Unit {
+    val haptics = AperireHaptics.current
+    return { checked ->
+        haptics.toggle(checked)
+        onCheckedChange(checked)
+    }
+}
+
 val LocalHapticFeedbackEnabled = staticCompositionLocalOf { true }
 
 private object NoOpHapticFeedback : HapticFeedback {

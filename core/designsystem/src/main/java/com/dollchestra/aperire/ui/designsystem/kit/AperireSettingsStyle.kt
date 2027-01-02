@@ -28,7 +28,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.hapticCheckedChange
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 internal val SettingsTypography = Typography()
 private const val ValueWidthFractionNoSubtitle = 0.50f
@@ -61,10 +62,9 @@ internal fun MaterialSettingsItem(
         focusedShape = shapes.shape,
         hoveredShape = shapes.shape,
     )
-    val highlight = selected && interaction !is ListItemInteraction.Toggleable
-    val itemColors = resolveSettingsItemColors(colors = colors, highlight = highlight)
+    val itemColors = resolveSettingsItemColors(colors = colors, highlight = selected)
     val row = modifier.fadeDuringSliderPeek().fillMaxWidth().semantics {
-        if (selected) this.selected = true
+        if (selected && interaction !is ListItemInteraction.Toggleable) this.selected = true
         when (interaction) {
             is ListItemInteraction.Toggleable -> role = interaction.role
             is ListItemInteraction.Selectable -> interaction.role?.let { role = it }
@@ -72,7 +72,6 @@ internal fun MaterialSettingsItem(
             ListItemInteraction.Static -> Unit
         }
     }
-    val haptics = AperireHaptics.current
     val currentContent by rememberUpdatedState(content)
     // Preserve child subtree state when an item toggles between Static and interactive SegmentedListItem overloads.
     val stableContent = remember { movableContentOf { currentContent() } }
@@ -85,11 +84,7 @@ internal fun MaterialSettingsItem(
                 supportingContent = supportingContent, content = stableContent,
             )
             is ListItemInteraction.Clickable -> SegmentedListItem(
-                onClick = {
-                    val onClick = interaction.onClick ?: return@SegmentedListItem
-                    haptics.click()
-                    onClick()
-                },
+                onClick = hapticClick(interaction.onClick),
                 // SegmentedListItem delegates long-press to combinedClickable(hapticFeedbackEnabled = true); avoid duplicate haptics.
                 onLongClick = interaction.onLongClick,
                 interactionSource = interactionSource,
@@ -100,10 +95,7 @@ internal fun MaterialSettingsItem(
             )
             is ListItemInteraction.Selectable -> SegmentedListItem(
                 selected = interaction.selected,
-                onClick = {
-                    haptics.click()
-                    interaction.onClick()
-                },
+                onClick = hapticClick(interaction.onClick),
                 interactionSource = interactionSource,
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,
@@ -112,10 +104,7 @@ internal fun MaterialSettingsItem(
             )
             is ListItemInteraction.Toggleable -> SegmentedListItem(
                 checked = interaction.checked,
-                onCheckedChange = { next ->
-                    haptics.toggle(next)
-                    interaction.onCheckedChange(next)
-                },
+                onCheckedChange = hapticCheckedChange(interaction.onCheckedChange),
                 interactionSource = interactionSource,
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,

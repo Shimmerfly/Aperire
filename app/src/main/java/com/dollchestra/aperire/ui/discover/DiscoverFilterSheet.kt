@@ -72,10 +72,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireNavigationItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -763,7 +763,6 @@ private fun SubPickerOptionGroupBlock(
     draft: FilterValueMap,
     onUpdateDraft: (FilterValueMap) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (optionGroup.label.isNotBlank()) {
             AperireSectionHeader(title = optionGroup.label)
@@ -796,9 +795,6 @@ private fun SubPickerOptionGroupBlock(
                             isExcluded = option.value in excluded,
                             supportsExclude = spec.supportsExclude,
                             onClick = {
-                                val isInc = option.value in included
-                                val isExc = option.value in excluded
-                                haptics.toggle(!isInc && !isExc)
                                 val (nextInc, nextExc) = nextTriStateSelection(
                                     value = option.value,
                                     included = included,
@@ -851,7 +847,6 @@ private fun InlineMultiFilterBlock(
     excluded: List<String>,
     onChange: (included: List<String>, excluded: List<String>) -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AperireSectionHeader(title = spec.label)
         if (spec.supportsExclude) {
@@ -875,7 +870,6 @@ private fun InlineMultiFilterBlock(
                     isExcluded = isExc,
                     supportsExclude = spec.supportsExclude,
                     onClick = {
-                        haptics.toggle(!isInc && !isExc)
                         val (nextInc, nextExc) = nextTriStateSelection(
                             value = option.value,
                             included = included,
@@ -907,7 +901,7 @@ private fun TriStateOptionChip(
             border = BorderStroke(1.dp, colors.error.copy(alpha = 0.4f)),
             modifier = Modifier
                 .clip(PillShape)
-                .clickable(onClick = onClick),
+                .clickable(onClick = hapticToggle(isExcluded, onClick)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

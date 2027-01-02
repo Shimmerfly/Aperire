@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -75,9 +74,11 @@ import com.dollchestra.aperire.ui.components.book.RemoteLookupSuggestedQueriesRo
 import com.dollchestra.aperire.ui.components.book.rememberDecodedRemoteImageState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireModalBottomSheet
@@ -86,10 +87,10 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSheetDrillDownHost
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -660,7 +661,6 @@ private fun MetadataLookupDiffPage(
     modifier: Modifier = Modifier,
 ) {
     val candidate = session.inspectingCandidate ?: return
-    val haptics = AperireHaptics.current
     val diffs = remember(currentDraft, candidate) {
         MetadataLookupHelper.buildFieldDiffs(currentDraft, candidate)
     }
@@ -685,12 +685,8 @@ private fun MetadataLookupDiffPage(
                 isEmptyOnlySelected = session.selectedFields == emptyDiffFields,
                 isAllSelected = isAllSelected,
                 onBack = onBackToResults,
-                onSelectEmptyOnly = {
-                    haptics.click()
-                    session.selectFields(emptyDiffFields)
-                },
+                onSelectEmptyOnly = { session.selectFields(emptyDiffFields) },
                 onToggleSelectAll = {
-                    haptics.click()
                     session.selectFields(if (isAllSelected) emptySet() else allDiffFields)
                 },
             )
@@ -732,10 +728,7 @@ private fun MetadataLookupDiffPage(
                                 applyRemoteCover = session.applyRemoteCover,
                                 thumbCache = session.thumbCache,
                                 onLoadPreviewBytes = onLoadPreviewBytes,
-                                onToggleApplyCover = { checked ->
-                                    haptics.toggle(checked)
-                                    session.updateApplyRemoteCover(checked)
-                                },
+                                onToggleApplyCover = session::updateApplyRemoteCover,
                             )
                         }
                     }
@@ -756,10 +749,7 @@ private fun MetadataLookupDiffPage(
                                         diff = diff,
                                         checked = diff.field in session.selectedFields,
                                         isOverwrite = false,
-                                        onToggle = {
-                                            haptics.toggle(diff.field !in session.selectedFields)
-                                            session.toggleField(diff.field)
-                                        },
+                                        onToggle = { session.toggleField(diff.field) },
                                     )
                                 }
                             }
@@ -782,10 +772,7 @@ private fun MetadataLookupDiffPage(
                                         diff = diff,
                                         checked = diff.field in session.selectedFields,
                                         isOverwrite = true,
-                                        onToggle = {
-                                            haptics.toggle(diff.field !in session.selectedFields)
-                                            session.toggleField(diff.field)
-                                        },
+                                        onToggle = { session.toggleField(diff.field) },
                                     )
                                 }
                             }
@@ -799,7 +786,6 @@ private fun MetadataLookupDiffPage(
             selectedFieldCount = session.selectedFields.count { field -> diffs.any { it.field == field } },
             applyRemoteCover = hasCoverOption && session.applyRemoteCover,
             onConfirmApply = {
-                haptics.click()
                 val updated = MetadataLookupHelper.applySelectedFields(
                     current = currentDraft,
                     candidate = candidate,
@@ -857,7 +843,7 @@ private fun MetadataDiffHeader(
 
         if (hasDiffs) {
             if (hasEmptyDiffs && !isEmptyOnlySelected) {
-                IconButton(
+                AperireIconButton(
                     onClick = onSelectEmptyOnly,
                     modifier = Modifier.size(40.dp),
                 ) {
@@ -869,7 +855,7 @@ private fun MetadataDiffHeader(
                     )
                 }
             }
-            IconButton(
+            AperireIconButton(
                 onClick = onToggleSelectAll,
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1010,9 +996,9 @@ private fun MetadataCoverMergeCard(
 
     AperireListGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "apply_cover_preview") {
-            AperireListItem(
-                selected = applyRemoteCover,
-                onClick = { onToggleApplyCover(!applyRemoteCover) },
+            AperireCheckboxItem(
+                checked = applyRemoteCover,
+                onCheckedChange = onToggleApplyCover,
                 leadingContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1062,12 +1048,6 @@ private fun MetadataCoverMergeCard(
                         )
                     }
                 },
-                trailingContent = {
-                    Checkbox(
-                        checked = applyRemoteCover,
-                        onCheckedChange = onToggleApplyCover,
-                    )
-                },
             )
         }
     }
@@ -1090,15 +1070,9 @@ private fun MetadataDiffRow(
         DIFF_COLLAPSED_LINES
     }
 
-    AperireListItem(
-        selected = checked,
-        onClick = onToggle,
-        leadingContent = {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = { onToggle() },
-            )
-        },
+    AperireCheckboxItem(
+        checked = checked,
+        onCheckedChange = { onToggle() },
         content = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1205,7 +1179,7 @@ private fun MetadataDiffStickyActionBar(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Button(
-                onClick = onConfirmApply,
+                onClick = hapticClick(onConfirmApply),
                 enabled = canApply,
                 shape = PillShape,
                 modifier = Modifier

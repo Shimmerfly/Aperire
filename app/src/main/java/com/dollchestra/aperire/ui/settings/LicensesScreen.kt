@@ -58,11 +58,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableItem
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
-import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.accentColors
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -333,7 +333,6 @@ private fun LicensesFilterHeader(
     onSelectLicense: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = AperireHaptics.current
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier,
@@ -351,10 +350,7 @@ private fun LicensesFilterHeader(
             ) {
                 FilterChip(
                     selected = selectedLicense == null,
-                    onClick = {
-                        haptics.click()
-                        onSelectLicense(null)
-                    },
+                    onClick = hapticClick { onSelectLicense(null) },
                     label = { Text(text = stringResource(R.string.about_licenses_filter_all)) },
                     shape = PillShape,
                     colors = FilterChipDefaults.filterChipColors(
@@ -364,10 +360,7 @@ private fun LicensesFilterHeader(
                 availableLicenses.forEach { license ->
                     FilterChip(
                         selected = selectedLicense == license,
-                        onClick = {
-                            haptics.click()
-                            onSelectLicense(if (selectedLicense == license) null else license)
-                        },
+                        onClick = hapticClick { onSelectLicense(if (selectedLicense == license) null else license) },
                         label = { Text(text = license) },
                         shape = PillShape,
                         colors = FilterChipDefaults.filterChipColors(

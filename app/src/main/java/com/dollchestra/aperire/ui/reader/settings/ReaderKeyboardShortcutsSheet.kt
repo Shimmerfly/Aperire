@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.theme.RoundedUiFont
 import androidx.compose.ui.draw.clip
@@ -63,6 +63,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import com.dollchestra.aperire.ui.reader.LocalReaderKeyDispatcher
 import java.util.Locale
 
@@ -207,7 +208,6 @@ internal fun ReaderKeyboardShortcutsContent(
                 recordingAction = null
                 captureNotice = null
                 onOverridesChange(emptyMap())
-                haptics.click()
             },
         )
 
@@ -249,7 +249,6 @@ internal fun ReaderKeyboardShortcutsContent(
                     isRtlProgression = isRtlProgression,
                 )
             )
-            haptics.click()
         }
 
         Column(
@@ -296,18 +295,14 @@ private fun ReaderKeyboardShortcutsHeader(
     onBack: (() -> Unit)?,
     onReset: () -> Unit,
 ) {
-    val haptics = AperireHaptics.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(
-                onClick = {
-                    haptics.click()
-                    onBack()
-                },
+            AperireIconButton(
+                onClick = onBack,
                 modifier = Modifier.size(40.dp),
             ) {
                 Icon(
@@ -327,7 +322,7 @@ private fun ReaderKeyboardShortcutsHeader(
         )
         TextButton(
             enabled = canReset,
-            onClick = onReset,
+            onClick = hapticClick(onReset),
         ) {
             Text(text = stringResource(R.string.reader_settings_keyboard_shortcuts_reset))
         }
@@ -570,7 +565,7 @@ private fun KeycapChip(
                 role = Role.Button
                 contentDescription = removeDesc
             }
-            .clickable(onClick = onRemove),
+            .clickable(onClick = hapticClick(onRemove)),
     ) {
         Row(
             modifier = Modifier.padding(start = 9.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),

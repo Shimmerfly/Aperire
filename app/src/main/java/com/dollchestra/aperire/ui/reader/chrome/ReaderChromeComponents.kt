@@ -37,6 +37,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerMotion
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.hapticToggle
 
 @Composable
 internal fun ChromePanelBadge(
@@ -132,7 +133,7 @@ internal fun ChromePrimaryToggleButton(
     )
 
     Surface(
-        onClick = onClick,
+        onClick = hapticToggle(active, onClick),
         shape = PillShape,
         color = containerColor,
         contentColor = contentColor,
