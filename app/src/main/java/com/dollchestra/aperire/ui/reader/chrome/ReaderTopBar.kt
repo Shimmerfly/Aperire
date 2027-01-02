@@ -27,9 +27,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +74,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
@@ -153,6 +154,7 @@ fun ReaderTopBar(
             isActiveTarget = isBackTarget,
         )
         Surface(
+            shape = StandaloneListShape.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp)),
             color = chromePalette.surface,
             contentColor = chromePalette.content,
             modifier = Modifier
@@ -304,7 +306,6 @@ fun ReaderTopBar(
                         }
                     }
                 }
-                HorizontalDivider(thickness = 0.8.dp, color = chromePalette.border)
             }
         }
     }

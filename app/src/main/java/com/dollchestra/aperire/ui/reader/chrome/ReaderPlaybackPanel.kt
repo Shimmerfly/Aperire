@@ -1,14 +1,18 @@
 package com.dollchestra.aperire.ui.reader.chrome
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -28,10 +32,11 @@ import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.reader.TtsPlaybackState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
-import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.reader.AutoTurnSessionState
-import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 import kotlinx.coroutines.flow.StateFlow
+
+private val PLAYBACK_CONTENT_MAX_WIDTH = 640.dp
+private val PLAYBACK_CONTENT_HORIZONTAL_PADDING = 16.dp
 
 enum class ReaderPlaybackTab {
     ReadAloud,
@@ -65,107 +70,121 @@ fun ReaderPlaybackPanel(
     callbacks: ReaderPlaybackPanelCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    val chromePalette = rememberReaderChromePalette()
-    val haptics = AperireHaptics.current
     var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        ReaderPanelTabs(
+            tabs = ReaderPlaybackTab.entries,
+            selected = activeTab,
+            label = { tab ->
+                stringResource(
+                    when (tab) {
+                        ReaderPlaybackTab.ReadAloud -> R.string.reader_action_read_aloud
+                        ReaderPlaybackTab.AutoTurn -> R.string.reader_action_auto_turn
+                    }
+                )
+            },
+            icon = { tab ->
+                when (tab) {
+                    ReaderPlaybackTab.ReadAloud -> AperireIcons.Headphones
+                    ReaderPlaybackTab.AutoTurn -> if (autoTurnState.isRunning) AperireIcons.AutoplayFilled else AperireIcons.Autoplay
+                }
+            },
+            onSelect = { activeTab = it },
+        )
+
+        Box(
+            contentAlignment = Alignment.TopCenter,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Surface(
-                shape = PillShape,
-                color = chromePalette.surfaceElevated,
+            Box(
+                modifier = Modifier
+                    .widthIn(max = PLAYBACK_CONTENT_MAX_WIDTH)
+                    .fillMaxWidth()
+                    .padding(horizontal = PLAYBACK_CONTENT_HORIZONTAL_PADDING),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.padding(3.dp),
-                ) {
-                    PlaybackSegmentChip(
-                        label = stringResource(R.string.reader_action_read_aloud),
-                        icon = AperireIcons.Headphones,
-                        selected = activeTab == ReaderPlaybackTab.ReadAloud,
-                        mutedColor = chromePalette.muted,
-                        onClick = {
-                            haptics.click()
-                            activeTab = ReaderPlaybackTab.ReadAloud
-                        },
+                when (activeTab) {
+                    ReaderPlaybackTab.ReadAloud -> ReaderTtsPanel(
+                        state = ttsState,
+                        sleepTimerRemainingFlow = ttsSleepTimerRemainingFlow,
+                        isCurrentBookActive = isCurrentBookTtsActive,
+                        onTogglePlayPause = callbacks.onToggleTtsPlayPause,
+                        onStop = callbacks.onStopTts,
+                        onPrevSentence = callbacks.onPrevTtsSentence,
+                        onNextSentence = callbacks.onNextTtsSentence,
+                        onLocateCurrentSentence = callbacks.onLocateTtsSentence,
+                        onOpenSettings = callbacks.onOpenTtsSettings,
                     )
-                    PlaybackSegmentChip(
-                        label = stringResource(R.string.reader_action_auto_turn),
-                        icon = if (autoTurnState.isRunning) AperireIcons.AutoplayFilled else AperireIcons.Autoplay,
-                        selected = activeTab == ReaderPlaybackTab.AutoTurn,
-                        mutedColor = chromePalette.muted,
-                        onClick = {
-                            haptics.click()
-                            activeTab = ReaderPlaybackTab.AutoTurn
-                        },
+                    ReaderPlaybackTab.AutoTurn -> ReaderAutoTurnPanel(
+                        settings = settings,
+                        sessionState = autoTurnState,
+                        timerRemainingFlow = autoTurnTimerRemainingFlow,
+                        onToggleRunning = callbacks.onToggleAutoTurnRunning,
+                        onStop = callbacks.onStopAutoTurn,
+                        onCommitIntervalSeconds = callbacks.onCommitAutoTurnInterval,
+                        onCommitScrollSpeed = callbacks.onCommitAutoScrollSpeed,
+                        onOpenSettings = callbacks.onOpenAutoTurnSettings,
                     )
                 }
             }
-        }
-
-        when (activeTab) {
-            ReaderPlaybackTab.ReadAloud -> ReaderTtsPanel(
-                state = ttsState,
-                sleepTimerRemainingFlow = ttsSleepTimerRemainingFlow,
-                isCurrentBookActive = isCurrentBookTtsActive,
-                onTogglePlayPause = callbacks.onToggleTtsPlayPause,
-                onStop = callbacks.onStopTts,
-                onPrevSentence = callbacks.onPrevTtsSentence,
-                onNextSentence = callbacks.onNextTtsSentence,
-                onLocateCurrentSentence = callbacks.onLocateTtsSentence,
-                onOpenSettings = callbacks.onOpenTtsSettings,
-            )
-            ReaderPlaybackTab.AutoTurn -> ReaderAutoTurnPanel(
-                settings = settings,
-                sessionState = autoTurnState,
-                timerRemainingFlow = autoTurnTimerRemainingFlow,
-                onToggleRunning = callbacks.onToggleAutoTurnRunning,
-                onStop = callbacks.onStopAutoTurn,
-                onCommitIntervalSeconds = callbacks.onCommitAutoTurnInterval,
-                onCommitScrollSpeed = callbacks.onCommitAutoScrollSpeed,
-                onOpenSettings = callbacks.onOpenAutoTurnSettings,
-            )
         }
     }
 }
 
 @Composable
-private fun PlaybackSegmentChip(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    mutedColor: Color,
-    onClick: () -> Unit,
+internal fun <T : Enum<T>> ReaderPanelTabs(
+    tabs: kotlin.enums.EnumEntries<T>,
+    selected: T,
+    modifier: Modifier = Modifier,
+    label: @Composable (T) -> String,
+    icon: (T) -> ImageVector,
+    onSelect: (T) -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = PillShape,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else mutedColor,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
+    val haptics = AperireHaptics.current
+    PrimaryTabRow(
+        selectedTabIndex = selected.ordinal,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.primary,
+        divider = {
+            HorizontalDivider(
+                thickness = 0.8.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+        },
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        tabs.forEach { tab ->
+            val isSelected = tab == selected
+            val title = label(tab)
+            Tab(
+                selected = isSelected,
+                onClick = {
+                    haptics.click()
+                    onSelect(tab)
+                },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = icon(tab),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                },
             )
         }
     }

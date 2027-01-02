@@ -149,11 +149,12 @@ internal fun resolveShowDiscoverTab(
 enum class MainNavTab(
     @get:StringRes val titleRes: Int,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
 ) {
-    Bookshelf(R.string.nav_bookshelf, AperireIcons.MenuBook),
-    History(R.string.nav_history, AperireIcons.History),
-    Discover(R.string.nav_discover, AperireIcons.Explore),
-    Settings(R.string.nav_settings, AperireIcons.Settings),
+    Bookshelf(R.string.nav_bookshelf, AperireIcons.MenuBook, AperireIcons.MenuBookFilled),
+    History(R.string.nav_history, AperireIcons.History, AperireIcons.ScheduleFilled),
+    Discover(R.string.nav_discover, AperireIcons.Explore, AperireIcons.ExploreFilled),
+    Settings(R.string.nav_settings, AperireIcons.Settings, AperireIcons.SettingsFilled),
 }
 
 enum class MainBackAction {
@@ -945,6 +946,7 @@ private fun MainNavigationBar(
                         onTabSelected(tab)
                     },
                     icon = {
+                        val icon = if (tab == selectedTab) tab.selectedIcon else tab.icon
                         if (tab == MainNavTab.Bookshelf && bookCount > 0) {
                             BadgedBox(
                                 badge = {
@@ -953,9 +955,9 @@ private fun MainNavigationBar(
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
                                     ) { Text(bookCount.toString(), maxLines = 1) }
                                 },
-                            ) { Icon(tab.icon, contentDescription = null) }
+                            ) { Icon(icon, contentDescription = null) }
                         } else {
-                            Icon(tab.icon, contentDescription = null)
+                            Icon(icon, contentDescription = null)
                         }
                     },
                     label = { Text(stringResource(tab.titleRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },

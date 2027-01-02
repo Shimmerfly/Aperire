@@ -2,6 +2,8 @@ package com.dollchestra.aperire.ui.reader.chrome
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,23 +26,29 @@ import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
+import com.dollchestra.aperire.domain.reader.ReaderThemeItem
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
-import com.dollchestra.aperire.ui.reader.BuiltInReaderThemes
+import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
+import com.dollchestra.aperire.ui.reader.toReadingColors
 import com.dollchestra.aperire.ui.reader.LocalReadingColors
 import com.dollchestra.aperire.ui.reader.ReaderChromePalette
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
@@ -48,6 +56,8 @@ import com.dollchestra.aperire.ui.reader.resolveReaderFontDisplayName
 import kotlin.math.roundToInt
 
 private const val FONT_STEP_SP = 1f
+private val APPEARANCE_CONTENT_MAX_WIDTH = 640.dp
+private val APPEARANCE_CONTENT_HORIZONTAL_PADDING = 16.dp
 private val SWATCH_DIAMETER = 30.dp
 private val SWATCH_BORDER_ACTIVE = 2.dp
 private val SWATCH_BORDER_IDLE = 1.dp
@@ -98,80 +108,89 @@ fun ReaderAppearancePanel(
     )
     val warmthPercent = (clampedWarmth * 100f).roundToInt().coerceIn(0, 100)
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Box(
+        contentAlignment = Alignment.TopCenter,
         modifier = modifier.fillMaxWidth(),
     ) {
-        BrightnessSliderRow(
-            followSystem = state.followSystemBrightness,
-            brightness = clampedBrightness,
-            chromePalette = chromePalette,
-            onPreview = { next ->
-                actions.onSliderPeekChange(true)
-                actions.onPreviewBrightness(false, next)
-            },
-            onCommit = { finalValue ->
-                actions.onSliderPeekChange(false)
-                actions.onCommitBrightness(false, finalValue)
-            },
-            onToggleAuto = {
-                haptics.toggle(!state.followSystemBrightness)
-                val nextFollow = !state.followSystemBrightness
-                actions.onPreviewBrightness(nextFollow, clampedBrightness)
-                actions.onCommitBrightness(nextFollow, clampedBrightness)
-            },
-        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .widthIn(max = APPEARANCE_CONTENT_MAX_WIDTH)
+                .fillMaxWidth()
+                .padding(horizontal = APPEARANCE_CONTENT_HORIZONTAL_PADDING),
+        ) {
+            BrightnessSliderRow(
+                followSystem = state.followSystemBrightness,
+                brightness = clampedBrightness,
+                chromePalette = chromePalette,
+                onPreview = { next ->
+                    actions.onSliderPeekChange(true)
+                    actions.onPreviewBrightness(false, next)
+                },
+                onCommit = { finalValue ->
+                    actions.onSliderPeekChange(false)
+                    actions.onCommitBrightness(false, finalValue)
+                },
+                onToggleAuto = {
+                    haptics.toggle(!state.followSystemBrightness)
+                    val nextFollow = !state.followSystemBrightness
+                    actions.onPreviewBrightness(nextFollow, clampedBrightness)
+                    actions.onCommitBrightness(nextFollow, clampedBrightness)
+                },
+            )
 
-        WarmthSliderRow(
-            warmth = clampedWarmth,
-            warmthPercent = warmthPercent,
-            chromePalette = chromePalette,
-            onPreview = { next ->
-                actions.onSliderPeekChange(true)
-                actions.onPreviewEyeCareWarmth(next)
-            },
-            onCommit = { finalValue ->
-                actions.onSliderPeekChange(false)
-                actions.onCommitEyeCareWarmth(finalValue)
-            },
-        )
+            WarmthSliderRow(
+                warmth = clampedWarmth,
+                warmthPercent = warmthPercent,
+                chromePalette = chromePalette,
+                onPreview = { next ->
+                    actions.onSliderPeekChange(true)
+                    actions.onPreviewEyeCareWarmth(next)
+                },
+                onCommit = { finalValue ->
+                    actions.onSliderPeekChange(false)
+                    actions.onCommitEyeCareWarmth(finalValue)
+                },
+            )
 
-        PaperSwatchAndModeRow(
-            selectedThemeId = state.selectedThemeId,
-            themeMode = state.themeMode,
-            isDarkPaper = readingColors.isDark,
-            chromePalette = chromePalette,
-            onSelectTheme = { id ->
-                haptics.click()
-                actions.onSelectTheme(id)
-            },
-            onCycleThemeMode = {
-                haptics.click()
-                actions.onCycleThemeMode()
-            },
-        )
+            PaperSwatchAndModeRow(
+                customThemes = state.settings.customThemes,
+                selectedThemeId = state.selectedThemeId,
+                themeMode = state.themeMode,
+                isDarkPaper = readingColors.isDark,
+                chromePalette = chromePalette,
+                onSelectTheme = { id ->
+                    haptics.click()
+                    actions.onSelectTheme(id)
+                },
+                onCycleThemeMode = {
+                    haptics.click()
+                    actions.onCycleThemeMode()
+                },
+            )
 
-        QuickTypographyRow(
-            fontSizeSp = state.fontSizeSp,
-            fontDisplayName = resolveReaderFontDisplayName(state.fontPreset, state.settings.customFonts),
-            chromePalette = chromePalette,
-            onStepFontSize = { delta ->
-                haptics.click()
-                val next = (state.fontSizeSp + delta).coerceIn(
-                    ReadingSettings.MIN_FONT_SIZE_SP,
-                    ReadingSettings.MAX_FONT_SIZE_SP,
-                )
-                actions.onUpdateFontSizeSp(next)
-            },
-            onCycleFont = {
-                haptics.click()
-                actions.onCycleQuickFontPreset()
-            },
-            onOpenMore = {
-                haptics.click()
-                actions.onOpenTypographySettings()
-            },
-        )
+            QuickTypographyRow(
+                fontSizeSp = state.fontSizeSp,
+                fontDisplayName = resolveReaderFontDisplayName(state.fontPreset, state.settings.customFonts),
+                chromePalette = chromePalette,
+                onStepFontSize = { delta ->
+                    haptics.click()
+                    val next = (state.fontSizeSp + delta).coerceIn(
+                        ReadingSettings.MIN_FONT_SIZE_SP,
+                        ReadingSettings.MAX_FONT_SIZE_SP,
+                    )
+                    actions.onUpdateFontSizeSp(next)
+                },
+                onCycleFont = {
+                    haptics.click()
+                    actions.onCycleQuickFontPreset()
+                },
+                onOpenMore = {
+                    haptics.click()
+                    actions.onOpenTypographySettings()
+                },
+            )
+        }
     }
 }
 
@@ -260,24 +279,31 @@ private fun WarmthSliderRow(
             onValueChangeFinished = onCommit,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = if (warmthPercent == 0) {
-                stringResource(R.string.reader_appearance_warmth_off_short)
-            } else {
-                stringResource(R.string.reader_settings_eye_care_warmth_val, warmthPercent)
-            },
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = chromePalette.muted,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = 52.dp),
-        )
+        val active = warmthPercent > 0
+        Surface(
+            shape = PillShape,
+            color = if (active) MaterialTheme.colorScheme.secondaryContainer else chromePalette.surfaceElevated,
+            contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else chromePalette.muted,
+        ) {
+            Text(
+                text = if (active) {
+                    stringResource(R.string.reader_settings_eye_care_warmth_val, warmthPercent)
+                } else {
+                    stringResource(R.string.reader_appearance_warmth_off_short)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.widthIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
 @Composable
 private fun PaperSwatchAndModeRow(
+    customThemes: List<ReaderThemeItem>,
     selectedThemeId: String,
     themeMode: DarkModePreference,
     isDarkPaper: Boolean,
@@ -290,38 +316,35 @@ private fun PaperSwatchAndModeRow(
         DarkModePreference.Light -> AperireIcons.LightMode
         DarkModePreference.Dark -> AperireIcons.DarkMode
     }
+    val builtIns = rememberBuiltInReaderThemes()
+    val themes = remember(customThemes, builtIns) { customThemes + builtIns }
+    val current = themes.firstOrNull { it.id.equals(selectedThemeId, ignoreCase = true) }
+        ?: builtIns.first { it.id == ReadingSettings.DEFAULT_THEME_ID }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         ) {
-            BuiltInReaderThemes.forEach { preset ->
-                val isSelected = selectedThemeId.equals(preset.id, ignoreCase = true)
-                val colors = preset.toReadingColors(isDark = isDarkPaper)
-                Surface(
+            themes.forEach { preset ->
+                val colors = remember(preset, isDarkPaper) { preset.toReadingColors(isDarkPaper) }
+                CompactThemeSwatch(
+                    label = preset.name,
+                    background = colors.background,
+                    border = chromePalette.border,
+                    isSelected = current.id == preset.id,
                     onClick = { onSelectTheme(preset.id) },
-                    shape = CircleShape,
-                    color = colors.background,
-                    border = BorderStroke(
-                        width = if (isSelected) SWATCH_BORDER_ACTIVE else SWATCH_BORDER_IDLE,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else chromePalette.border,
-                    ),
-                    modifier = Modifier.size(SWATCH_DIAMETER),
                 ) {
-                    if (isSelected) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = AperireIcons.Check,
-                                contentDescription = stringResource(preset.nameRes),
-                                tint = colors.onBackground,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.theme_sample_char),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onBackground,
+                    )
                 }
             }
         }
@@ -350,6 +373,45 @@ private fun PaperSwatchAndModeRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CompactThemeSwatch(
+    label: String,
+    background: Color,
+    border: Color,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier.widthIn(min = SWATCH_DIAMETER, max = 64.dp)
+            .semantics { if (isSelected) selected = true }
+            .clickable(onClick = onClick),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = background,
+            border = BorderStroke(
+                width = if (isSelected) SWATCH_BORDER_ACTIVE else SWATCH_BORDER_IDLE,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else border,
+            ),
+            modifier = Modifier.size(SWATCH_DIAMETER),
+        ) {
+            Box(contentAlignment = Alignment.Center) { content() }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

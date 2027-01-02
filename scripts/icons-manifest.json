@@ -251,6 +251,10 @@
     "Explore": {
       "symbol": "explore"
     },
+    "ExploreFilled": {
+      "symbol": "explore",
+      "fill": true
+    },
     "Extension": {
       "symbol": "extension"
     },
@@ -309,8 +313,16 @@
     "GridView": {
       "symbol": "grid_view"
     },
+    "GridViewFilled": {
+      "symbol": "grid_view",
+      "fill": true
+    },
     "Headphones": {
       "symbol": "headphones"
+    },
+    "HeadphonesFilled": {
+      "symbol": "headphones",
+      "fill": true
     },
     "History": {
       "symbol": "history"
@@ -424,6 +436,10 @@
       "symbol": "menu_book",
       "autoMirror": true
     },
+    "MenuBookFilled": {
+      "symbol": "menu_book",
+      "fill": true
+    },
     "Merge": {
       "symbol": "merge"
     },
@@ -455,6 +471,10 @@
     },
     "Palette": {
       "symbol": "palette"
+    },
+    "PaletteFilled": {
+      "symbol": "palette",
+      "fill": true
     },
     "PanToolAlt": {
       "symbol": "pan_tool_alt"
@@ -538,6 +558,10 @@
     "Schedule": {
       "symbol": "schedule"
     },
+    "ScheduleFilled": {
+      "symbol": "schedule",
+      "fill": true
+    },
     "ScreenLockLandscape": {
       "symbol": "screen_lock_landscape"
     },
@@ -564,6 +588,10 @@
     },
     "SettingsBrightness": {
       "symbol": "settings_brightness"
+    },
+    "SettingsFilled": {
+      "symbol": "settings",
+      "fill": true
     },
     "Share": {
       "symbol": "share"

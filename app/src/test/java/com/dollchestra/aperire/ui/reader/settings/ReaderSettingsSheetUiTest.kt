@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -45,6 +47,10 @@ class ReaderSettingsSheetUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val verticalSettingsList = hasScrollToNodeAction() and
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+        SemanticsMatcher("visible pager page") { !it.boundsInRoot.isEmpty }
 
     private lateinit var application: Application
     private lateinit var settingsStore: ReadingSettingsStore
@@ -104,11 +110,11 @@ class ReaderSettingsSheetUiTest {
         val controlsTabLabel = application.getString(R.string.reader_settings_cat_controls)
         val pageMarginsSectionTitle = application.getString(R.string.reader_settings_section_page_margins)
 
-        composeRule.onNodeWithContentDescription(pageThemeTabLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(pageThemeTabLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(ReaderSettingsCategory.PageTheme, firstSessionState.selectedCategory)
 
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(pageMarginsSectionTitle))
+        composeRule.onNode(verticalSettingsList).performScrollToNode(hasText(pageMarginsSectionTitle))
         composeRule.waitForIdle()
         val scrolledPageThemeIndex = firstSessionState.pageThemeListState.firstVisibleItemIndex
         val scrolledPageThemeOffset = firstSessionState.pageThemeListState.firstVisibleItemScrollOffset
@@ -125,11 +131,11 @@ class ReaderSettingsSheetUiTest {
         assertEquals(scrolledPageThemeOffset, firstSessionState.pageThemeListState.firstVisibleItemScrollOffset)
 
         // 切至「操作」再切回「页面与主题」：原分类滚动位置仍保持
-        composeRule.onNodeWithContentDescription(controlsTabLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(controlsTabLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(ReaderSettingsCategory.Controls, firstSessionState.selectedCategory)
 
-        composeRule.onNodeWithContentDescription(pageThemeTabLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText(pageThemeTabLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(scrolledPageThemeIndex, firstSessionState.pageThemeListState.firstVisibleItemIndex)
         assertEquals(scrolledPageThemeOffset, firstSessionState.pageThemeListState.firstVisibleItemScrollOffset)
@@ -176,7 +182,7 @@ class ReaderSettingsSheetUiTest {
         val backDesc = application.getString(DesignSystemR.string.action_back)
         val confirmLabel = application.getString(DesignSystemR.string.action_confirm)
 
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(disableCssTitle))
+        composeRule.onNode(verticalSettingsList).performScrollToNode(hasText(disableCssTitle))
         composeRule.onNodeWithText(disableCssTitle).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 

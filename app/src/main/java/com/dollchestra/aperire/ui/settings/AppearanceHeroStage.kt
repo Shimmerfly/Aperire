@@ -426,7 +426,7 @@ private fun PreviewMainNavigationBar(
         modifier = modifier.fillMaxWidth().background(scheme.surfaceContainer).padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        listOf(AperireIcons.MenuBook, AperireIcons.History, AperireIcons.Settings).forEachIndexed { index, icon ->
+        listOf(AperireIcons.MenuBookFilled, AperireIcons.History, AperireIcons.Settings).forEachIndexed { index, icon ->
             val color = if (index == 0) scheme.onSecondaryContainer else scheme.onSurfaceVariant
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Box(

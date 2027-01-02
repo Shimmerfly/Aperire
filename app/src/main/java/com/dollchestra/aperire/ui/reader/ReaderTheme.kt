@@ -198,6 +198,16 @@ fun rememberBuiltInReaderThemes(): List<ReaderThemeItem> {
     }
 }
 
+internal fun ReaderThemeItem.newCustomPreset(name: String) = ReaderThemeItem(
+    id = "custom_${System.currentTimeMillis()}",
+    name = name,
+    isBuiltIn = false,
+    lightBgHex = lightBgHex,
+    lightTextHex = lightTextHex,
+    darkBgHex = darkBgHex,
+    darkTextHex = darkTextHex,
+)
+
 internal fun resolveEyeCareOverlayTint(warmth: Float, isDark: Boolean): Color? {
     val clamped = warmth.coerceIn(
         ReadingSettings.MIN_EYE_CARE_WARMTH,

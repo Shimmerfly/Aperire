@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,11 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.reader.rememberReaderChromePalette
 
 private const val TOOLS_GRID_COLUMNS = 3
-private val TOOL_CELL_SHAPE = RoundedCornerShape(14.dp)
 private val TOOL_GRID_GAP = 8.dp
 private val TOOL_ICON_SIZE = 20.dp
 
@@ -82,7 +81,7 @@ fun ReaderToolsGrid(
                             item.onClick()
                         },
                         enabled = item.enabled,
-                        shape = TOOL_CELL_SHAPE,
+                        shape = StandaloneListShape,
                         color = containerColor,
                         contentColor = contentColor,
                         modifier = Modifier.weight(1f),
