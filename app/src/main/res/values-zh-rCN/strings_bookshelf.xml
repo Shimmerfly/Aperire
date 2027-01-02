@@ -244,6 +244,8 @@
     <string name="book_metadata_creator_name_hint">输入姓名</string>
     <string name="book_metadata_creator_change_role">切换角色</string>
     <string name="book_metadata_creator_remove">移除创作者</string>
+    <string name="book_metadata_creator_add">添加创作者</string>
+    <string name="book_metadata_pick_suggestion">从书库选择</string>
     <string name="book_metadata_source_url_hint">输入或粘贴链接</string>
     <string name="book_metadata_source_url_add">添加来源链接</string>
     <string name="book_metadata_source_url_paste">粘贴链接</string>

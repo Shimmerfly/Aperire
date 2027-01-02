@@ -257,6 +257,8 @@
     <string name="book_metadata_creator_name_hint">Enter name</string>
     <string name="book_metadata_creator_change_role">Change role</string>
     <string name="book_metadata_creator_remove">Remove creator</string>
+    <string name="book_metadata_creator_add">Add creator</string>
+    <string name="book_metadata_pick_suggestion">Pick from library</string>
     <string name="book_metadata_source_url_hint">Enter or paste link</string>
     <string name="book_metadata_source_url_add">Add source link</string>
     <string name="book_metadata_source_url_paste">Paste link</string>

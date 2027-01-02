@@ -17,25 +17,27 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateTone
-import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
@@ -97,16 +99,41 @@ internal fun <T> RemoteLookupSourceSwitcher(
     enabled: Boolean = true,
     label: @Composable (T) -> String,
 ) {
-    AperireButtonGroup(
-        items = sources,
-        selectedItem = selectedSource,
-        onSelectItem = onSelectSource,
-        variant = AperireButtonGroupVariant.Scrollable,
-        enabled = enabled,
-        containerColor = defaultListContainerColor(),
-        itemLabel = label,
+    if (sources.isEmpty()) return
+    val selectedIndex = sources.indexOf(selectedSource).coerceAtLeast(0)
+    PrimaryTabRow(
+        selectedTabIndex = selectedIndex,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.primary,
+        divider = {
+            HorizontalDivider(
+                thickness = 0.8.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+        },
         modifier = modifier.fillMaxWidth(),
-    )
+    ) {
+        sources.forEach { source ->
+            val isSelected = source == selectedSource
+            Tab(
+                selected = isSelected,
+                enabled = enabled,
+                onClick = hapticClick { onSelectSource(source) },
+                modifier = Modifier.clip(HoverStateLayerShape),
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = {
+                    Text(
+                        text = label(source),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
 }
 
 @Composable

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -162,6 +163,9 @@ class BookMetadataEditorScreenUiTest {
     fun creatorRoleListMultiSourceUrlsAndCollapsibleMoreSectionRoundTripToDraft() {
         val book = sampleBook()
         var savedDraft: BookMetadataDraft? = null
+        val addCreatorLabel = context.getString(R.string.book_metadata_creator_add)
+        val changeRoleDesc = context.getString(R.string.book_metadata_creator_change_role)
+        val removeCreatorDesc = context.getString(R.string.book_metadata_creator_remove)
         val editorRoleLabel = context.getString(R.string.book_metadata_role_editor)
         val creatorHint = context.getString(R.string.book_metadata_creator_name_hint)
         val addUrlLabel = context.getString(R.string.book_metadata_source_url_add)
@@ -196,8 +200,13 @@ class BookMetadataEditorScreenUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(subtitleLabel).performScrollTo().assertIsDisplayed()
 
-        // 点击快捷角色胶囊新增“编者”并输入姓名
-        composeRule.onNodeWithText(editorRoleLabel).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        // 点击“添加创作者”新建行，切换角色为“编者”并输入姓名，同时验证删除按钮可见
+        composeRule.onNodeWithText(addCreatorLabel).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithContentDescription(removeCreatorDesc)[1].assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(changeRoleDesc)[1].performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(editorRoleLabel).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithText(creatorHint).performTextInput("校勘编者")
         composeRule.waitForIdle()
@@ -216,5 +225,45 @@ class BookMetadataEditorScreenUiTest {
         assertEquals("宫泽贤治", draft!!.author)
         assertEquals(listOf(BookCreator("校勘编者", BookCreatorRole.Editor)), draft.extraCreators)
         assertEquals("https://bgm.tv/subject/100\nhttps://book.douban.com/subject/200", draft.sourceUrl)
+    }
+
+    @Test
+    fun suggestionDropdownButtonPicksLibraryValueWithoutFocusingInput() {
+        val book = sampleBook().copy(author = "")
+        var savedDraft: BookMetadataDraft? = null
+        val pickSuggestionDesc = context.getString(R.string.book_metadata_pick_suggestion)
+        val saveLabel = context.getString(R.string.book_metadata_save)
+
+        composeRule.setContent {
+            AperireTheme {
+                BookMetadataEditorContent(
+                    book = book,
+                    suggestions = MetadataLibrarySuggestions(authors = listOf("沧海诸星", "阿晴呀")),
+                    onSave = { draft ->
+                        savedDraft = draft
+                        Result.success(book)
+                    },
+                    onRestoreOriginal = null,
+                    onSearchRemoteMetadata = null,
+                    onEnrichRemoteCandidate = null,
+                    onApplyRemoteCoverUrl = null,
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription(pickSuggestionDesc)
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("沧海诸星").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(saveLabel).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals("沧海诸星", savedDraft?.author)
     }
 }

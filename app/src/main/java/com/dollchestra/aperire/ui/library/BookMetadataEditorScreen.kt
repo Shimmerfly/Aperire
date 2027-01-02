@@ -5,6 +5,7 @@ package com.dollchestra.aperire.ui.library
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -29,8 +30,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -43,6 +42,7 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -69,6 +69,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -103,23 +104,23 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireFilterChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldDefaults
+import com.dollchestra.aperire.ui.designsystem.kit.aperireMenuToggleAnchor
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandableBlock
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
+import com.dollchestra.aperire.ui.designsystem.theme.HoverStateLayerShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 import kotlinx.coroutines.launch
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -142,6 +143,8 @@ private val INPUT_MIN_HEIGHT = 24.dp
 private val TAG_INPUT_ROW_MIN_HEIGHT = 32.dp
 private val LIST_ENTRY_MIN_HEIGHT = 52.dp
 private val ROLE_POPOVER_WIDTH = 176.dp
+private val SUGGESTION_POPOVER_WIDTH = 220.dp
+private const val SUGGESTION_MENU_MAX_ITEMS = 12
 private val COMMON_LANGUAGE_PRESETS = listOf(
     "zh-CN" to "中文(简)",
     "zh-TW" to "中文(繁)",
@@ -855,7 +858,10 @@ private fun MetadataCreatorsSection(
                 }
             }
             item(key = "creator_add_bar") {
-                SegmentedCreatorAddRow(onAddRole = form::addCreator)
+                SegmentedActionAddRow(
+                    label = stringResource(R.string.book_metadata_creator_add),
+                    onAdd = { form.addCreator(BookCreatorRole.Author) },
+                )
             }
         }
     }
@@ -904,7 +910,10 @@ private fun MetadataSourceUrlsSection(form: MetadataEditorFormState) {
                 }
             }
             item(key = "source_url_add") {
-                SegmentedSourceUrlAddRow(onAdd = { form.addSourceUrl() })
+                SegmentedActionAddRow(
+                    label = stringResource(R.string.book_metadata_source_url_add),
+                    onAdd = { form.addSourceUrl() },
+                )
             }
         }
     }
@@ -1132,6 +1141,7 @@ private fun MetadataEditorDialogs(
         AperireConfirmDialog(
             title = stringResource(R.string.book_metadata_discard_title),
             message = stringResource(R.string.book_metadata_discard_msg),
+            icon = AperireIcons.Warning,
             isDestructive = true,
             confirmText = stringResource(R.string.book_metadata_discard_action),
             onConfirm = onConfirmDiscard,
@@ -1142,6 +1152,7 @@ private fun MetadataEditorDialogs(
         AperireConfirmDialog(
             title = stringResource(R.string.book_metadata_restore_confirm_title),
             message = stringResource(R.string.book_metadata_restore_confirm_msg),
+            icon = AperireIcons.Restore,
             isDestructive = true,
             confirmText = stringResource(DesignSystemR.string.action_confirm),
             onConfirm = onConfirmRestore,
@@ -1259,19 +1270,31 @@ private fun SegmentedFieldRow(
                             .padding(end = if (singleLine) CLEAR_LABEL_END_RESERVE else 0.dp),
                     )
 
-                    InlineBorderlessInput(
-                        value = value,
-                        onValueChange = onValueChange,
-                        placeholder = placeholder,
-                        singleLine = singleLine,
-                        minLines = minLines,
-                        maxLines = maxLines,
-                        keyboardOptions = keyboardOptions,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { isFocused = it.isFocused },
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        InlineBorderlessInput(
+                            value = value,
+                            onValueChange = onValueChange,
+                            placeholder = placeholder,
+                            singleLine = singleLine,
+                            minLines = minLines,
+                            maxLines = maxLines,
+                            keyboardOptions = keyboardOptions,
+                            modifier = Modifier.weight(1f),
+                            inputModifier = Modifier
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { isFocused = it.isFocused },
+                        )
+                        FieldSuggestionMenuButton(
+                            query = value,
+                            candidates = suggestions,
+                            selectedValue = value,
+                            onPick = onValueChange,
+                        )
+                    }
 
                     if (!supportingText.isNullOrBlank()) {
                         Text(
@@ -1280,13 +1303,6 @@ private fun SegmentedFieldRow(
                             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
-                    FocusFilteredSuggestionRow(
-                        visible = isFocused,
-                        query = value,
-                        candidates = suggestions,
-                        onPick = onValueChange,
-                    )
                 }
 
                 FieldClearOverlayButton(
@@ -1369,14 +1385,26 @@ private fun SegmentedSeriesPairRow(
                                     .fillMaxWidth()
                                     .padding(end = CLEAR_LABEL_END_RESERVE),
                             )
-                            InlineBorderlessInput(
-                                value = series,
-                                onValueChange = onSeriesChange,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(seriesFocusRequester)
-                                    .onFocusChanged { seriesFocused = it.isFocused },
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                InlineBorderlessInput(
+                                    value = series,
+                                    onValueChange = onSeriesChange,
+                                    modifier = Modifier.weight(1f),
+                                    inputModifier = Modifier
+                                        .focusRequester(seriesFocusRequester)
+                                        .onFocusChanged { seriesFocused = it.isFocused },
+                                )
+                                FieldSuggestionMenuButton(
+                                    query = series,
+                                    candidates = seriesSuggestions,
+                                    selectedValue = series,
+                                    onPick = onSeriesChange,
+                                )
+                            }
                         }
 
                         FieldClearOverlayButton(
@@ -1433,24 +1461,13 @@ private fun SegmentedSeriesPairRow(
                                     revertAllChanges()
                                 }
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            inputModifier = Modifier
                                 .focusRequester(posFocusRequester)
                                 .onFocusChanged { posFocused = it.isFocused },
                         )
                     }
                 }
-
-                FocusFilteredSuggestionRow(
-                    visible = seriesFocused,
-                    query = series,
-                    candidates = seriesSuggestions,
-                    onPick = onSeriesChange,
-                    modifier = Modifier.padding(
-                        end = FIELD_HORIZONTAL_PADDING,
-                        bottom = FIELD_VERTICAL_PADDING,
-                    ),
-                )
             }
         }
     }
@@ -1502,18 +1519,19 @@ private fun SegmentedCreatorRow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = FIELD_HORIZONTAL_PADDING, top = FIELD_VERTICAL_PADDING, bottom = FIELD_VERTICAL_PADDING),
+                    .padding(end = 12.dp, top = FIELD_VERTICAL_PADDING, bottom = FIELD_VERTICAL_PADDING),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 32.dp),
                 ) {
                     Box {
-                        CreatorRolePill(
+                        CreatorRoleTrigger(
                             role = entry.role,
+                            expanded = roleMenuExpanded,
                             highlighted = isFocused || roleMenuExpanded,
                             onClick = { roleMenuExpanded = true },
                         )
@@ -1532,15 +1550,29 @@ private fun SegmentedCreatorRow(
                         }
                     }
 
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    )
+
                     InlineBorderlessInput(
                         value = entry.name,
                         onValueChange = onNameChange,
                         placeholder = stringResource(R.string.book_metadata_creator_name_hint),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = Modifier.weight(1f),
+                        inputModifier = Modifier
                             .focusRequester(focusRequester)
                             .onFocusChanged { isFocused = it.isFocused },
+                    )
+
+                    FieldSuggestionMenuButton(
+                        query = entry.name,
+                        candidates = suggestions,
+                        selectedValue = entry.name,
+                        onPick = onNameChange,
                     )
 
                     CompactRowIconAction(
@@ -1550,84 +1582,66 @@ private fun SegmentedCreatorRow(
                         onClick = onRemove,
                     )
                 }
-
-                FocusFilteredSuggestionRow(
-                    visible = isFocused,
-                    query = entry.name,
-                    candidates = suggestions,
-                    onPick = onNameChange,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun CreatorRolePill(
+private fun CreatorRoleTrigger(
     role: BookCreatorRole,
+    expanded: Boolean,
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
-    val containerColor = if (highlighted) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val contentColor = if (highlighted) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    }
-    Surface(
-        onClick = onClick,
-        shape = PillShape,
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        ) {
-            Text(
-                text = stringResource(role.labelRes()),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+    val labelColor by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        label = "creator_role_label_color",
+    )
+    val chevronColor by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "creator_role_chevron_color",
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MotionTokens.SnappyNoBounceFloat,
+        label = "creator_role_chevron_rotation",
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .clip(HoverStateLayerShape)
+            .clickable(
+                role = Role.DropdownList,
+                onClickLabel = stringResource(R.string.book_metadata_creator_change_role),
+                onClick = onClick,
             )
-            Icon(
-                imageVector = AperireIcons.ArrowDropDown,
-                contentDescription = stringResource(R.string.book_metadata_creator_change_role),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SegmentedCreatorAddRow(onAddRole: (BookCreatorRole) -> Unit) {
-    val shape = LocalListItemShape.current ?: StandaloneListShape
-    val containerColor = defaultListContainerColor()
-
-    Surface(
-        shape = shape,
-        color = containerColor,
-        modifier = Modifier.fillMaxWidth(),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = FIELD_HORIZONTAL_PADDING, vertical = 10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(BookCreatorRole.entries, key = { it.storageKey }) { role ->
-                AperireSuggestionChip(
-                    label = stringResource(role.labelRes()),
-                    leadingIcon = AperireIcons.Add,
-                    onClick = { onAddRole(role) },
-                )
-            }
-        }
+        Text(
+            text = stringResource(role.labelRes()),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = labelColor,
+            maxLines = 1,
+        )
+        Icon(
+            imageVector = AperireIcons.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.book_metadata_creator_change_role),
+            tint = chevronColor,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
+        )
     }
 }
 
@@ -1651,15 +1665,9 @@ private fun SegmentedTagFieldRow(
     )
     val border = if (borderColor.alpha > 0f) BorderStroke(FOCUSED_BORDER_WIDTH, borderColor) else null
 
-    val availableSuggestions = remember(suggestedTags, tags, pendingInput) {
+    val remainingSuggestions = remember(suggestedTags, tags) {
         val tagSet = tags.toSet()
-        val needle = pendingInput.trim()
-        suggestedTags
-            .asSequence()
-            .filter { it !in tagSet }
-            .filter { needle.isEmpty() || it.contains(needle, ignoreCase = true) }
-            .take(8)
-            .toList()
+        suggestedTags.filter { it !in tagSet }
     }
 
     Surface(
@@ -1707,7 +1715,7 @@ private fun SegmentedTagFieldRow(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = TAG_INPUT_ROW_MIN_HEIGHT),
@@ -1720,46 +1728,28 @@ private fun SegmentedTagFieldRow(
                         onKeyboardAction = {
                             if (pendingInput.isNotBlank()) onAddTag(pendingInput)
                         },
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = Modifier.weight(1f),
+                        inputModifier = Modifier
                             .focusRequester(focusRequester)
                             .onFocusChanged { isFocused = it.isFocused },
                     )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(ROW_ACTION_BUTTON_SIZE),
-                    ) {
-                        if (pendingInput.isNotBlank()) {
-                            CompactRowIconAction(
-                                icon = AperireIcons.Add,
-                                contentDescription = stringResource(R.string.book_metadata_add_tag),
-                                tint = MaterialTheme.colorScheme.primary,
-                                onClick = { onAddTag(pendingInput) },
-                            )
-                        }
-                    }
-                }
-
-                AperireExpandableBlock(
-                    expanded = isFocused && availableSuggestions.isNotEmpty(),
-                    label = "metadata_tag_suggestions",
-                ) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(availableSuggestions, key = { it }) { suggestion ->
-                            AperireSuggestionChip(
-                                label = suggestion,
-                                leadingIcon = AperireIcons.Add,
-                                onClick = { onAddTag(suggestion) },
-                            )
-                        }
+                    FieldSuggestionMenuButton(
+                        query = pendingInput,
+                        candidates = remainingSuggestions,
+                        onPick = onAddTag,
+                    )
+                    if (pendingInput.isNotBlank()) {
+                        CompactRowIconAction(
+                            icon = AperireIcons.Add,
+                            contentDescription = stringResource(R.string.book_metadata_add_tag),
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onAddTag(pendingInput) },
+                        )
                     }
                 }
             }
         }
-        }
+    }
 }
 
 @Composable
@@ -1828,8 +1818,8 @@ private fun SegmentedSourceUrlRow(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
                 ),
-                modifier = Modifier
-                    .weight(1f)
+                modifier = Modifier.weight(1f),
+                inputModifier = Modifier
                     .focusRequester(focusRequester)
                     .onFocusChanged { isFocused = it.isFocused },
             )
@@ -1854,7 +1844,10 @@ private fun SegmentedSourceUrlRow(
 }
 
 @Composable
-private fun SegmentedSourceUrlAddRow(onAdd: () -> Unit) {
+private fun SegmentedActionAddRow(
+    label: String,
+    onAdd: () -> Unit,
+) {
     val shape = LocalListItemShape.current ?: StandaloneListShape
     val containerColor = defaultListContainerColor()
 
@@ -1879,7 +1872,7 @@ private fun SegmentedSourceUrlAddRow(onAdd: () -> Unit) {
                 modifier = Modifier.size(24.dp),
             )
             Text(
-                text = stringResource(R.string.book_metadata_source_url_add),
+                text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1918,7 +1911,7 @@ private fun SegmentedLanguageFieldRow(
         MetadataFieldContent(R.string.book_detail_language) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(end = FIELD_HORIZONTAL_PADDING, top = FIELD_VERTICAL_PADDING, bottom = FIELD_VERTICAL_PADDING),
@@ -1938,28 +1931,24 @@ private fun SegmentedLanguageFieldRow(
                             .padding(end = CLEAR_LABEL_END_RESERVE),
                     )
 
-                    InlineBorderlessInput(
-                        value = value,
-                        onValueChange = onValueChange,
-                        placeholder = "zh-CN / ja / en",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { isFocused = it.isFocused },
-                    )
-
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(COMMON_LANGUAGE_PRESETS, key = { it.first }) { (code, presetLabel) ->
-                            val selected = value.equals(code, ignoreCase = true)
-                            AperireFilterChip(
-                                label = presetLabel,
-                                selected = selected,
-                                onClick = { onValueChange(if (selected) "" else code) },
-                            )
-                        }
+                        InlineBorderlessInput(
+                            value = value,
+                            onValueChange = onValueChange,
+                            placeholder = "zh-CN / ja / en",
+                            modifier = Modifier.weight(1f),
+                            inputModifier = Modifier
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { isFocused = it.isFocused },
+                        )
+                        LanguagePresetMenuButton(
+                            value = value,
+                            onSelect = onValueChange,
+                        )
                     }
                 }
 
@@ -1970,6 +1959,80 @@ private fun SegmentedLanguageFieldRow(
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguagePresetMenuButton(
+    value: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val dismissGuard = rememberAperireMenuToggleGuard()
+    val selectedPreset = remember(value) {
+        val trimmed = value.trim()
+        COMMON_LANGUAGE_PRESETS.firstOrNull { it.first.equals(trimmed, ignoreCase = true) } ?: ("" to "")
+    }
+
+    Box(modifier = modifier) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(ROW_ACTION_BUTTON_SIZE)
+                .clip(CircleShape)
+                .aperireMenuToggleAnchor(dismissGuard) { expanded }
+                .clickable(
+                    role = Role.DropdownList,
+                    onClickLabel = stringResource(R.string.book_detail_language),
+                    onClick = {
+                        if (dismissGuard.consumeShouldSuppress()) {
+                            expanded = false
+                        } else {
+                            expanded = !expanded
+                        }
+                    },
+                ),
+        ) {
+            Icon(
+                imageVector = AperireIcons.Language,
+                contentDescription = stringResource(R.string.book_detail_language),
+                tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(ROW_ACTION_ICON_SIZE),
+            )
+        }
+
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            alignment = PopoverAlignment.End,
+            width = SUGGESTION_POPOVER_WIDTH,
+            focusable = false,
+            onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = COMMON_LANGUAGE_PRESETS,
+                selectedOption = selectedPreset,
+                onSelect = { (code, _) ->
+                    dismissGuard.reset()
+                    expanded = false
+                    onSelect(code)
+                },
+                labelProvider = { (_, label) -> label },
+                optionTrailingContent = { (code, _), isSelected ->
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isSelected) {
+                            LocalContentColor.current.copy(alpha = 0.88f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f)
+                        },
+                    )
+                },
+            )
         }
     }
 }
@@ -2048,6 +2111,7 @@ private fun InlineBorderlessInput(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
     placeholder: String? = null,
     enabled: Boolean = true,
     singleLine: Boolean = true,
@@ -2101,7 +2165,7 @@ private fun InlineBorderlessInput(
         } else {
             MaterialTheme.colorScheme.surfaceContainer.copy(alpha = AperireTextFieldDefaults.DisabledContainerAlpha)
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         BasicTextField(
             state = textFieldState,
@@ -2137,49 +2201,92 @@ private fun InlineBorderlessInput(
                     innerTextField()
                 }
             },
-            modifier = modifier,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(inputModifier),
         )
     }
 }
 
 @Composable
-private fun FocusFilteredSuggestionRow(
-    visible: Boolean,
+private fun FieldSuggestionMenuButton(
     query: String,
     candidates: List<String>,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    selectedValue: String? = null,
 ) {
     val trimmed = query.trim()
     val filtered = remember(trimmed, candidates) {
         if (candidates.isEmpty()) {
             emptyList()
         } else {
-            candidates
-                .asSequence()
-                .filter { !it.equals(trimmed, ignoreCase = true) }
-                .filter { trimmed.isEmpty() || it.contains(trimmed, ignoreCase = true) }
-                .take(6)
-                .toList()
+            val isBlankOrExact = trimmed.isEmpty() || candidates.any { it.equals(trimmed, ignoreCase = true) }
+            val matched = if (isBlankOrExact) {
+                candidates
+            } else {
+                candidates.filter { it.contains(trimmed, ignoreCase = true) }.ifEmpty { candidates }
+            }
+            matched.take(SUGGESTION_MENU_MAX_ITEMS)
         }
     }
+    if (filtered.isEmpty()) return
 
-    AperireExpandableBlock(
-        expanded = visible && filtered.isNotEmpty(),
-        label = "metadata_focus_suggestions",
-    ) {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
+    var expanded by remember { mutableStateOf(false) }
+    val dismissGuard = rememberAperireMenuToggleGuard()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MotionTokens.SnappyNoBounceFloat,
+        label = "suggestion_menu_chevron_rotation",
+    )
+
+    Box(modifier = modifier) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(ROW_ACTION_BUTTON_SIZE)
+                .clip(CircleShape)
+                .aperireMenuToggleAnchor(dismissGuard) { expanded }
+                .clickable(
+                    role = Role.DropdownList,
+                    onClickLabel = stringResource(R.string.book_metadata_pick_suggestion),
+                    onClick = {
+                        if (dismissGuard.consumeShouldSuppress()) {
+                            expanded = false
+                        } else {
+                            expanded = !expanded
+                        }
+                    },
+                ),
         ) {
-            items(filtered, key = { it }) { item ->
-                AperireSuggestionChip(
-                    label = item,
-                    onClick = { onPick(item) },
-                )
-            }
+            Icon(
+                imageVector = AperireIcons.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.book_metadata_pick_suggestion),
+                tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(ROW_ACTION_ICON_SIZE)
+                    .graphicsLayer { rotationZ = chevronRotation },
+            )
+        }
+
+        AperirePopoverMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            alignment = PopoverAlignment.End,
+            width = SUGGESTION_POPOVER_WIDTH,
+            focusable = false,
+            onOutsideDismiss = { dismissGuard.onOutsideDismiss() },
+        ) {
+            AperireSingleChoiceMenuGroup(
+                options = filtered,
+                selectedOption = selectedValue?.trim().orEmpty(),
+                onSelect = { chosen ->
+                    dismissGuard.reset()
+                    expanded = false
+                    onPick(chosen)
+                },
+                labelProvider = { it },
+            )
         }
     }
 }

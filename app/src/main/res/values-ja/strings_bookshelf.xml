@@ -244,6 +244,8 @@
     <string name="book_metadata_creator_name_hint">名前を入力</string>
     <string name="book_metadata_creator_change_role">役割を変更</string>
     <string name="book_metadata_creator_remove">クリエイターを削除</string>
+    <string name="book_metadata_creator_add">クリエイターを追加</string>
+    <string name="book_metadata_pick_suggestion">ライブラリから選択</string>
     <string name="book_metadata_source_url_hint">リンクを入力または貼り付け</string>
     <string name="book_metadata_source_url_add">出典リンクを追加</string>
     <string name="book_metadata_source_url_paste">リンクを貼り付け</string>
