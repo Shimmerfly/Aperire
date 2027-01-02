@@ -1,6 +1,7 @@
 package com.dollchestra.aperire.ui.components.book
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +57,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -107,10 +108,28 @@ private object TocPaneConfig {
     const val FLAT_TOC_HAPTIC_TARGET_BUCKETS = 20
     val RAIL_ITEM_MAX_WIDTH: Dp = 200.dp
     val FAST_SCROLL_BUBBLE_MAX_WIDTH: Dp = 220.dp
-    val ROW_SHAPE = RoundedCornerShape(10.dp)
-    val VOLUME_HEADER_SHAPE = RoundedCornerShape(10.dp)
+    val ROW_SHAPE = RoundedCornerShape(12.dp)
+    val VOLUME_HEADER_SHAPE = RoundedCornerShape(12.dp)
     val ACCENT_BAR_SHAPE = RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)
     val ACCENT_BAR_WIDTH: Dp = 3.dp
+    val TOOLBAR_BUTTON_HEIGHT: Dp = 32.dp
+    val TOOLBAR_CONNECTED_WIDTH: Dp = 36.dp
+    val TOOLBAR_CONNECTED_GAP: Dp = 2.dp
+    val TOOLBAR_GROUP_GAP: Dp = 6.dp
+    val TOOLBAR_ICON_SIZE: Dp = 18.dp
+    val TOOLBAR_LOCATE_ICON_SIZE: Dp = 17.dp
+    val TOOLBAR_START_SHAPE = RoundedCornerShape(
+        topStart = 16.dp,
+        bottomStart = 16.dp,
+        topEnd = 4.dp,
+        bottomEnd = 4.dp,
+    )
+    val TOOLBAR_END_SHAPE = RoundedCornerShape(
+        topStart = 4.dp,
+        bottomStart = 4.dp,
+        topEnd = 16.dp,
+        bottomEnd = 16.dp,
+    )
 }
 
 data class FlatTocItem(
@@ -593,10 +612,10 @@ fun TocUtilityBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             if (showVolumePicker && activeTopNode != null) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -643,7 +662,7 @@ fun TocUtilityBar(
                         expanded = pickerExpanded,
                         onDismissRequest = { pickerExpanded = false },
                         alignment = PopoverAlignment.Start,
-                        width = 256.dp,
+                        width = 268.dp,
                     ) {
                         AperireSingleChoiceMenuGroup(
                             options = topNodes,
@@ -676,6 +695,8 @@ fun TocUtilityBar(
                                                 ),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
                                         }
                                     }
@@ -688,66 +709,130 @@ fun TocUtilityBar(
                 Spacer(modifier = Modifier.weight(1f))
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (showVolumePicker) {
-                    val allCollapsed = navigationState.areAllVolumesCollapsed
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            navigationState.setAllVolumesCollapsed(!allCollapsed)
-                        },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (allCollapsed) AperireIcons.UnfoldMore else AperireIcons.UnfoldLess,
-                            contentDescription = stringResource(
-                                if (allCollapsed) R.string.reader_toc_expand_all else R.string.reader_toc_collapse_all,
-                            ),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = {
-                        haptics.click()
-                        navigationState.toggleReversed()
-                    },
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        imageVector = AperireIcons.SwapVert,
-                        contentDescription = stringResource(R.string.reader_toc_reverse_order),
-                        tint = if (navigationState.isReversed) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                if (navigationState.currentReadingPos >= 0) {
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            navigationState.locateCurrentChapter()
-                        },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = AperireIcons.MyLocation,
-                            contentDescription = stringResource(R.string.reader_toc_current_reading),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-            }
+            TocHeaderActionControls(
+                showCollapseToggle = showVolumePicker,
+                allCollapsed = navigationState.areAllVolumesCollapsed,
+                showLocate = navigationState.currentReadingPos >= 0,
+                isReversed = navigationState.isReversed,
+                chipColor = chipColor,
+                onToggleCollapseAll = {
+                    haptics.click()
+                    navigationState.setAllVolumesCollapsed(!navigationState.areAllVolumesCollapsed)
+                },
+                onLocateCurrent = {
+                    haptics.click()
+                    navigationState.locateCurrentChapter()
+                },
+                onToggleReversed = {
+                    haptics.click()
+                    navigationState.toggleReversed()
+                },
+            )
         }
         HorizontalDivider(thickness = 0.8.dp, color = dividerColor)
+    }
+}
+
+@Composable
+private fun TocHeaderActionControls(
+    showCollapseToggle: Boolean,
+    allCollapsed: Boolean,
+    showLocate: Boolean,
+    isReversed: Boolean,
+    chipColor: Color,
+    onToggleCollapseAll: () -> Unit,
+    onLocateCurrent: () -> Unit,
+    onToggleReversed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val hasConnectedPair = showCollapseToggle
+    val collapseBg by animateColorAsState(
+        targetValue = if (allCollapsed) colorScheme.secondaryContainer else chipColor,
+        label = "toc_collapse_bg",
+    )
+    val collapseTint by animateColorAsState(
+        targetValue = if (allCollapsed) colorScheme.primary else colorScheme.onSurfaceVariant,
+        label = "toc_collapse_tint",
+    )
+    val reverseBg by animateColorAsState(
+        targetValue = if (isReversed) colorScheme.secondaryContainer else chipColor,
+        label = "toc_reverse_bg",
+    )
+    val reverseTint by animateColorAsState(
+        targetValue = if (isReversed) colorScheme.primary else colorScheme.onSurfaceVariant,
+        label = "toc_reverse_tint",
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TocPaneConfig.TOOLBAR_GROUP_GAP),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TocPaneConfig.TOOLBAR_CONNECTED_GAP),
+        ) {
+            if (showCollapseToggle) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = TocPaneConfig.TOOLBAR_CONNECTED_WIDTH, height = TocPaneConfig.TOOLBAR_BUTTON_HEIGHT)
+                        .clip(TocPaneConfig.TOOLBAR_START_SHAPE)
+                        .background(collapseBg)
+                        .clickable(role = Role.Button, onClick = onToggleCollapseAll),
+                ) {
+                    Icon(
+                        imageVector = if (allCollapsed) AperireIcons.UnfoldMore else AperireIcons.UnfoldLess,
+                        contentDescription = stringResource(
+                            if (allCollapsed) R.string.reader_toc_expand_all else R.string.reader_toc_collapse_all,
+                        ),
+                        tint = collapseTint,
+                        modifier = Modifier.size(TocPaneConfig.TOOLBAR_ICON_SIZE),
+                    )
+                }
+            }
+
+            val reverseShape = if (hasConnectedPair) TocPaneConfig.TOOLBAR_END_SHAPE else CircleShape
+            val reverseWidth = if (hasConnectedPair) {
+                TocPaneConfig.TOOLBAR_CONNECTED_WIDTH
+            } else {
+                TocPaneConfig.TOOLBAR_BUTTON_HEIGHT
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(width = reverseWidth, height = TocPaneConfig.TOOLBAR_BUTTON_HEIGHT)
+                    .clip(reverseShape)
+                    .background(reverseBg)
+                    .clickable(role = Role.Button, onClick = onToggleReversed),
+            ) {
+                Icon(
+                    imageVector = AperireIcons.SwapVert,
+                    contentDescription = stringResource(R.string.reader_toc_reverse_order),
+                    tint = reverseTint,
+                    modifier = Modifier.size(TocPaneConfig.TOOLBAR_ICON_SIZE),
+                )
+            }
+        }
+
+        if (showLocate) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(TocPaneConfig.TOOLBAR_BUTTON_HEIGHT)
+                    .clip(CircleShape)
+                    .background(chipColor)
+                    .clickable(role = Role.Button, onClick = onLocateCurrent),
+            ) {
+                Icon(
+                    imageVector = AperireIcons.MyLocation,
+                    contentDescription = stringResource(R.string.reader_toc_current_reading),
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(TocPaneConfig.TOOLBAR_LOCATE_ICON_SIZE),
+                )
+            }
+        }
     }
 }
 
@@ -1025,7 +1110,7 @@ private fun TocChapterRow(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .width(TocPaneConfig.ACCENT_BAR_WIDTH)
-                            .height(22.dp)
+                            .height(16.dp)
                             .clip(TocPaneConfig.ACCENT_BAR_SHAPE)
                             .background(colorScheme.primary),
                     )

@@ -440,6 +440,8 @@
     <string name="reader_settings_reader_theme">読書テーマ</string>
     <string name="reader_settings_theme_add_preset">新規作成</string>
     <string name="reader_settings_theme_edit_name">テーマ名を編集</string>
+    <string name="reader_settings_theme_name_label">テーマ名</string>
+    <string name="reader_settings_theme_confirm_name">テーマ名を保存</string>
     <string name="reader_settings_theme_delete_preset">テーマを削除</string>
     <string name="reader_settings_theme_custom_preset_default_name">カスタム %1$d</string>
     <string name="reader_settings_color_light_bg">ライト背景</string>

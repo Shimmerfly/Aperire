@@ -440,6 +440,8 @@
     <string name="reader_settings_reader_theme">閱讀主題</string>
     <string name="reader_settings_theme_add_preset">新增</string>
     <string name="reader_settings_theme_edit_name">編輯主題名稱</string>
+    <string name="reader_settings_theme_name_label">主題名稱</string>
+    <string name="reader_settings_theme_confirm_name">儲存主題名稱</string>
     <string name="reader_settings_theme_delete_preset">刪除主題</string>
     <string name="reader_settings_theme_custom_preset_default_name">自訂 %1$d</string>
     <string name="reader_settings_color_light_bg">淺色背景</string>

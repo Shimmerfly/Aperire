@@ -445,6 +445,8 @@
     <string name="reader_settings_reader_theme">Reading theme</string>
     <string name="reader_settings_theme_add_preset">New</string>
     <string name="reader_settings_theme_edit_name">Edit theme name</string>
+    <string name="reader_settings_theme_name_label">Theme name</string>
+    <string name="reader_settings_theme_confirm_name">Save theme name</string>
     <string name="reader_settings_theme_delete_preset">Delete theme</string>
     <string name="reader_settings_theme_custom_preset_default_name">Custom %1$d</string>
     <string name="reader_settings_color_light_bg">Light background</string>
