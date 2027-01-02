@@ -383,11 +383,8 @@ fun <T> AperireSingleChoiceMenuGroup(
     ) {
         options.forEachIndexed { index, option ->
             val isSelected = option == selectedOption
-            val inlineTrailing: (@Composable () -> Unit)? = when {
-                leadingIcon != null && isSelected -> ({ MenuCheckIcon() })
-                optionTrailingContent != null -> ({ optionTrailingContent(option, isSelected) })
-                else -> null
-            }
+            val inlineTrailing: (@Composable () -> Unit)? =
+                optionTrailingContent?.let { trailing -> { trailing(option, isSelected) } }
             AperireSelectableMenuItem(
                 selected = isSelected,
                 onClick = {
@@ -421,7 +418,6 @@ fun <T> AperireSingleChoiceMenuGroup(
                 },
                 shapes = MenuDefaults.itemShape(index = index, count = options.size),
                 leadingIcon = leadingIcon?.let { slot -> { slot(option) } },
-                selectedLeadingIcon = leadingIcon?.let { slot -> { slot(option) } },
                 trailingContent = null,
             )
         }

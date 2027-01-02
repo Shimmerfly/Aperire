@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
@@ -516,6 +517,38 @@ class AperirePopoverMenuUiTest {
             .fetchSemanticsNode().boundsInRoot
         assertEquals(unselectedCountBounds.right, selectedCountBounds.right, 2f)
         assertEquals(unselectedCountBounds.height, selectedCountBounds.height, 2f)
+    }
+
+    @Test
+    fun singleChoiceMenuGroupReplacesLeadingIconWithCheckWhenSelected() {
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    AperirePopoverMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                    ) {
+                        AperireSingleChoiceMenuGroup(
+                            options = listOf("Tonal Spot", "Neutral"),
+                            selectedOption = "Tonal Spot",
+                            onSelect = {},
+                            labelProvider = { it },
+                            leadingIcon = { option ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(MenuDefaults.LeadingIconSize)
+                                        .testTag("leading_$option"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("leading_Tonal Spot", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("leading_Neutral", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

@@ -781,18 +781,6 @@ private fun <T> PreviewMenuOptionList(
                 onClick = { onSelectOption(option) },
                 shapes = MenuDefaults.itemShape(index = indexOffset + index, count = count),
                 leadingIcon = leadingIcon?.let { { it(option) } },
-                selectedLeadingIcon = leadingIcon?.let { { it(option) } },
-                trailingContent = if (leadingIcon != null && isSelected) {
-                    {
-                        Icon(
-                            imageVector = AperireIcons.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                        )
-                    }
-                } else {
-                    null
-                },
             )
         }
     }
