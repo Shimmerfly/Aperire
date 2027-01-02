@@ -5,12 +5,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -51,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +83,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
+import com.dollchestra.aperire.domain.library.BloomStage
 import com.dollchestra.aperire.domain.library.ReadingDayCluster
+import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import com.dollchestra.aperire.ui.components.formatReadingDuration
 import com.dollchestra.aperire.ui.components.rememberDateFormatter
@@ -95,11 +96,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireIconButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
 import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
+import com.dollchestra.aperire.ui.designsystem.kit.timeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.accentColors
 import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 import java.time.DateTimeException
 import java.time.DayOfWeek
@@ -120,6 +123,11 @@ private const val PICKER_TRANSITION_SCALE = 0.96f
 private const val MAX_DATE_INPUT_LENGTH = 12
 private const val COMPACT_DATE_DIGITS = 8
 private const val ISO_DATE_LENGTH = 10
+private const val MAX_DAY_INDICATOR_DOTS = 3
+private const val SPROUT_INTENSITY_ALPHA = 0.44f
+private const val BUD_INTENSITY_ALPHA = 0.64f
+private const val FULL_BLOOM_INTENSITY_ALPHA = 0.82f
+private const val MILESTONE_INTENSITY_ALPHA = 0.94f
 private const val DATE_INPUT_PLACEHOLDER = "YYYY-MM-DD"
 
 private val DateInputRegex = Regex("""^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$""")
@@ -141,7 +149,8 @@ private object HistoryCalendarDefaults {
     val CalendarBodyHeight = WeekdayHeaderHeight + WeekdayToGridSpacing + DayGridHeight
     val FooterHeight = 56.dp
     val DayCellSize = 38.dp
-    val ActivityDotSize = 3.5.dp
+    val ActivityDotSize = 3.dp
+    val ActivityDotSpacing = 2.dp
     val MonthTileHeight = 56.dp
     val MonthTileCorner = 16.dp
     val MonthGridSpacing = 8.dp
@@ -161,8 +170,16 @@ internal data class HistoryCalendarMonthSummary(
 )
 
 @Immutable
+internal data class HistoryCalendarDayMeta(
+    val timeOfDay: ReadingTimeOfDay,
+    val intensityAlpha: Float,
+    val indicatorCount: Int,
+)
+
+@Immutable
 internal data class HistoryCalendarData(
     val dayDurationsMs: Map<Long, Long>,
+    val dayMeta: Map<Long, HistoryCalendarDayMeta> = emptyMap(),
     val monthSummaries: Map<YearMonth, HistoryCalendarMonthSummary>,
     val months: List<YearMonth>,
     val earliestDay: Long?,
@@ -201,6 +218,7 @@ internal fun buildHistoryCalendarData(
     today: LocalDate = LocalDate.now(),
 ): HistoryCalendarData {
     val dayDurations = LinkedHashMap<Long, Long>(timeline.size)
+    val dayMeta = LinkedHashMap<Long, HistoryCalendarDayMeta>(timeline.size)
     val monthActiveDays = HashMap<YearMonth, Int>()
     val monthDurations = HashMap<YearMonth, Long>()
 
@@ -212,6 +230,18 @@ internal fun buildHistoryCalendarData(
     for (cluster in timeline) {
         if (cluster.nodes.isEmpty()) continue
         dayDurations[cluster.dateEpochDay] = cluster.totalDurationMs
+        val leadTime = cluster.nodes.first().timeOfDay
+        val peakStage = cluster.nodes.maxByOrNull { it.bloomStage.ordinal }?.bloomStage ?: BloomStage.Sprout
+        dayMeta[cluster.dateEpochDay] = HistoryCalendarDayMeta(
+            timeOfDay = leadTime,
+            intensityAlpha = when (peakStage) {
+                BloomStage.Sprout -> SPROUT_INTENSITY_ALPHA
+                BloomStage.Bud -> BUD_INTENSITY_ALPHA
+                BloomStage.FullBloom -> FULL_BLOOM_INTENSITY_ALPHA
+                BloomStage.GoldenMilestone -> MILESTONE_INTENSITY_ALPHA
+            },
+            indicatorCount = cluster.nodes.size.coerceIn(1, MAX_DAY_INDICATOR_DOTS),
+        )
         if (earliestDay == null || cluster.dateEpochDay < earliestDay) earliestDay = cluster.dateEpochDay
         if (latestDay == null || cluster.dateEpochDay > latestDay) latestDay = cluster.dateEpochDay
         val ym = YearMonth.from(LocalDate.ofEpochDay(cluster.dateEpochDay))
@@ -243,6 +273,7 @@ internal fun buildHistoryCalendarData(
 
     return HistoryCalendarData(
         dayDurationsMs = dayDurations,
+        dayMeta = dayMeta,
         monthSummaries = summaries,
         months = months,
         earliestDay = earliestDay,
@@ -550,6 +581,7 @@ internal fun HistoryCalendarDialogCard(
                                             today = today,
                                             focusedDay = focusedDay,
                                             dayDurationsMs = calendarData.dayDurationsMs,
+                                            dayMeta = calendarData.dayMeta,
                                             daySummaryFormatter = daySummaryFormatter,
                                             onSelectDay = hideKeyboardAndSelect,
                                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -808,9 +840,21 @@ private fun DateTextInputPanel(
         else -> DATE_INPUT_PLACEHOLDER
     }
     val rangeText = formatRecordedRangeText(calendarData.earliestDay, calendarData.latestDay)
+    val currentMatchedPreview = if (parsedDate != null && matchedDurationMs != null) {
+        MatchedDatePreview(date = parsedDate, durationMs = matchedDurationMs)
+    } else {
+        null
+    }
+    // Keep the last matched preview rendered while AnimatedVisibility exits so height shrinks smoothly instead of snapping to 0.
+    var lastMatchedPreview by remember { mutableStateOf(currentMatchedPreview) }
+    SideEffect {
+        if (currentMatchedPreview != null) {
+            lastMatchedPreview = currentMatchedPreview
+        }
+    }
+    val displayPreview = currentMatchedPreview ?: lastMatchedPreview
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -831,24 +875,27 @@ private fun DateTextInputPanel(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        // Include the 10.dp top gap inside AnimatedVisibility rather than Column Arrangement.spacedBy,
+        // avoiding an abrupt extra gap jump when the exiting child leaves composition.
         AnimatedVisibility(
-            visible = parsedDate != null && matchedDurationMs != null,
-            enter = fadeIn(MotionTokens.SmoothPlacementFloat) +
-                expandVertically(animationSpec = MotionTokens.SmoothPlacementIntSize),
-            exit = fadeOut(MotionTokens.SnappyPlacementFloat) +
-                shrinkVertically(animationSpec = MotionTokens.SmoothPlacementIntSize),
+            visible = currentMatchedPreview != null,
+            enter = MotionTokens.verticalExpandEnter(),
+            exit = MotionTokens.verticalExpandExit(),
         ) {
-            if (parsedDate != null && matchedDurationMs != null) {
+            if (displayPreview != null) {
                 MatchedDatePreviewCard(
-                    date = parsedDate,
-                    durationMs = matchedDurationMs,
+                    date = displayPreview.date,
+                    durationMs = displayPreview.durationMs,
                     daySummaryFormatter = daySummaryFormatter,
+                    enabled = currentMatchedPreview != null,
                     onClick = onSubmit,
+                    modifier = Modifier.padding(top = 10.dp),
                 )
             }
         }
 
         if (rangeText != null) {
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = rangeText,
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -859,6 +906,12 @@ private fun DateTextInputPanel(
         }
     }
 }
+
+@Immutable
+private data class MatchedDatePreview(
+    val date: LocalDate,
+    val durationMs: Long,
+)
 
 private val DateInputTransformation = InputTransformation {
     val filtered = asCharSequence()
@@ -885,6 +938,7 @@ private fun MatchedDatePreviewCard(
     date: LocalDate,
     durationMs: Long,
     daySummaryFormatter: DateTimeFormatter,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -900,7 +954,7 @@ private fun MatchedDatePreviewCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(ExpressiveShapes.medium)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -960,6 +1014,7 @@ private fun MonthDaysGrid(
     today: LocalDate,
     focusedDay: Long?,
     dayDurationsMs: Map<Long, Long>,
+    dayMeta: Map<Long, HistoryCalendarDayMeta>,
     daySummaryFormatter: DateTimeFormatter,
     onSelectDay: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -1003,6 +1058,7 @@ private fun MonthDaysGrid(
                             CalendarDayCell(
                                 date = date,
                                 durationMs = durationMs,
+                                meta = dayMeta[epochDay],
                                 isFocused = focusedDay == epochDay,
                                 isToday = date == today,
                                 daySummaryFormatter = daySummaryFormatter,
@@ -1032,8 +1088,24 @@ private fun rememberDayCellVisuals(
     isRecorded: Boolean,
     isHighlighted: Boolean,
     isToday: Boolean,
+    meta: HistoryCalendarDayMeta?,
 ): CalendarDayCellVisuals {
     val colorScheme = MaterialTheme.colorScheme
+    val accentPair = meta?.let { MaterialTheme.accentColors.timeOfDayPair(it.timeOfDay) }
+    if (isRecorded && accentPair != null) {
+        val alpha = if (isHighlighted) 1f else meta.intensityAlpha.coerceIn(0.35f, 1f)
+        return CalendarDayCellVisuals(
+            containerColor = accentPair.container.copy(alpha = alpha),
+            textColor = accentPair.onContainer,
+            dotColor = accentPair.onContainer.copy(alpha = 0.85f),
+            border = when {
+                isHighlighted -> BorderStroke(1.5.dp, accentPair.onContainer.copy(alpha = 0.72f))
+                isToday -> BorderStroke(1.25.dp, colorScheme.primary.copy(alpha = 0.56f))
+                else -> null
+            },
+            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.SemiBold,
+        )
+    }
     return CalendarDayCellVisuals(
         containerColor = when {
             isHighlighted -> colorScheme.primary
@@ -1060,6 +1132,7 @@ private fun rememberDayCellVisuals(
 private fun CalendarDayCell(
     date: LocalDate,
     durationMs: Long?,
+    meta: HistoryCalendarDayMeta?,
     isFocused: Boolean,
     isToday: Boolean,
     daySummaryFormatter: DateTimeFormatter,
@@ -1071,7 +1144,9 @@ private fun CalendarDayCell(
         isRecorded = isRecorded,
         isHighlighted = isHighlighted,
         isToday = isToday,
+        meta = meta,
     )
+    val indicatorCount = (meta?.indicatorCount ?: 1).coerceIn(1, MAX_DAY_INDICATOR_DOTS)
     val cellDescription = if (isRecorded) {
         val dateText = daySummaryFormatter.format(date)
         if (durationMs > 0L) {
@@ -1117,12 +1192,19 @@ private fun CalendarDayCell(
             )
             if (isRecorded) {
                 Spacer(modifier = Modifier.height(1.5.dp))
-                Box(
-                    modifier = Modifier
-                        .size(HistoryCalendarDefaults.ActivityDotSize)
-                        .clip(CircleShape)
-                        .background(visuals.dotColor),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(HistoryCalendarDefaults.ActivityDotSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(indicatorCount) {
+                        Box(
+                            modifier = Modifier
+                                .size(HistoryCalendarDefaults.ActivityDotSize)
+                                .clip(CircleShape)
+                                .background(visuals.dotColor),
+                        )
+                    }
+                }
             }
         }
     }
