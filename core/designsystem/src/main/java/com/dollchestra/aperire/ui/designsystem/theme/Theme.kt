@@ -58,30 +58,39 @@ fun AperireTheme(
 }
 
 /**
- * 在保留当前动态取色、色板风格与排版体系的前提下，为局部子树覆写浅/深色 [ColorScheme]。
- * 始终保持稳定的组合节点结构，避免切换明暗时触发子树状态与 WebView 重建。
+ * 在保留当前动态取色、色板风格与排版体系的前提下，为局部子树覆写浅/深色或书籍封面 [ColorScheme]。
+ * 始终保持稳定的组合节点结构，避免切换明暗或书籍主题色时触发子树状态与 WebView 重建。
  */
 @Composable
 fun AperireColorSchemeOverride(
-    isDark: Boolean,
+    isDark: Boolean = MaterialTheme.colorScheme.isDark,
+    bookThemeSeed: BookThemeSeed? = null,
     content: @Composable () -> Unit
 ) {
     val currentScheme = MaterialTheme.colorScheme
     val currentAccents = LocalExpressiveAccentColors.current
     val colorScheme: ColorScheme
     val accentColors: ExpressiveAccentColors
-    if (currentScheme.isDark != isDark) {
+    if (currentScheme.isDark != isDark || bookThemeSeed != null) {
         val context = LocalContext.current
         val appearanceSettings = LocalAppearanceSettings.current
-        val seedColor = remember(appearanceSettings.seedColorHex, context) {
+        val fallbackSeedColor = remember(appearanceSettings.seedColorHex, context) {
             resolveSeedColor(context, appearanceSettings.seedColorHex)
+        }
+        val effectiveParams = remember(appearanceSettings, fallbackSeedColor, bookThemeSeed) {
+            resolveBookThemeParams(
+                settings = appearanceSettings,
+                fallbackSeedColor = fallbackSeedColor,
+                bookThemeSeed = bookThemeSeed,
+            )
         }
         colorScheme = rememberAppColorScheme(
             settings = appearanceSettings,
             isDark = isDark,
-            seedColor = seedColor,
+            seedColor = fallbackSeedColor,
+            bookThemeSeed = bookThemeSeed,
         )
-        accentColors = rememberAppAccentColors(isDark = isDark, seedColor = seedColor)
+        accentColors = rememberAppAccentColors(isDark = isDark, seedColor = effectiveParams.seedColor)
     } else {
         colorScheme = currentScheme
         accentColors = currentAccents

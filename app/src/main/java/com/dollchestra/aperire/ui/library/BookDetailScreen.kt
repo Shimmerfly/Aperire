@@ -113,8 +113,12 @@ import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchorRegistry
 import com.dollchestra.aperire.ui.components.book.BookImagePreview
 import com.dollchestra.aperire.ui.components.book.BookImageViewer
+import com.dollchestra.aperire.ui.components.book.rememberBookThemeSeed
+import com.dollchestra.aperire.ui.components.book.resolveBookThemeSeed
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.theme.AdaptiveBreakpoints
+import com.dollchestra.aperire.ui.designsystem.theme.AperireColorSchemeOverride
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
 import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireConfirmDialog
 import com.dollchestra.aperire.ui.reader.engine.ReaderEngineWarmup
@@ -202,7 +206,6 @@ fun BookDetailScreen(
         onPeekBackdropBitmap = viewModel::peekBackdropBitmap,
         onResolveBackdropBitmap = viewModel::loadBackdropBitmap,
         onSearchRemoteCovers = viewModel::searchRemoteCovers,
-        onLoadRemotePreviewBytes = viewModel::fetchRemoteCoverPreviewBytes,
         onApplyCoverFromUri = viewModel::applyCoverFromUri,
         onApplyCoverFromBytes = viewModel::applyCoverFromBytes,
         onApplyCoverFromRemoteCandidate = viewModel::applyCoverFromRemoteCandidate,
@@ -308,7 +311,6 @@ fun BookDetailContent(
     onPeekBackdropBitmap: ((bookId: Long) -> ImageBitmap?)? = null,
     onResolveBackdropBitmap: (suspend (bookId: Long) -> ImageBitmap?)? = null,
     onSearchRemoteCovers: (suspend (query: String, source: CoverSearchSource) -> Result<List<RemoteCoverCandidate>>)? = null,
-    onLoadRemotePreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)? = null,
     onApplyCoverFromUri: (suspend (Uri) -> Result<Book>)? = null,
     onApplyCoverFromBytes: (suspend (ByteArray) -> Result<Book>)? = null,
     onApplyCoverFromRemoteCandidate: (suspend (RemoteCoverCandidate) -> Result<Book>)? = null,
@@ -383,112 +385,7 @@ fun BookDetailContent(
         }
     }
 
-    if (showResetDialog) {
-        AperireConfirmDialog(
-            title = stringResource(R.string.book_detail_reset_confirm_title),
-            message = stringResource(R.string.book_detail_reset_confirm_msg),
-            isDestructive = true,
-            confirmText = stringResource(DesignSystemR.string.action_confirm),
-            onConfirm = {
-                onAction(BookDetailAction.ResetProgress)
-                showResetDialog = false
-            },
-            onDismiss = { showResetDialog = false }
-        )
-    }
-
-    val readyState = uiState.loadState as? BookDetailLoadState.Ready
-    if (showRemoveDialog && readyState != null) {
-        BookDetailRemoveDialog(
-            book = readyState.book,
-            onConfirm = {
-                showRemoveDialog = false
-                onAction(BookDetailAction.RemoveFromShelf)
-            },
-            onDismiss = { showRemoveDialog = false }
-        )
-    }
-    if (showPurgeDialog && readyState != null) {
-        AperireConfirmDialog(
-            title = stringResource(R.string.book_purge_confirm_title),
-            message = stringResource(R.string.book_purge_confirm_msg, readyState.book.title),
-            isDestructive = true,
-            confirmText = stringResource(R.string.book_purge_record_action),
-            onConfirm = {
-                showPurgeDialog = false
-                onAction(BookDetailAction.PurgeBook)
-            },
-            onDismiss = { showPurgeDialog = false }
-        )
-    }
-    if (showUploadToCloudSheet && readyState != null) {
-        CloudUploadDestinationSheet(
-            books = listOf(readyState.book),
-            onDismissRequest = { showUploadToCloudSheet = false },
-            onEnqueued = { count ->
-                if (count > 0) {
-                    snackbarScope.launch {
-                        val res = snackbarHostState.showSnackbar(
-                            message = currentSnackbarResources.getQuantityString(
-                                R.plurals.cloud_upload_enqueued_snackbar,
-                                count,
-                                count
-                            ),
-                            actionLabel = currentSnackbarResources.getString(R.string.cloud_upload_snackbar_view),
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Short
-                        )
-                        if (res == SnackbarResult.ActionPerformed) {
-                            onOpenTransfers()
-                        }
-                    }
-                }
-            },
-            onOpenAccounts = onOpenAccounts
-        )
-    }
-    if (showCategoryDialog && readyState != null) {
-        CategoryAssignmentDialog(
-            allCategories = readyState.allCategories,
-            assignedCategories = readyState.bookCategories,
-            onDismissRequest = { showCategoryDialog = false },
-            onCreateCategory = {
-                showCategoryDialog = false
-                showCreateCategorySheet = true
-            },
-            onConfirm = { selectedIds ->
-                onAction(BookDetailAction.SetCategories(selectedIds))
-                showCategoryDialog = false
-            }
-        )
-    }
-
-    if (showCreateCategorySheet && readyState != null) {
-        val resolvedAllBooks = allBooksFlow?.collectAsState()?.value ?: allBooks
-        val resolvedProgressMap = allReadingProgressFlow?.collectAsState()?.value ?: allReadingProgressMap
-        val existingNames = remember(readyState.allCategories) {
-            readyState.allCategories.map { it.name }.toSet()
-        }
-        CategoryEditorSheet(
-            books = resolvedAllBooks,
-            existingCategoryNames = existingNames,
-            readingProgressMap = resolvedProgressMap,
-            onDismissRequest = {
-                showCreateCategorySheet = false
-                showCategoryDialog = true
-            },
-            onConfirm = { result ->
-                onAction(
-                    BookDetailAction.CreateAndAssignCategory(
-                        name = result.name,
-                        autoRule = result.autoRule
-                    )
-                )
-                showCreateCategorySheet = false
-                showCategoryDialog = true
-            }
-        )
-    }
+    val bookDynamicColorEnabled = LocalAppearanceSettings.current.bookDynamicColor
 
     when (val loadState = uiState.loadState) {
         is BookDetailLoadState.Loading -> {
@@ -573,6 +470,10 @@ fun BookDetailContent(
                     }
                 }
             }
+            val bookThemeSeed = rememberBookThemeSeed(
+                book = displayBook,
+                enabled = bookDynamicColorEnabled,
+            )
             val scrubPageChannel = remember(seriesIds) { Channel<Float>(Channel.CONFLATED) }
             val latestCommittedBookId by rememberUpdatedState(book.id)
             val latestOnAction by rememberUpdatedState(onAction)
@@ -623,6 +524,7 @@ fun BookDetailContent(
                     snapshotFlow { isEnteringTransitionProvider() }.first { !it }
                     val idx = seriesIds.indexOf(displayBook.id)
                     if (idx >= 0) {
+                        val seriesBooksById = effectiveSeriesBooks.associateBy { it.id }
                         val neighbors = listOfNotNull(
                             seriesIds.getOrNull(idx - 1),
                             seriesIds.getOrNull(idx + 1),
@@ -632,6 +534,15 @@ fun BookDetailContent(
                         neighbors.forEach { neighborId ->
                             launch {
                                 val _ = latestResolveBackdrop?.invoke(neighborId)
+                            }
+                            if (bookDynamicColorEnabled) {
+                                seriesBooksById[neighborId]
+                                    ?.takeIf { it.validCoverColorProfile() == null }
+                                    ?.let { neighborBook ->
+                                        launch {
+                                            resolveBookThemeSeed(contentContext, neighborBook)
+                                        }
+                                    }
                             }
                         }
                     }
@@ -883,7 +794,113 @@ fun BookDetailContent(
                 }
             }
 
-            Scaffold(
+            AperireColorSchemeOverride(bookThemeSeed = bookThemeSeed) {
+                if (showResetDialog) {
+                    AperireConfirmDialog(
+                        title = stringResource(R.string.book_detail_reset_confirm_title),
+                        message = stringResource(R.string.book_detail_reset_confirm_msg),
+                        isDestructive = true,
+                        confirmText = stringResource(DesignSystemR.string.action_confirm),
+                        onConfirm = {
+                            onAction(BookDetailAction.ResetProgress)
+                            showResetDialog = false
+                        },
+                        onDismiss = { showResetDialog = false }
+                    )
+                }
+
+                if (showRemoveDialog) {
+                    BookDetailRemoveDialog(
+                        book = book,
+                        onConfirm = {
+                            showRemoveDialog = false
+                            onAction(BookDetailAction.RemoveFromShelf)
+                        },
+                        onDismiss = { showRemoveDialog = false }
+                    )
+                }
+                if (showPurgeDialog) {
+                    AperireConfirmDialog(
+                        title = stringResource(R.string.book_purge_confirm_title),
+                        message = stringResource(R.string.book_purge_confirm_msg, book.title),
+                        isDestructive = true,
+                        confirmText = stringResource(R.string.book_purge_record_action),
+                        onConfirm = {
+                            showPurgeDialog = false
+                            onAction(BookDetailAction.PurgeBook)
+                        },
+                        onDismiss = { showPurgeDialog = false }
+                    )
+                }
+                if (showUploadToCloudSheet) {
+                    CloudUploadDestinationSheet(
+                        books = listOf(book),
+                        onDismissRequest = { showUploadToCloudSheet = false },
+                        onEnqueued = { count ->
+                            if (count > 0) {
+                                snackbarScope.launch {
+                                    val res = snackbarHostState.showSnackbar(
+                                        message = currentSnackbarResources.getQuantityString(
+                                            R.plurals.cloud_upload_enqueued_snackbar,
+                                            count,
+                                            count
+                                        ),
+                                        actionLabel = currentSnackbarResources.getString(R.string.cloud_upload_snackbar_view),
+                                        withDismissAction = true,
+                                        duration = SnackbarDuration.Short
+                                    )
+                                    if (res == SnackbarResult.ActionPerformed) {
+                                        onOpenTransfers()
+                                    }
+                                }
+                            }
+                        },
+                        onOpenAccounts = onOpenAccounts
+                    )
+                }
+                if (showCategoryDialog) {
+                    CategoryAssignmentDialog(
+                        allCategories = loadState.allCategories,
+                        assignedCategories = loadState.bookCategories,
+                        onDismissRequest = { showCategoryDialog = false },
+                        onCreateCategory = {
+                            showCategoryDialog = false
+                            showCreateCategorySheet = true
+                        },
+                        onConfirm = { selectedIds ->
+                            onAction(BookDetailAction.SetCategories(selectedIds))
+                            showCategoryDialog = false
+                        }
+                    )
+                }
+                if (showCreateCategorySheet) {
+                    val resolvedAllBooks = allBooksFlow?.collectAsState()?.value ?: allBooks
+                    val resolvedProgressMap = allReadingProgressFlow?.collectAsState()?.value ?: allReadingProgressMap
+                    val existingNames = remember(loadState.allCategories) {
+                        loadState.allCategories.map { it.name }.toSet()
+                    }
+                    CategoryEditorSheet(
+                        books = resolvedAllBooks,
+                        existingCategoryNames = existingNames,
+                        readingProgressMap = resolvedProgressMap,
+                        onDismissRequest = {
+                            showCreateCategorySheet = false
+                            showCategoryDialog = true
+                        },
+                        onConfirm = { result ->
+                            onAction(
+                                BookDetailAction.CreateAndAssignCategory(
+                                    name = result.name,
+                                    autoRule = result.autoRule
+                                )
+                            )
+                            showCreateCategorySheet = false
+                            showCategoryDialog = true
+                        }
+                    )
+                }
+
+                Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.navigationBars,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -1491,7 +1508,6 @@ fun BookDetailContent(
                                 null
                             },
                             onSearchRemoteCovers = if (allowArchiveActions) onSearchRemoteCovers else null,
-                            onLoadRemotePreviewBytes = if (allowArchiveActions) onLoadRemotePreviewBytes else null,
                             onApplyCoverFromUri = if (allowArchiveActions) onApplyCoverFromUri else null,
                             onApplyCoverFromBytes = if (allowArchiveActions) onApplyCoverFromBytes else null,
                             onApplyCoverFromRemoteCandidate = if (allowArchiveActions) onApplyCoverFromRemoteCandidate else null,
@@ -1501,6 +1517,7 @@ fun BookDetailContent(
                         )
                     }
                 }
+            }
             }
         }
     }

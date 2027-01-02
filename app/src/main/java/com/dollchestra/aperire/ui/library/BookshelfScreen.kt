@@ -79,7 +79,6 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.BookshelfDisplayItem
 import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
@@ -191,7 +190,6 @@ sealed interface BookshelfAction {
     ) : BookshelfAction
     data class DeleteBooks(val bookIds: Set<Long>) : BookshelfAction
     data class SetViewMode(val viewMode: BookshelfViewMode) : BookshelfAction
-    data class SetRoamArrangement(val arrangement: BookshelfRoamArrangement) : BookshelfAction
     data class SetGroupBy(val groupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupBy(val subGroupBy: BookshelfGroupBy) : BookshelfAction
     data class SetSubGroupStyle(val style: BookshelfSubGroupStyle) : BookshelfAction
@@ -790,7 +788,6 @@ fun BookshelfScreen(
                     }
                 }
                 is BookshelfAction.SetViewMode -> viewModel.setViewMode(action.viewMode)
-                is BookshelfAction.SetRoamArrangement -> viewModel.setRoamArrangement(action.arrangement)
                 is BookshelfAction.SetGroupBy -> viewModel.setGroupBy(action.groupBy)
                 is BookshelfAction.SetSubGroupBy -> viewModel.setSubGroupBy(action.subGroupBy)
                 is BookshelfAction.SetSubGroupStyle -> viewModel.setSubGroupStyle(action.style)
@@ -961,7 +958,7 @@ fun BookshelfContent(
     val activeModal = selection.activeModal
 
     val activeMergeScope = when {
-        currentPrimaryGroup == null -> settings.groupBy.toAliasScope()
+        currentPrimaryGroup == null -> settings.effectiveGroupBy.toAliasScope()
         currentSecondaryGroup == null &&
             settings.effectiveSubGroupBy != BookshelfGroupBy.None &&
             settings.subGroupStyle == BookshelfSubGroupStyle.Folder -> settings.effectiveSubGroupBy.toAliasScope()
@@ -1166,7 +1163,7 @@ fun BookshelfContent(
                 },
                 onRoamShuffle = {
                     focusManager.clearFocus()
-                    if (settings.sortOrder == BookshelfSortOrder.Random) {
+                    if (settings.effectiveSortOrder == BookshelfSortOrder.Random) {
                         onAction(BookshelfAction.ReshuffleRandom)
                     } else {
                         onAction(BookshelfAction.SetSortOrder(BookshelfSortOrder.Random))
@@ -1734,8 +1731,8 @@ fun BookshelfContent(
                                         val primaryFastScrollMode = remember(
                                             primaryGroupToRender.type,
                                             primaryItemsToRender,
-                                            settings.sortBy,
-                                            settings.sortOrder,
+                                            settings.effectiveSortBy,
+                                            settings.effectiveSortOrder,
                                             settings.effectiveSubGroupBy,
                                             settings.subGroupStyle,
                                         ) {
@@ -1745,11 +1742,11 @@ fun BookshelfContent(
                                                 }
                                             if (isFlatSeriesList) {
                                                 BookshelfFastScrollMode.SeriesVolume
-                                            } else if (settings.sortOrder == BookshelfSortOrder.Random) {
+                                            } else if (settings.effectiveSortOrder == BookshelfSortOrder.Random) {
                                                 BookshelfFastScrollMode.SearchRelevance
                                             } else {
                                                 BookshelfFastScrollMode.Sorted(
-                                                    sortBy = settings.sortBy,
+                                                    sortBy = settings.effectiveSortBy,
                                                     groupBy = if (settings.subGroupStyle == BookshelfSubGroupStyle.Folder) {
                                                         settings.effectiveSubGroupBy
                                                     } else {
@@ -1800,15 +1797,15 @@ fun BookshelfContent(
                                                 }
                                                 val secondaryFastScrollMode = remember(
                                                     secondaryGroupToRender.type,
-                                                    settings.sortBy,
-                                                    settings.sortOrder,
+                                                    settings.effectiveSortBy,
+                                                    settings.effectiveSortOrder,
                                                 ) {
                                                     if (secondaryGroupToRender.type == BookshelfGroupBy.Series) {
                                                         BookshelfFastScrollMode.SeriesVolume
-                                                    } else if (settings.sortOrder == BookshelfSortOrder.Random) {
+                                                    } else if (settings.effectiveSortOrder == BookshelfSortOrder.Random) {
                                                         BookshelfFastScrollMode.SearchRelevance
                                                     } else {
-                                                        BookshelfFastScrollMode.Sorted(sortBy = settings.sortBy)
+                                                        BookshelfFastScrollMode.Sorted(sortBy = settings.effectiveSortBy)
                                                     }
                                                 }
                                                 BookshelfGroupDetailLayer(
@@ -2062,18 +2059,14 @@ fun BookshelfContent(
             }
             ViewOptionsBottomSheet(
                 viewMode = settings.viewMode,
-                roamArrangement = settings.roamArrangement,
-                groupBy = settings.groupBy,
+                groupBy = settings.effectiveGroupBy,
                 subGroupBy = settings.effectiveSubGroupBy,
                 subGroupStyle = settings.subGroupStyle,
-                sortBy = settings.sortBy,
-                sortOrder = settings.sortOrder,
+                sortBy = settings.effectiveSortBy,
+                sortOrder = settings.effectiveSortOrder,
                 rememberCategoryView = settings.rememberCategoryView,
                 currentCategoryLabel = currentCategoryLabel,
                 onViewModeChange = { newMode -> onAction(BookshelfAction.SetViewMode(newMode)) },
-                onRoamArrangementChange = { arrangement ->
-                    onAction(BookshelfAction.SetRoamArrangement(arrangement))
-                },
                 onGroupByChange = { newGroupBy -> onAction(BookshelfAction.SetGroupBy(newGroupBy)) },
                 onSubGroupByChange = { newSubGroupBy -> onAction(BookshelfAction.SetSubGroupBy(newSubGroupBy)) },
                 onSubGroupStyleChange = { newStyle -> onAction(BookshelfAction.SetSubGroupStyle(newStyle)) },

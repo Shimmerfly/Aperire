@@ -49,6 +49,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -451,7 +452,8 @@ class SyncCoordinatorRestoreTest {
                     readCharOffset = 900,
                     readChapterProgress = 1f,
                     readProgressPercent = 1f,
-                    updatedAt = 6_000L
+                    updatedAt = 6_000L,
+                    completedAt = 5_800L
                 )
             )
         )
@@ -588,6 +590,9 @@ class SyncCoordinatorRestoreTest {
         assertEquals(0.25f, progressA.resumeProgressPercent, 0.001f)
         assertEquals(18, progressA.readChapterIndex)
         assertEquals(0.85f, progressA.readProgressPercent, 0.001f)
+        assertNull(progressA.completedAt)
+        val progressB = requireNotNull(bookRepository.getProgress(restoredArchived.id))
+        assertEquals(5_800L, progressB.completedAt)
 
         // Reading history & chapter titles preserved
         val sessionsByBook = bookRepository.getAllReadingSessions().groupBy { it.bookId }

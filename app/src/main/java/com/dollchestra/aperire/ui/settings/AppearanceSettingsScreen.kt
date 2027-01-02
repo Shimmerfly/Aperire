@@ -116,6 +116,7 @@ sealed interface AppearanceAction {
     data class SelectTertiarySeedColor(val hex: String?) : AppearanceAction
     data class SelectDarkMode(val mode: DarkModePreference) : AppearanceAction
     data class ToggleAmoledDark(val enabled: Boolean) : AppearanceAction
+    data class ToggleBookDynamicColor(val enabled: Boolean) : AppearanceAction
     data class ToggleHapticFeedback(val enabled: Boolean) : AppearanceAction
     data class TogglePredictiveBack(val enabled: Boolean) : AppearanceAction
     data class SelectPaletteStyle(val style: PaletteStylePreference) : AppearanceAction
@@ -180,6 +181,7 @@ fun AppearanceSettingsScreen(
                         viewModel.setAmoledDark(action.enabled)
                     }
                 }
+                is AppearanceAction.ToggleBookDynamicColor -> viewModel.setBookDynamicColor(action.enabled)
                 is AppearanceAction.SelectPaletteStyle -> viewModel.setPaletteStyle(action.style)
                 is AppearanceAction.SelectSpecVersion -> viewModel.setSpecVersion(action.spec)
                 is AppearanceAction.SelectContrastLevel -> viewModel.setContrastLevel(action.level)
@@ -321,6 +323,14 @@ fun AppearanceSettingsContent(
                         subtitle = stringResource(R.string.appearance_amoled_black_desc),
                         checked = normalizedSettings.amoledDark,
                         onCheckedChange = { onAction(AppearanceAction.ToggleAmoledDark(it)) },
+                    )
+                }
+                item(key = "book_dynamic_color") {
+                    AperireSwitchItem(
+                        title = stringResource(R.string.appearance_book_dynamic_color),
+                        subtitle = stringResource(R.string.appearance_book_dynamic_color_desc),
+                        checked = normalizedSettings.bookDynamicColor,
+                        onCheckedChange = { onAction(AppearanceAction.ToggleBookDynamicColor(it)) },
                     )
                 }
                 item(key = "appLanguage") {

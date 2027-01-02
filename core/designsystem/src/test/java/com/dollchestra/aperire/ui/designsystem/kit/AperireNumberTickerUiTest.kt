@@ -1,8 +1,14 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -12,21 +18,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
@@ -47,9 +54,6 @@ class AperireNumberTickerUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
-
-    private fun leafMatcher(text: String): SemanticsMatcher =
-        hasText(text) and SemanticsMatcher("isNotClearingSemantics") { !it.config.isClearingSemantics }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -421,8 +425,8 @@ class AperireNumberTickerUiTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun differentNumberAndUnitStyles_alignsUnitToNumberBaseline() {
-        val density = composeRule.density
         composeRule.setContent {
             AperireTheme {
                 val numberStyle = MaterialTheme.typography.displayLarge.copy(
@@ -438,35 +442,113 @@ class AperireNumberTickerUiTest {
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
-                Column {
-                    AperireTickerText(
-                        text = "45m",
-                        numericAnchor = 45.0,
-                        style = unitStyle,
-                        numberStyle = numberStyle,
-                    )
-                    Text(
-                        text = "45s",
-                        style = unitStyle,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                AperireTickerText(
+                    text = "45m",
+                    numericAnchor = 45.0,
+                    style = unitStyle,
+                    numberStyle = numberStyle,
+                    modifier = Modifier.testTag("mixed_baseline"),
+                )
             }
         }
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("45m").assertIsDisplayed()
 
-        val baselineRowBounds = composeRule.onNodeWithText("45m").getUnclippedBoundsInRoot()
-        val baselineUnitBounds = composeRule
-            .onNode(leafMatcher("m"), useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-
-        val unitTopOffsetPx = baselineUnitBounds.top.value * density.density - baselineRowBounds.top.value * density.density
-        val unitBottomGapPx = baselineRowBounds.bottom.value * density.density - baselineUnitBounds.bottom.value * density.density
+        val bitmap = composeRule.onNodeWithTag("mixed_baseline").captureToImage().asAndroidBitmap()
+        // 取右侧 22% 区域（单位 "m"）与左侧 65% 区域（数字 "45"）对比垂直墨迹底边，确认共享基线而非垂直居中。
+        val numberBounds = inkVerticalBoundsInXRange(bitmap, 0, (bitmap.width * 0.65f).roundToInt())
+        val unitBounds = inkVerticalBoundsInXRange(bitmap, (bitmap.width * 0.78f).roundToInt(), bitmap.width)
+        val (numTop, numBottom) = requireNotNull(numberBounds)
+        val (unitTop, unitBottom) = requireNotNull(unitBounds)
         assertTrue(
-            "Expected 18sp unit baseline near bottom of 52sp line box: offset=$unitTopOffsetPx, bottomGap=$unitBottomGapPx",
-            unitTopOffsetPx > unitBottomGapPx * 2,
+            "Expected unit bottom ($unitBottom) to align with number bottom ($numBottom) within 3px",
+            abs(unitBottom - numBottom) <= 3,
+        )
+        assertTrue(
+            "Expected 18sp unit top ($unitTop) to sit well below 52sp number top ($numTop)",
+            unitTop - numTop > (numBottom - numTop) / 3,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun horizontalArrangements_renderVisibleInkAtExpectedHorizontalPosition() {
+        composeRule.setContent {
+            AperireTheme {
+                Column {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .testTag("center_pill")
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 10.dp),
+                    ) {
+                        AperireTickerText(
+                            text = "18.5 sp",
+                            numericAnchor = 18.5,
+                            tabularFigures = true,
+                            motion = AperireTickerMotion.Snappy,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            horizontalArrangement = Arrangement.Center,
+                        )
+                    }
+                    AperireTickerText(
+                        text = "Selected 3",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        horizontalArrangement = Arrangement.Start,
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("start_wide"),
+                    )
+                    AperireTickerText(
+                        text = "18.5 sp",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        horizontalArrangement = Arrangement.End,
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("end_wide"),
+                    )
+                    AperireTickerText(
+                        text = "",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.testTag("empty_ticker"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val pillBitmap = composeRule.onNodeWithTag("center_pill").captureToImage().asAndroidBitmap()
+        val (pillLeft, pillRight) = requireNotNull(inkHorizontalBounds(pillBitmap)) {
+            "Expected Arrangement.Center pill to render visible ink inside bounds"
+        }
+        val pillCenter = pillBitmap.width / 2f
+        val inkCenter = (pillLeft + pillRight) / 2f
+        assertTrue(
+            "Expected pill ink centered near $pillCenter, got $inkCenter (bounds=$pillLeft..$pillRight, w=${pillBitmap.width})",
+            abs(inkCenter - pillCenter) <= 6f,
+        )
+
+        val startBitmap = composeRule.onNodeWithTag("start_wide").captureToImage().asAndroidBitmap()
+        val (startLeft, startRight) = requireNotNull(inkHorizontalBounds(startBitmap))
+        assertTrue(
+            "Expected Arrangement.Start text near left edge, got $startLeft..$startRight in width ${startBitmap.width}",
+            startLeft < startBitmap.width / 8 && startRight < startBitmap.width * 0.7f,
+        )
+
+        val endBitmap = composeRule.onNodeWithTag("end_wide").captureToImage().asAndroidBitmap()
+        val (endLeft, endRight) = requireNotNull(inkHorizontalBounds(endBitmap))
+        assertTrue(
+            "Expected Arrangement.End text near right edge, got $endLeft..$endRight in width ${endBitmap.width}",
+            endRight > endBitmap.width * 7 / 8 && endLeft > endBitmap.width * 0.3f,
         )
     }
 
@@ -504,6 +586,48 @@ class AperireNumberTickerUiTest {
             "Expected ticker width (${tickerBox.size.width}) within 1px of native Text width (${nativeBox.size.width})",
             abs(tickerBox.size.width - nativeBox.size.width) <= 1,
         )
+    }
+
+    private fun inkHorizontalBounds(bitmap: android.graphics.Bitmap): Pair<Int, Int>? {
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val bg = pixels[0] and 0xFFFFFF
+        var minX = w
+        var maxX = -1
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if ((pixels[y * w + x] and 0xFFFFFF) != bg) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                }
+            }
+        }
+        return if (maxX >= minX) minX to maxX else null
+    }
+
+    private fun inkVerticalBoundsInXRange(
+        bitmap: android.graphics.Bitmap,
+        startX: Int,
+        endX: Int,
+    ): Pair<Int, Int>? {
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val bg = pixels[0] and 0xFFFFFF
+        var minY = h
+        var maxY = -1
+        for (y in 0 until h) {
+            for (x in startX.coerceAtLeast(0) until endX.coerceAtMost(w)) {
+                if ((pixels[y * w + x] and 0xFFFFFF) != bg) {
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        return if (maxY >= minY) minY to maxY else null
     }
 
     private fun rowInkCounts(bitmap: android.graphics.Bitmap): IntArray {

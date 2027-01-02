@@ -18,6 +18,8 @@ import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfGridProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfSettings
+import com.dollchestra.aperire.domain.library.BookshelfSortBy
+import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.GroupAliasRule
 import com.dollchestra.aperire.domain.library.GroupAliasScope
@@ -568,5 +570,66 @@ class PreferenceStoresTest {
         assertTrue(InteractionSettingsStore.isHapticFeedbackEnabledSync())
         assertTrue(InteractionSettingsStore(context).hapticFeedbackEnabled.first())
         assertTrue(InteractionSettingsStore(context).predictiveBackEnabled.first())
+    }
+
+    @Test
+    fun bookshelfSettingsStore_roamOverridesIsolateFromGridAndMigrateLegacyArrangement() = runBlocking {
+        val store = BookshelfSettingsStore(context)
+        store.resetToDefaults()
+
+        store.updateGroupBy(BookshelfGroupBy.Author)
+        store.updateSortBy(BookshelfSortBy.Title)
+        store.updateSortOrder(BookshelfSortOrder.Ascending)
+        store.updateViewMode(BookshelfViewMode.Roam)
+
+        val inheritedRoam = store.settingsFlow.first()
+        assertEquals(BookshelfGroupBy.Author, inheritedRoam.effectiveGroupBy)
+        assertEquals(BookshelfSortBy.Title, inheritedRoam.effectiveSortBy)
+        assertEquals(BookshelfSortOrder.Ascending, inheritedRoam.effectiveSortOrder)
+        assertNull(inheritedRoam.roamGroupBy)
+
+        // Editing in Roam sets roam overrides without overwriting Grid/List base values.
+        store.updateGroupBy(BookshelfGroupBy.CoverHue)
+        store.updateSortOrder(BookshelfSortOrder.Random)
+        val afterRoamEdit = store.settingsFlow.first()
+        assertEquals(BookshelfGroupBy.CoverHue, afterRoamEdit.effectiveGroupBy)
+        assertEquals(BookshelfSortOrder.Random, afterRoamEdit.effectiveSortOrder)
+        assertEquals(BookshelfSortBy.Title, afterRoamEdit.effectiveSortBy)
+        assertEquals(BookshelfGroupBy.Author, afterRoamEdit.groupBy)
+        assertEquals(BookshelfSortOrder.Ascending, afterRoamEdit.sortOrder)
+
+        // Editing sortBy in Grid updates un-overridden Roam sortBy while keeping CoverHue & Random isolated.
+        store.updateViewMode(BookshelfViewMode.Grid)
+        store.updateSortBy(BookshelfSortBy.FileSize)
+        store.updateViewMode(BookshelfViewMode.Roam)
+        val reloaded = BookshelfSettingsStore(context).settingsFlow.first()
+        assertEquals(BookshelfGroupBy.CoverHue, reloaded.effectiveGroupBy)
+        assertEquals(BookshelfSortOrder.Random, reloaded.effectiveSortOrder)
+        assertEquals(BookshelfSortBy.FileSize, reloaded.effectiveSortBy)
+
+        // Legacy roam_arrangement=CoverHue in DataStore and category_view_configs JSON migrates cleanly.
+        val legacyArrangementKey = stringPreferencesKey("roam_arrangement")
+        val categoryConfigsKey = stringPreferencesKey("category_view_configs")
+        context.bookshelfDataStore.edit { prefs ->
+            prefs.clear()
+            prefs[stringPreferencesKey("view_mode")] = BookshelfViewMode.Roam.name
+            prefs[legacyArrangementKey] = "CoverHue"
+            prefs[categoryConfigsKey] =
+                """{"custom:5":{"viewMode":"Roam","roamArrangement":"CoverHue","groupBy":"None"}}"""
+        }
+
+        val migratedStore = BookshelfSettingsStore(context)
+        val migrated = migratedStore.settingsFlow.first()
+        assertEquals(BookshelfGroupBy.CoverHue, migrated.roamGroupBy)
+        assertEquals(BookshelfGroupBy.CoverHue, migrated.effectiveGroupBy)
+        assertEquals(
+            BookshelfGroupBy.CoverHue,
+            migrated.categoryViewConfigs["custom:5"]?.roamGroupBy,
+        )
+
+        migratedStore.updateSortOrder(BookshelfSortOrder.Ascending)
+        val rawPrefsAfterWrite = context.bookshelfDataStore.data.first()
+        assertNull(rawPrefsAfterWrite[legacyArrangementKey])
+        assertEquals(BookshelfGroupBy.CoverHue.name, rawPrefsAfterWrite[stringPreferencesKey("roam_group_by")])
     }
 }

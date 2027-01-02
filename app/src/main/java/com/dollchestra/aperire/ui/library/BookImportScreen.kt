@@ -22,10 +22,8 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,12 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -123,6 +116,10 @@ import com.dollchestra.aperire.ui.components.cloud.displayLabelRes
 import com.dollchestra.aperire.ui.components.currentJavaLocale
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckableMenuItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxMark
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItemShapes
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
@@ -138,10 +135,11 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireTickerText
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
+import com.dollchestra.aperire.ui.designsystem.kit.aperireListShapes
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
-import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedVerticalCornersShape
+import com.dollchestra.aperire.ui.designsystem.kit.rememberAnimatedListItemShapes
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLazyListFastScrollState
-import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -152,17 +150,11 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private val SECTION_GROUP_GAP = 8.dp
-private val IMPORT_SEGMENT_OUTER_CORNER = 16.dp
-private val IMPORT_SEGMENT_INNER_CORNER = 4.dp
-private val IMPORT_ROW_MIN_HEIGHT = 56.dp
 private val IMPORT_LEADING_SLOT_SIZE = 24.dp
-private val IMPORT_CHECKBOX_SIZE = 18.dp
-private val IMPORT_CHECKBOX_CORNER = 2.dp
-private val IMPORT_CHECKBOX_STROKE = 2.dp
+private val IMPORT_LIST_ROW_HEIGHT = 64.dp
 private val CANDIDATE_PROGRESS_RING_SIZE = 22.dp
 private val CANDIDATE_PROGRESS_STROKE = 2.2.dp
 private const val STAGE_FADE_OUT_MS = 110
-private const val DISABLED_CHECKBOX_ALPHA = 0.38f
 private val ImportSourceMenuMaxHeight = 260.dp
 private val CategorySelectionMenuMaxHeight = 240.dp
 private val BUILTIN_DRIVE_ROOT_LABELS = setOf(
@@ -1055,7 +1047,7 @@ private fun ImportCandidateList(
                             book = row.book,
                             transferProgress = liveTransferProgress,
                             isChecked = row.book.uriString in selectedUris,
-                            shape = listItemShape(
+                            shapes = aperireListShapes(
                                 index = row.shapeIndex,
                                 count = row.shapeCount,
                             ),
@@ -1288,7 +1280,6 @@ private fun WorkspaceLoadingIndicator(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImportFolderHeaderItem(
     headerDisplay: ImportFolderHeaderDisplay,
@@ -1316,96 +1307,96 @@ private fun ImportFolderHeaderItem(
     val canToggle = selectableCount > 0
     val toggleFolder = { onToggleAll(toggleState != ToggleableState.On) }
     val subtitleText = headerDisplay.parentPath ?: serviceLabel
-    val headerShape = rememberAnimatedVerticalCornersShape(
-        topCorner = if (isGroupTop) IMPORT_SEGMENT_OUTER_CORNER else IMPORT_SEGMENT_INNER_CORNER,
-        bottomCorner = if (isGroupBottom) IMPORT_SEGMENT_OUTER_CORNER else IMPORT_SEGMENT_INNER_CORNER,
+    val headerShapes = rememberAnimatedListItemShapes(
+        isTop = isGroupTop,
+        isBottom = isGroupBottom,
         labelPrefix = "import_folder_header",
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(headerShape)
-            .background(containerColor)
-            .combinedClickable(
-                onClick = onToggleExpand,
-                onLongClick = if (canToggle) toggleFolder else null,
-            )
-            .heightIn(min = IMPORT_ROW_MIN_HEIGHT)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(IMPORT_LEADING_SLOT_SIZE)
-                .clickable(
+    AperireListItem(
+        onClick = onToggleExpand,
+        onLongClick = if (canToggle) toggleFolder else null,
+        shapes = headerShapes,
+        colors = aperireListColors(containerColor = containerColor),
+        leadingContent = {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(IMPORT_LEADING_SLOT_SIZE)
+                    .clickable(
+                        enabled = canToggle,
+                        role = Role.Checkbox,
+                        onClick = {
+                            haptics.toggle(toggleState != ToggleableState.On)
+                            toggleFolder()
+                        },
+                    ),
+            ) {
+                AperireCheckboxMark(
+                    state = toggleState,
                     enabled = canToggle,
-                    role = Role.Checkbox,
-                    onClick = toggleFolder,
                 )
-        ) {
-            ImportTriStateCheckboxMark(
-                state = toggleState,
-                enabled = canToggle,
-            )
-        }
+            }
+        },
+        supportingContent = if (serviceType != null || subtitleText != null) {
+            {
+                ImportFolderSubtitle(
+                    serviceType = serviceType,
+                    serviceLabel = serviceLabel,
+                    subtitleText = subtitleText,
+                    describeServiceIcon = headerDisplay.parentPath != null,
+                )
+            }
+        } else {
+            null
+        },
+        trailingContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ImportFolderCountBadge(
+                    toggleState = toggleState,
+                    isAllImported = isAllImported,
+                    selectedCount = selectedCount,
+                    totalBookCount = totalBookCount,
+                )
 
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (headerDisplay.title == "/") {
+                AperireExpandChevron(
+                    expanded = isExpanded,
+                    tint = colors.outline,
+                )
+            }
+        },
+        modifier = modifier.height(IMPORT_LIST_ROW_HEIGHT),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (headerDisplay.title == "/") {
+                Text(
+                    text = "/",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.outline,
+                    maxLines = 1,
+                )
+            } else {
+                Text(
+                    text = headerDisplay.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isAllImported) colors.onSurface.copy(alpha = 0.55f) else colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (headerDisplay.showTrailingSlash) {
                     Text(
                         text = "/",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.outline,
                         maxLines = 1,
                     )
-                } else {
-                    Text(
-                        text = headerDisplay.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isAllImported) colors.onSurface.copy(alpha = 0.55f) else colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (headerDisplay.showTrailingSlash) {
-                        Text(
-                            text = "/",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.outline,
-                            maxLines = 1,
-                        )
-                    }
                 }
             }
-            if (serviceType != null || subtitleText != null) {
-                ImportFolderSubtitle(
-                    serviceType = serviceType,
-                    serviceLabel = serviceLabel,
-                    subtitleText = subtitleText,
-                    describeServiceIcon = headerDisplay.parentPath != null
-                )
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ImportFolderCountBadge(
-                toggleState = toggleState,
-                isAllImported = isAllImported,
-                selectedCount = selectedCount,
-                totalBookCount = totalBookCount
-            )
-
-            AperireExpandChevron(
-                expanded = isExpanded,
-                tint = colors.outline,
-            )
         }
     }
 }
@@ -1488,7 +1479,7 @@ private fun BookCandidateListItem(
     book: ImportCandidateBook,
     transferProgress: Float?,
     isChecked: Boolean,
-    shape: Shape,
+    shapes: AperireListItemShapes,
     containerColor: Color,
     cloudServiceLabel: String?,
     failedTransferLabel: String,
@@ -1501,47 +1492,14 @@ private fun BookCandidateListItem(
     val isFailedTransfer = !isAlreadyExists && book.transferStatus == TransferStatus.Failed
     val isLocalCandidate = book.cloudSource == null
     val colors = MaterialTheme.colorScheme
+    val itemColors = aperireListColors(
+        containerColor = containerColor,
+    ).copy(disabledContainerColor = containerColor)
 
-    val clickModifier = when {
-        isInActiveTransfer -> Modifier.clickable(onClick = onOpenTransfers)
-        book.isSelectable -> Modifier.clickable(role = Role.Checkbox) { onToggle(!isChecked) }
-        else -> Modifier
-    }
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(containerColor)
-            .then(clickModifier)
-            .heightIn(min = IMPORT_ROW_MIN_HEIGHT)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(IMPORT_LEADING_SLOT_SIZE)
-        ) {
-            if (isInActiveTransfer) {
-                CandidateTransferLeadingIndicator(
-                    status = book.transferStatus,
-                    progress = transferProgress,
-                    isLocal = isLocalCandidate
-                )
-            } else {
-                ImportTriStateCheckboxMark(
-                    state = if (book.isSelectable && isChecked) ToggleableState.On else ToggleableState.Off,
-                    enabled = book.isSelectable,
-                )
-            }
-        }
-
+    val rowContent: @Composable () -> Unit = {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 2.dp)
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = book.displayTitle,
@@ -1549,7 +1507,7 @@ private fun BookCandidateListItem(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (isAlreadyExists) colors.onSurface.copy(alpha = 0.45f) else colors.onSurface
+                color = if (isAlreadyExists) colors.onSurface.copy(alpha = 0.45f) else colors.onSurface,
             )
             BookCandidateMetadataRow(
                 book = book,
@@ -1561,15 +1519,46 @@ private fun BookCandidateListItem(
                 failedTransferLabel = failedTransferLabel,
             )
         }
+    }
 
-        if (isInActiveTransfer) {
-            Icon(
-                imageVector = AperireIcons.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.transfers_title),
-                tint = colors.outline,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+    if (isInActiveTransfer) {
+        AperireListItem(
+            onClick = onOpenTransfers,
+            shapes = shapes,
+            colors = itemColors,
+            leadingContent = {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(IMPORT_LEADING_SLOT_SIZE),
+                ) {
+                    CandidateTransferLeadingIndicator(
+                        status = book.transferStatus,
+                        progress = transferProgress,
+                        isLocal = isLocalCandidate,
+                    )
+                }
+            },
+            trailingContent = {
+                Icon(
+                    imageVector = AperireIcons.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.transfers_title),
+                    tint = colors.outline,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            modifier = modifier.height(IMPORT_LIST_ROW_HEIGHT),
+            content = rowContent,
+        )
+    } else {
+        AperireCheckboxItem(
+            checked = book.isSelectable && isChecked,
+            onCheckedChange = onToggle,
+            enabled = book.isSelectable,
+            shapes = shapes,
+            colors = itemColors,
+            modifier = modifier.height(IMPORT_LIST_ROW_HEIGHT),
+            content = rowContent,
+        )
     }
 }
 
@@ -1627,79 +1616,6 @@ private fun BookCandidateMetadataRow(
             )
         }
     }
-}
-
-/**
- * 零协程静态绘制勾选标记，避免高速拖拽回收复用时每行挂载 Material Checkbox Transition 动画。
- */
-@Composable
-private fun ImportTriStateCheckboxMark(
-    state: ToggleableState,
-    enabled: Boolean,
-) {
-    val colors = MaterialTheme.colorScheme
-    val isFilled = state != ToggleableState.Off
-    val boxColor = when {
-        !enabled -> colors.onSurface.copy(alpha = DISABLED_CHECKBOX_ALPHA)
-        isFilled -> colors.primary
-        else -> colors.onSurfaceVariant
-    }
-    val checkColor = colors.onPrimary
-
-    Spacer(
-        modifier = Modifier
-            .size(IMPORT_CHECKBOX_SIZE)
-            .drawBehind {
-                val strokePx = IMPORT_CHECKBOX_STROKE.toPx()
-                val cornerPx = IMPORT_CHECKBOX_CORNER.toPx()
-                val cornerRadius = CornerRadius(cornerPx, cornerPx)
-                if (isFilled) {
-                    drawRoundRect(
-                        color = boxColor,
-                        cornerRadius = cornerRadius,
-                    )
-                    if (state == ToggleableState.On) {
-                        val w = size.width
-                        val h = size.height
-                        val p1 = Offset(w * 0.22f, h * 0.52f)
-                        val p2 = Offset(w * 0.42f, h * 0.72f)
-                        val p3 = Offset(w * 0.78f, h * 0.30f)
-                        drawLine(
-                            color = checkColor,
-                            start = p1,
-                            end = p2,
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = checkColor,
-                            start = p2,
-                            end = p3,
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                    } else {
-                        val y = size.height * 0.5f
-                        drawLine(
-                            color = checkColor,
-                            start = Offset(size.width * 0.24f, y),
-                            end = Offset(size.width * 0.76f, y),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                } else {
-                    val halfStroke = strokePx * 0.5f
-                    drawRoundRect(
-                        color = boxColor,
-                        topLeft = Offset(halfStroke, halfStroke),
-                        size = Size(size.width - strokePx, size.height - strokePx),
-                        cornerRadius = cornerRadius,
-                        style = Stroke(width = strokePx),
-                    )
-                }
-            }
-    )
 }
 
 @Composable

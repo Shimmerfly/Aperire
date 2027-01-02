@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
-import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
 internal const val ListDisabledAlpha = 0.38f
 internal val ListOuterCorner = 16.dp
@@ -84,7 +83,7 @@ object AperireListSpacing {
 data class AperireListItemShapes(
     val shape: CornerBasedShape,
     val pressedShape: CornerBasedShape,
-    val selectedShape: CornerBasedShape = PillShape,
+    val selectedShape: CornerBasedShape = shape,
 )
 
 @Immutable
@@ -231,6 +230,23 @@ fun rememberAnimatedVerticalCornersShape(
             bottomStart = bottomSize,
             bottomEnd = bottomSize,
         )
+    }
+}
+
+@Composable
+fun rememberAnimatedListItemShapes(
+    isTop: Boolean,
+    isBottom: Boolean,
+    labelPrefix: String = "list_item",
+): AperireListItemShapes {
+    val baseShape = rememberAnimatedVerticalCornersShape(
+        topCorner = if (isTop) ListOuterCorner else ListInnerCorner,
+        bottomCorner = if (isBottom) ListOuterCorner else ListInnerCorner,
+        labelPrefix = labelPrefix,
+    )
+    val pressedShape = pressedListItemShapeForPosition(isTop = isTop, isBottom = isBottom)
+    return remember(baseShape, pressedShape) {
+        AperireListItemShapes(shape = baseShape, pressedShape = pressedShape)
     }
 }
 

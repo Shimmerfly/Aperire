@@ -98,8 +98,8 @@ import com.dollchestra.aperire.R
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.isOpeningAsCover
+import com.dollchestra.aperire.domain.library.BookshelfGroupBy
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.ReadingTimeOfDay
@@ -223,7 +223,6 @@ internal fun queryChunkVisibleSlots(
 fun BookshelfRoamCanvas(
     books: List<Book>,
     readingProgressMap: Map<Long, ReadingProgress>,
-    arrangement: BookshelfRoamArrangement,
     skeuomorphicCover: Boolean,
     roamState: BookshelfRoamState,
     isActive: Boolean,
@@ -232,6 +231,7 @@ fun BookshelfRoamCanvas(
     onBookLongClick: (Book) -> Unit,
     onDockHiddenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
     topInsetPx: Float = 0f,
     bottomInsetPx: Float = 0f,
@@ -262,13 +262,13 @@ fun BookshelfRoamCanvas(
 
     val spatialField: RoamSpatialField = precomputedSpatialField ?: remember(
         books,
-        arrangement,
+        groupBy,
         canvasMode,
         roamState.shuffleSeed,
     ) {
         createRoamSpatialField(
             books = books,
-            arrangement = arrangement,
+            groupBy = groupBy,
             seed = roamState.shuffleSeed,
             canvasMode = canvasMode,
         )
@@ -2258,7 +2258,6 @@ private fun BookshelfRoamPreviewScene(
         BookshelfRoamCanvas(
             books = sampleBooks,
             readingProgressMap = emptyMap(),
-            arrangement = BookshelfRoamArrangement.PseudoRandom,
             skeuomorphicCover = true,
             roamState = roamState,
             isActive = true,

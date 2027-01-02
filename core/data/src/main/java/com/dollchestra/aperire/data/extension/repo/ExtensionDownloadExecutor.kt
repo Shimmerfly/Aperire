@@ -894,6 +894,7 @@ private fun buildSyncedBookEntity(
         coverHash = committedCover?.first ?: existing.coverHash,
         coverUpdatedAt = if (committedCover != null) now else existing.coverUpdatedAt,
         coverProbeState = if (committedCover != null) CoverProbeState.READY else existing.coverProbeState,
+        coverColorJson = if (committedCover != null && committedCover.first != existing.coverHash) null else existing.coverColorJson,
         metadataUpdatedAt = if (edited.isNotEmpty()) existing.metadataUpdatedAt else now,
     )
 }

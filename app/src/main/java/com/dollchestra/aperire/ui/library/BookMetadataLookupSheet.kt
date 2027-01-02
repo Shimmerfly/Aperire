@@ -3,7 +3,6 @@
 package com.dollchestra.aperire.ui.library
 
 import androidx.annotation.StringRes
-import androidx.collection.LruCache
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.R
 import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
-import com.dollchestra.aperire.data.storage.BitmapScaleMode
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookMetadataDraft
 import com.dollchestra.aperire.domain.book.BookMetadataField
@@ -64,17 +61,17 @@ import com.dollchestra.aperire.domain.book.MetadataLookupHelper
 import com.dollchestra.aperire.domain.book.MetadataSearchSource
 import com.dollchestra.aperire.domain.book.RemoteMetadataCandidate
 import com.dollchestra.aperire.ui.components.book.BookCover
-import com.dollchestra.aperire.ui.components.book.DecodedRemoteImage
 import com.dollchestra.aperire.ui.components.book.REMOTE_LOOKUP_SHEET_HEIGHT_FRACTION
 import com.dollchestra.aperire.ui.components.book.RemoteLookupEmptyState
 import com.dollchestra.aperire.ui.components.book.RemoteLookupErrorState
-import com.dollchestra.aperire.ui.components.book.RemoteLookupImageBox
+import com.dollchestra.aperire.ui.components.book.RemotePreviewImage
 import com.dollchestra.aperire.ui.components.book.RemoteLookupSourceBadge
 import com.dollchestra.aperire.ui.components.book.RemoteLookupSourceSwitcher
 import com.dollchestra.aperire.ui.components.book.RemoteLookupSuggestedQueriesRow
-import com.dollchestra.aperire.ui.components.book.rememberDecodedRemoteImageState
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireAdaptiveSheetEdge
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxPosition
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
@@ -96,9 +93,6 @@ import kotlinx.coroutines.launch
 
 // region 1. 入口与会话状态
 
-private const val METADATA_THUMB_CACHE_SIZE = 48
-private const val METADATA_THUMB_REQ_W = 160
-private const val METADATA_THUMB_REQ_H = 228
 private const val EXPANDABLE_DIFF_LENGTH_THRESHOLD = 90
 private const val DIFF_COLLAPSED_LINES = 2
 private const val DIFF_DESCRIPTION_COLLAPSED_LINES = 3
@@ -132,7 +126,6 @@ internal fun BookMetadataLookupSheet(
     currentDraft: BookMetadataDraft,
     onSearchMetadata: suspend (query: String, source: MetadataSearchSource) -> Result<List<RemoteMetadataCandidate>>,
     onEnrichCandidate: suspend (RemoteMetadataCandidate) -> RemoteMetadataCandidate,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onApplyResult: (AppliedMetadataLookupResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -175,7 +168,6 @@ internal fun BookMetadataLookupSheet(
                     book = book,
                     currentDraft = currentDraft,
                     session = session,
-                    onLoadPreviewBytes = onLoadPreviewBytes,
                     onSelectCandidate = { candidate ->
                         keyboardController?.hide()
                         session.openCandidateDiff(candidate, currentDraft)
@@ -190,7 +182,6 @@ internal fun BookMetadataLookupSheet(
                     book = book,
                     currentDraft = currentDraft,
                     session = session,
-                    onLoadPreviewBytes = onLoadPreviewBytes,
                     onBackToResults = ::popToSearch,
                     onApplyResult = onApplyResult,
                     modifier = Modifier.fillMaxSize(),
@@ -227,7 +218,6 @@ private class MetadataLookupSessionState(
         private set
 
     private val resultCache = mutableStateMapOf<Pair<MetadataSearchSource, String>, List<RemoteMetadataCandidate>>()
-    val thumbCache = LruCache<String, DecodedRemoteImage>(METADATA_THUMB_CACHE_SIZE)
 
     fun prepareForOpen(currentDraft: BookMetadataDraft) {
         val nextAutoQuery = MetadataLookupHelper.buildInitialQuery(
@@ -350,7 +340,6 @@ private class MetadataLookupSessionState(
     fun dispose() {
         activeSearchJob?.cancel()
         activeEnrichJob?.cancel()
-        thumbCache.evictAll()
     }
 }
 
@@ -384,7 +373,6 @@ private fun MetadataLookupSearchPage(
     book: Book,
     currentDraft: BookMetadataDraft,
     session: MetadataLookupSessionState,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onSelectCandidate: (RemoteMetadataCandidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -466,8 +454,6 @@ private fun MetadataLookupSearchPage(
             MetadataLookupResultsBody(
                 lookupState = session.lookupState,
                 nextSource = session.nextSource(),
-                thumbCache = session.thumbCache,
-                onLoadPreviewBytes = onLoadPreviewBytes,
                 onRetry = {
                     session.triggerSearch(session.searchQuery, session.selectedSource, forceRefresh = true)
                 },
@@ -483,8 +469,6 @@ private fun MetadataLookupSearchPage(
 private fun MetadataLookupResultsBody(
     lookupState: MetadataLookupUiState,
     nextSource: MetadataSearchSource,
-    thumbCache: LruCache<String, DecodedRemoteImage>,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onRetry: () -> Unit,
     onSwitchSource: (MetadataSearchSource) -> Unit,
     onSelectCandidate: (RemoteMetadataCandidate) -> Unit,
@@ -538,9 +522,7 @@ private fun MetadataLookupResultsBody(
                             items(lookupState.items, key = { it.id }) { candidate ->
                                 MetadataCandidateSegmentedRow(
                                     candidate = candidate,
-                                    thumbCache = thumbCache,
-                                    onLoadPreviewBytes = onLoadPreviewBytes,
-                                    onClick = { onSelectCandidate(candidate) },
+                                                    onClick = { onSelectCandidate(candidate) },
                                 )
                             }
                         }
@@ -554,31 +536,21 @@ private fun MetadataLookupResultsBody(
 @Composable
 private fun MetadataCandidateSegmentedRow(
     candidate: RemoteMetadataCandidate,
-    thumbCache: LruCache<String, DecodedRemoteImage>,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onClick: () -> Unit,
 ) {
-    val thumbState = rememberDecodedRemoteImageState(
-        url = candidate.thumbnailUrl,
-        referer = candidate.coverReferer,
-        cache = thumbCache,
-        reqWidth = METADATA_THUMB_REQ_W,
-        reqHeight = METADATA_THUMB_REQ_H,
-        scaleMode = BitmapScaleMode.FILL,
-        onLoadPreviewBytes = onLoadPreviewBytes,
-    )
+
     val highlights = buildCandidateHighlightSummary(candidate)
 
     AperireListItem(
         selected = false,
         onClick = onClick,
         leadingContent = {
-            RemoteLookupImageBox(
-                loadState = thumbState,
+            RemotePreviewImage(
+                url = candidate.thumbnailUrl,
+                referer = candidate.coverReferer,
                 contentDescription = null,
                 shape = CANDIDATE_THUMB_SHAPE,
-                fallbackIcon = AperireIcons.Book,
-                fallbackIconSize = 20.dp,
+                targetSizePx = 160 to 228,
                 modifier = Modifier
                     .width(48.dp)
                     .aspectRatio(BUNKOBON_ASPECT_RATIO),
@@ -654,7 +626,6 @@ private fun MetadataLookupDiffPage(
     book: Book,
     currentDraft: BookMetadataDraft,
     session: MetadataLookupSessionState,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onBackToResults: () -> Unit,
     onApplyResult: (AppliedMetadataLookupResult) -> Unit,
     modifier: Modifier = Modifier,
@@ -698,8 +669,6 @@ private fun MetadataLookupDiffPage(
             MetadataCandidateSummaryBanner(
                 candidate = candidate,
                 isEnriching = session.isEnriching,
-                thumbCache = session.thumbCache,
-                onLoadPreviewBytes = onLoadPreviewBytes,
             )
 
             if (diffs.isEmpty() && !hasCoverOption) {
@@ -730,10 +699,7 @@ private fun MetadataLookupDiffPage(
                                 book = book,
                                 candidate = candidate,
                                 applyRemoteCover = session.applyRemoteCover,
-                                thumbCache = session.thumbCache,
-                                onLoadPreviewBytes = onLoadPreviewBytes,
-                                onToggleApplyCover = { checked ->
-                                    haptics.toggle(checked)
+                                                            onToggleApplyCover = { checked ->
                                     session.updateApplyRemoteCover(checked)
                                 },
                             )
@@ -756,10 +722,7 @@ private fun MetadataLookupDiffPage(
                                         diff = diff,
                                         checked = diff.field in session.selectedFields,
                                         isOverwrite = false,
-                                        onToggle = {
-                                            haptics.toggle(diff.field !in session.selectedFields)
-                                            session.toggleField(diff.field)
-                                        },
+                                        onToggle = { session.toggleField(diff.field) },
                                     )
                                 }
                             }
@@ -782,10 +745,7 @@ private fun MetadataLookupDiffPage(
                                         diff = diff,
                                         checked = diff.field in session.selectedFields,
                                         isOverwrite = true,
-                                        onToggle = {
-                                            haptics.toggle(diff.field !in session.selectedFields)
-                                            session.toggleField(diff.field)
-                                        },
+                                        onToggle = { session.toggleField(diff.field) },
                                     )
                                 }
                             }
@@ -898,19 +858,9 @@ private fun MetadataDiffHeader(
 private fun MetadataCandidateSummaryBanner(
     candidate: RemoteMetadataCandidate,
     isEnriching: Boolean,
-    thumbCache: LruCache<String, DecodedRemoteImage>,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     modifier: Modifier = Modifier,
 ) {
-    val thumbState = rememberDecodedRemoteImageState(
-        url = candidate.thumbnailUrl,
-        referer = candidate.coverReferer,
-        cache = thumbCache,
-        reqWidth = METADATA_THUMB_REQ_W,
-        reqHeight = METADATA_THUMB_REQ_H,
-        scaleMode = BitmapScaleMode.FILL,
-        onLoadPreviewBytes = onLoadPreviewBytes,
-    )
+
 
     Surface(
         shape = StandaloneListShape,
@@ -925,12 +875,13 @@ private fun MetadataCandidateSummaryBanner(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                RemoteLookupImageBox(
-                    loadState = thumbState,
+                RemotePreviewImage(
+                    url = candidate.thumbnailUrl,
+                    referer = candidate.coverReferer,
                     contentDescription = null,
                     shape = MINI_COVER_SHAPE,
-                    fallbackIcon = AperireIcons.Book,
                     fallbackIconSize = 16.dp,
+                    targetSizePx = 160 to 228,
                     modifier = Modifier
                         .width(36.dp)
                         .aspectRatio(BUNKOBON_ASPECT_RATIO),
@@ -987,21 +938,10 @@ private fun MetadataCoverMergeCard(
     book: Book,
     candidate: RemoteMetadataCandidate,
     applyRemoteCover: Boolean,
-    thumbCache: LruCache<String, DecodedRemoteImage>,
-    onLoadPreviewBytes: (suspend (url: String, referer: String?) -> ByteArray?)?,
     onToggleApplyCover: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val previewUrl = candidate.thumbnailUrl ?: candidate.fullCoverUrl
-    val remoteCoverState = rememberDecodedRemoteImageState(
-        url = previewUrl,
-        referer = candidate.coverReferer,
-        cache = thumbCache,
-        reqWidth = METADATA_THUMB_REQ_W,
-        reqHeight = METADATA_THUMB_REQ_H,
-        scaleMode = BitmapScaleMode.FILL,
-        onLoadPreviewBytes = onLoadPreviewBytes,
-    )
     val hintRes = if (book.coverPath.isNullOrBlank()) {
         R.string.book_metadata_lookup_cover_hint_missing
     } else {
@@ -1010,9 +950,10 @@ private fun MetadataCoverMergeCard(
 
     AperireListGroup(modifier = modifier.fillMaxWidth()) {
         item(key = "apply_cover_preview") {
-            AperireListItem(
-                selected = applyRemoteCover,
-                onClick = { onToggleApplyCover(!applyRemoteCover) },
+            AperireCheckboxItem(
+                checked = applyRemoteCover,
+                onCheckedChange = onToggleApplyCover,
+                checkboxPosition = AperireCheckboxPosition.Trailing,
                 leadingContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1031,12 +972,14 @@ private fun MetadataCoverMergeCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
-                        RemoteLookupImageBox(
-                            loadState = remoteCoverState,
+                        RemotePreviewImage(
+                            url = previewUrl,
+                            referer = candidate.coverReferer,
                             contentDescription = null,
                             shape = MINI_COVER_SHAPE,
                             fallbackIcon = AperireIcons.Image,
                             fallbackIconSize = 14.dp,
+                            targetSizePx = 160 to 228,
                             modifier = Modifier
                                 .width(32.dp)
                                 .aspectRatio(BUNKOBON_ASPECT_RATIO),
@@ -1062,12 +1005,6 @@ private fun MetadataCoverMergeCard(
                         )
                     }
                 },
-                trailingContent = {
-                    Checkbox(
-                        checked = applyRemoteCover,
-                        onCheckedChange = onToggleApplyCover,
-                    )
-                },
             )
         }
     }
@@ -1090,15 +1027,9 @@ private fun MetadataDiffRow(
         DIFF_COLLAPSED_LINES
     }
 
-    AperireListItem(
-        selected = checked,
-        onClick = onToggle,
-        leadingContent = {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = { onToggle() },
-            )
-        },
+    AperireCheckboxItem(
+        checked = checked,
+        onCheckedChange = { onToggle() },
         content = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(3.dp),

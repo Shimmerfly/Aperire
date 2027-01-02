@@ -13,6 +13,7 @@ import com.dollchestra.aperire.data.preferences.BookshelfSettingsStore
 import com.dollchestra.aperire.data.preferences.InteractionSettingsStore
 import com.dollchestra.aperire.data.preferences.OnboardingSettingsStore
 import com.dollchestra.aperire.data.preferences.ReadingSettingsStore
+import com.dollchestra.aperire.ui.components.book.resolveBookThemeSeed
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
 import com.dollchestra.aperire.ui.designsystem.theme.warmupSeedPresetSwatches
 import com.dollchestra.aperire.ui.reader.engine.BookAssetProvider
@@ -186,6 +187,14 @@ object AppWarmupCoordinator {
                             reqWidth = metrics.widthPixels.coerceAtLeast(COVER_DECODE_MIN_WIDTH),
                             reqHeight = metrics.heightPixels.coerceAtLeast(COVER_DECODE_MIN_HEIGHT),
                         )
+                    }
+                    if (AppDataRegistry.appearanceSettingsStore(appContext).settingsState.value.bookDynamicColor) {
+                        launch {
+                            val book = repository.getBook(bookId)
+                            if (book != null && book.validCoverColorProfile() == null) {
+                                resolveBookThemeSeed(appContext, book)
+                            }
+                        }
                     }
                     launch {
                         metadataJob.join()

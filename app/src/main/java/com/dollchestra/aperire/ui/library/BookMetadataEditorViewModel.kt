@@ -110,11 +110,6 @@ class BookMetadataEditorViewModel(
         return service.enrichCandidate(candidate)
     }
 
-    suspend fun fetchRemotePreviewBytes(url: String, referer: String? = null): ByteArray? {
-        val service = coverSearchService ?: return null
-        return service.fetchImageBytes(url, referer).getOrNull()
-    }
-
     suspend fun applyCoverFromRemoteUrl(url: String, referer: String? = null): Result<Book> {
         val service = coverSearchService
             ?: return Result.failure(IllegalStateException("Cover search service unavailable"))

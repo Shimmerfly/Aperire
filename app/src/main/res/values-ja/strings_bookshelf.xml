@@ -31,6 +31,7 @@
     <string name="bookshelf_group_by_subject">タグ別</string>
     <string name="bookshelf_group_by_directory">フォルダ別</string>
     <string name="bookshelf_group_by_origin">保存先別</string>
+    <string name="bookshelf_group_by_cover_hue">色相ウォール</string>
     <string name="bookshelf_subgroup_by_title">サブグループ</string>
     <string name="bookshelf_subgroup_style_title">サブグループ表示</string>
     <string name="bookshelf_subgroup_style_section">セクション</string>
@@ -374,11 +375,6 @@
     <string name="bookshelf_settings_view_grid">グリッド</string>
     <string name="bookshelf_settings_view_list">リスト</string>
     <string name="bookshelf_settings_view_roam">散策</string>
-    <string name="bookshelf_roam_arrangement">配置</string>
-    <string name="bookshelf_roam_arrangement_random">ランダム</string>
-    <string name="bookshelf_roam_arrangement_random_desc">すべての蔵書を漏れなく無限キャンバスに配置</string>
-    <string name="bookshelf_roam_arrangement_cover_hue">色相ウォール</string>
-    <string name="bookshelf_roam_arrangement_cover_hue_desc">表紙の代表色と明度に合わせてグラデーション配置</string>
     <string name="bookshelf_roam_shuffle">本をシャッフル</string>
     <string name="bookshelf_roam_serendipity">ランダムに選ぶ</string>
     <string name="bookshelf_roam_hint">自由にドラッグやピンチで拡大縮小、余白タップでUIを表示切替</string>

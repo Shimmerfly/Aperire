@@ -1,10 +1,8 @@
 package com.dollchestra.aperire.ui.history
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,14 +19,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dollchestra.aperire.AppWarmupCoordinator
 import com.dollchestra.aperire.R
@@ -42,23 +36,18 @@ import com.dollchestra.aperire.domain.stats.StatsRankDimension
 import com.dollchestra.aperire.ui.components.book.BookCover
 import com.dollchestra.aperire.ui.components.book.BookCoverCollage
 import com.dollchestra.aperire.ui.components.labelRes
-import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
-import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroup
-import com.dollchestra.aperire.ui.designsystem.kit.AperireListSpacing
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDirectionalSwitchContent
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
-import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
-import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
-import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
-import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
-import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.theme.CardShape
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
+import com.dollchestra.aperire.ui.designsystem.theme.currentAperireAdaptiveLayout
 
 // region 1. 排行区块入口
 
@@ -69,9 +58,6 @@ private object StatsTopRankDefaults {
     val ListTopGap = 10.dp
     val CoverWidth = 46.dp
     val SubBookCoverWidth = 38.dp
-    val CoverTextSpacing = 12.dp
-    val MainRowPadding = PaddingValues(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 16.dp)
-    val SubRowPadding = PaddingValues(start = 8.dp, top = 7.dp, bottom = 7.dp, end = 16.dp)
     val CollageTilePadding = 2.dp
     val CollageTileSpacing = 2.dp
     val CollageTileCorner = 2.dp
@@ -192,18 +178,10 @@ private fun BookRankList(
             )
         }
         else -> {
-            val totalCount = books.size + if (hasOverflow) 1 else 0
-            Column(
-                verticalArrangement = Arrangement.spacedBy(AperireListSpacing.ItemGap),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                books.forEachIndexed { index, item ->
+            AperireListGroup(modifier = Modifier.fillMaxWidth()) {
+                items(books, key = { it.book.id }) { item ->
                     BookRankRow(
                         item = item,
-                        shape = listItemShape(
-                            index = index,
-                            count = totalCount,
-                        ),
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(item.book.id) },
                         onRequestPurge = if (item.book.isArchived) {
@@ -214,14 +192,12 @@ private fun BookRankList(
                     )
                 }
                 if (hasOverflow) {
-                    StatsViewAllBooksRow(
-                        totalCount = allBooks.size,
-                        shape = listItemShape(
-                            index = totalCount - 1,
-                            count = totalCount,
-                        ),
-                        onClick = { onOpenAllBooks(allBooks) },
-                    )
+                    item(key = "view_all_books") {
+                        StatsViewAllBooksRow(
+                            totalCount = allBooks.size,
+                            onClick = { onOpenAllBooks(allBooks) },
+                        )
+                    }
                 }
             }
         }
@@ -252,7 +228,6 @@ private fun BookRankTwoColumnGrid(
                     Box(modifier = Modifier.weight(1f)) {
                         BookRankRow(
                             item = item,
-                            shape = CardShape,
                             skeuomorphicCover = skeuomorphicCover,
                             onClick = { onOpenBookDetail(item.book.id) },
                             onRequestPurge = if (item.book.isArchived) {
@@ -271,7 +246,6 @@ private fun BookRankTwoColumnGrid(
         if (hasOverflow) {
             StatsViewAllBooksRow(
                 totalCount = allBooks.size,
-                shape = CardShape,
                 onClick = { onOpenAllBooks(allBooks) },
             )
         }
@@ -310,7 +284,6 @@ private fun GroupRankList(
                         group = group,
                         isSeries = isSeries,
                         isExpanded = isExpanded,
-                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onToggleGroup(group.key) },
                     )
@@ -320,7 +293,6 @@ private fun GroupRankList(
                     GroupExpandedBookRow(
                         item = subBook,
                         isSeries = isSeries,
-                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(subBook.book.id) },
                         onRequestPurge = if (subBook.book.isArchived) {
@@ -342,32 +314,21 @@ private fun GroupRankList(
 @Composable
 private fun BookRankRow(
     item: BookReadingRankItem,
-    shape: Shape,
     skeuomorphicCover: Boolean,
     onClick: () -> Unit,
     onRequestPurge: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    RankRowSurface(
-        shape = shape,
-        contentPadding = StatsTopRankDefaults.MainRowPadding,
-        onClick = onClick,
-        leading = {
-            BookCover(
-                book = item.book,
-                skeuomorphic = skeuomorphicCover,
-                isOpeningAsCover = false,
-                modifier = Modifier.width(StatsTopRankDefaults.CoverWidth),
-            )
-        },
+    RankBookListItem(
+        book = item.book,
         title = item.book.title,
-        titleStyle = MaterialTheme.typography.bodyLarge,
-        titleWeight = FontWeight.SemiBold,
         meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-        trailing = onRequestPurge?.let { purgeAction ->
-            { RemovedBookTrailingActions(onRequestPurge = purgeAction) }
-        },
+        coverWidth = StatsTopRankDefaults.CoverWidth,
+        titleWeight = FontWeight.SemiBold,
+        skeuomorphicCover = skeuomorphicCover,
+        onClick = onClick,
+        onRequestPurge = onRequestPurge,
         modifier = modifier.onPressDownPrewarm(
             onPressDown = { AppWarmupCoordinator.prewarmBookDetail(context, item.book.id) },
             guardScroll = true,
@@ -380,7 +341,6 @@ private fun GroupRankHeaderRow(
     group: GroupReadingRankItem,
     isSeries: Boolean,
     isExpanded: Boolean,
-    shape: Shape,
     skeuomorphicCover: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -392,11 +352,9 @@ private fun GroupRankHeaderRow(
         group.libraryBookCount > 0 &&
         group.completedBookCount >= group.libraryBookCount
 
-    RankRowSurface(
-        shape = shape,
-        contentPadding = StatsTopRankDefaults.MainRowPadding,
+    AperireListItem(
         onClick = onClick,
-        leading = {
+        leadingContent = {
             BookCoverCollage(
                 books = coverBooks,
                 skeuomorphic = skeuomorphicCover,
@@ -406,11 +364,14 @@ private fun GroupRankHeaderRow(
                 modifier = Modifier.width(StatsTopRankDefaults.CoverWidth),
             )
         },
-        title = group.name,
-        titleStyle = MaterialTheme.typography.bodyLarge,
-        titleWeight = FontWeight.SemiBold,
-        meta = formatStatsBookMeta(group.totalDurationMs, group.sessionCount),
-        trailing = {
+        supportingContent = {
+            Text(
+                text = formatStatsBookMeta(group.totalDurationMs, group.sessionCount),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -453,14 +414,21 @@ private fun GroupRankHeaderRow(
             }
         },
         modifier = modifier,
-    )
+    ) {
+        Text(
+            text = group.name,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
 private fun GroupExpandedBookRow(
     item: BookReadingRankItem,
     isSeries: Boolean,
-    shape: Shape,
     skeuomorphicCover: Boolean,
     onClick: () -> Unit,
     onRequestPurge: (() -> Unit)?,
@@ -482,10 +450,8 @@ private fun GroupExpandedBookRow(
         book = item.book,
         title = displayTitle,
         meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-        shape = shape,
         coverWidth = StatsTopRankDefaults.SubBookCoverWidth,
         leadingSlotWidth = StatsTopRankDefaults.CoverWidth,
-        contentPadding = StatsTopRankDefaults.SubRowPadding,
         skeuomorphicCover = skeuomorphicCover,
         onClick = onClick,
         onRequestPurge = onRequestPurge,
@@ -494,95 +460,47 @@ private fun GroupExpandedBookRow(
 }
 
 @Composable
-private fun RemovedBookTrailingActions(
-    onRequestPurge: () -> Unit,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Surface(
-            shape = PillShape,
-            color = colorScheme.surfaceContainerHighest,
-        ) {
-            Text(
-                text = stringResource(R.string.book_removed_from_shelf_badge),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
-        IconButton(
-            onClick = onRequestPurge,
-            modifier = Modifier.size(32.dp),
-        ) {
-            Icon(
-                imageVector = AperireIcons.Delete,
-                contentDescription = stringResource(R.string.book_purge_record_action),
-                tint = colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RankRowSurface(
-    shape: Shape,
-    contentPadding: PaddingValues,
-    onClick: () -> Unit,
-    leading: @Composable () -> Unit,
+private fun RankBookListItem(
+    book: Book,
     title: String,
-    titleStyle: TextStyle,
-    titleWeight: FontWeight,
     meta: String,
+    coverWidth: Dp,
+    titleWeight: FontWeight,
+    skeuomorphicCover: Boolean,
+    onClick: () -> Unit,
+    onRequestPurge: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Surface(
+    AperireListItem(
         onClick = onClick,
-        shape = shape,
-        color = defaultListContainerColor(),
-        contentColor = colorScheme.onSurface,
-        interactionSource = interactionSource,
-        modifier = modifier.fillMaxWidth(),
+        minHeight = StatsCompactRowMinHeight,
+        leadingContent = {
+            BookCover(
+                book = book,
+                skeuomorphic = skeuomorphicCover,
+                isOpeningAsCover = false,
+                modifier = Modifier.width(coverWidth),
+            )
+        },
+        supportingContent = {
+            Text(
+                text = meta,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = onRequestPurge?.let { purgeAction ->
+            { RemovedBookTrailingActions(onRequestPurge = purgeAction) }
+        },
+        modifier = modifier,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(StatsTopRankDefaults.CoverTextSpacing),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-        ) {
-            leading()
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = title,
-                    style = titleStyle,
-                    fontWeight = titleWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (trailing != null) {
-                trailing()
-            }
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = titleWeight,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

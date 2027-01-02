@@ -165,6 +165,65 @@ class TtsPlaybackControllerTest {
         Unit
     }
 
+    @Test
+    fun playback_recordsReadingSessionAndCompletesBookAtFinalChapter(): Unit = runBlocking {
+        val bookId = seedTxtBook(
+            title = "Session And Completion Book",
+            content = "Only sentence in book.",
+        )
+        var nowMs = 100_000L
+        val backend = FakeTtsBackend(autoNotifyStart = false)
+        val catalog = object : TtsBackendCatalog {
+            override fun listEngines(): List<TtsEngineInfo> = listOf(backend.engineInfo)
+            override fun resolveBackend(engineId: String?): TtsPlaybackBackend = backend
+            override fun defaultBackend(): TtsPlaybackBackend = backend
+        }
+        val controller = TtsPlaybackController(
+            context = context,
+            bookRepository = repository,
+            settingsStore = settingsStore,
+            backendCatalog = catalog,
+            mainDispatcher = Dispatchers.Default,
+            ioDispatcher = Dispatchers.IO,
+            clockMillis = { nowMs },
+            minSessionDurationMs = 10_000L,
+        )
+
+        controller.startReading(bookId = bookId, chapterIndex = 0)
+        withTimeout(3_000L) {
+            while (backend.lastUtteranceId == null) {
+                delay(10L)
+            }
+        }
+        val utteranceId = backend.lastUtteranceId!!
+        backend.emitStart(utteranceId)
+        awaitState(controller) { it.status == TtsPlaybackStatus.Playing }
+
+        nowMs += 25_000L
+        backend.emitDone(utteranceId)
+        awaitState(controller) { it.status == TtsPlaybackStatus.Idle }
+
+        val sessions = withTimeout(3_000L) {
+            while (database.readingHistoryDao().getAllHistories().isEmpty()) {
+                delay(20L)
+            }
+            database.readingHistoryDao().getAllHistories()
+        }
+        assertEquals(1, sessions.size)
+        assertEquals(bookId, sessions.single().bookId)
+        assertEquals(100_000L, sessions.single().startedAt)
+        assertEquals(125_000L, sessions.single().endedAt)
+
+        val progress = withTimeout(3_000L) {
+            while ((repository.getProgress(bookId)?.readProgressPercent ?: 0f) < 1f) {
+                delay(20L)
+            }
+            repository.getProgress(bookId)!!
+        }
+        assertEquals(1f, progress.readProgressPercent, 0.0001f)
+        assertEquals(125_000L, progress.completedAt)
+    }
+
     private fun createController(
         pauseIdleTimeoutMs: Long = TtsPlaybackController.DEFAULT_PAUSE_IDLE_TIMEOUT_MS,
         onServiceStateChanged: (Boolean) -> Unit = {},
@@ -245,7 +304,9 @@ class TtsPlaybackControllerTest {
         return bookId
     }
 
-    private class FakeTtsBackend : TtsPlaybackBackend {
+    private class FakeTtsBackend(
+        private val autoNotifyStart: Boolean = true,
+    ) : TtsPlaybackBackend {
         val engineInfo = TtsEngineInfo(
             id = "fake:tts",
             label = "Fake TTS",
@@ -260,12 +321,25 @@ class TtsPlaybackControllerTest {
         override val backendType: TtsBackendType = TtsBackendType.System
         override val capabilities: TtsBackendCapabilities = engineInfo.capabilities
         private var listener: TtsBackendListener? = null
+        @Volatile
+        var lastUtteranceId: String? = null
 
         override suspend fun initialize(engineId: String?): Boolean = true
 
         override fun speak(utteranceId: String, text: String, speechRate: Float, pitch: Float): Boolean {
-            listener?.onStart(utteranceId)
+            lastUtteranceId = utteranceId
+            if (autoNotifyStart) {
+                listener?.onStart(utteranceId)
+            }
             return true
+        }
+
+        fun emitStart(utteranceId: String) {
+            listener?.onStart(utteranceId)
+        }
+
+        fun emitDone(utteranceId: String) {
+            listener?.onDone(utteranceId)
         }
 
         override fun enqueue(utteranceId: String, text: String, speechRate: Float, pitch: Float): Boolean = true

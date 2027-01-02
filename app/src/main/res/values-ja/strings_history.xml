@@ -73,7 +73,7 @@
     <string name="stats_kpi_month_daily_avg">1日平均 %1$s</string>
     <string name="stats_kpi_year_monthly_avg">月平均読書 %1$s</string>
     <string name="stats_kpi_all_daily_avg">歴代1日平均 %1$s</string>
-    <string name="stats_kpi_books_read">読んだ本</string>
+    <string name="stats_kpi_books_in_progress">読書中の本</string>
     <string name="stats_kpi_books_completed">読了した本</string>
     <string name="stats_kpi_longest_streak_sub">最長 %1$d 日</string>
     <string name="stats_kpi_daily_avg">1日平均</string>
@@ -137,6 +137,7 @@
         <item quantity="other">%1$d 冊</item>
     </plurals>
     <string name="stats_rank_meta_duration_sessions">%1$s · %2$s</string>
+    <string name="stats_rank_meta_no_sessions">計測記録なし</string>
     <plurals name="stats_rank_series_completed_ratio">
         <item quantity="other">%1$d/%2$d 読了</item>
     </plurals>

@@ -30,6 +30,8 @@
     <string name="appearance_theme_mode_toggle">Theme (%1$s)</string>
     <string name="appearance_amoled_black">Pure black</string>
     <string name="appearance_amoled_black_desc">Use a pure black background in dark mode to save power on OLED screens</string>
+    <string name="appearance_book_dynamic_color">Book cover colors</string>
+    <string name="appearance_book_dynamic_color_desc">Adapt book detail and reader controls to each book\'s cover palette</string>
     <string name="appearance_language_title">App language</string>
     <string name="appearance_language_system">System default</string>
     <string name="appearance_language_en">English</string>

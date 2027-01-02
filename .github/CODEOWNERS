@@ -1,2 +1,8 @@
 # Default code owner for all changes
 * @sayakaho
+
+# PR policy & CI integrity (prevent self-bypass via workflow edits)
+/.github/workflows/ @sayakaho
+/.github/scripts/ @sayakaho
+/.github/CODEOWNERS @sayakaho
+/.github/PULL_REQUEST_TEMPLATE.md @sayakaho

@@ -19,7 +19,6 @@ import com.dollchestra.aperire.domain.library.BookshelfListDensity
 import com.dollchestra.aperire.domain.library.BookshelfListProgressStyle
 import com.dollchestra.aperire.domain.library.BookshelfListStyle
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
@@ -31,6 +30,7 @@ import com.dollchestra.aperire.domain.library.GroupAliasScope
 import com.dollchestra.aperire.domain.library.appendRecentSearchQuery
 import com.dollchestra.aperire.domain.library.mergeGroupsIntoAliasRules
 import com.dollchestra.aperire.domain.library.migratePinnedGroupsForAliasMerge
+import com.dollchestra.aperire.domain.library.orNoneIfRoamOnly
 import com.dollchestra.aperire.domain.library.sanitizeSubGroupBy
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,6 +53,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 
 private const val DATA_STORE_NAME = "bookshelf_settings"
 private const val STARTUP_MIRROR_PREFS_NAME = "bookshelf_startup_mirror"
@@ -60,7 +63,7 @@ private const val MIRROR_KEY_RESUME_ON_LAUNCH = "resume_reader_on_launch"
 private const val MIRROR_KEY_ACTIVE_READER_BOOK_ID = "active_reader_book_id"
 private const val MIRROR_KEY_SETTINGS_JSON = "settings_json"
 private const val NO_ACTIVE_READER_BOOK_ID = -1L
-private val Context.bookshelfDataStore by preferencesDataStore(name = DATA_STORE_NAME)
+internal val Context.bookshelfDataStore by preferencesDataStore(name = DATA_STORE_NAME)
 private val bookshelfSettingsJson = Json {
     ignoreUnknownKeys = true
     isLenient = true
@@ -78,7 +81,7 @@ class BookshelfSettingsStore(context: Context) {
 
     private object Keys {
         val VIEW_MODE = stringPreferencesKey("view_mode")
-        val ROAM_ARRANGEMENT = stringPreferencesKey("roam_arrangement")
+        val LEGACY_ROAM_ARRANGEMENT = stringPreferencesKey("roam_arrangement")
         val ROAM_CANVAS_MODE = stringPreferencesKey("roam_canvas_mode")
         val LIST_DENSITY = stringPreferencesKey("list_density")
         val LIST_STYLE = stringPreferencesKey("list_style")
@@ -96,6 +99,10 @@ class BookshelfSettingsStore(context: Context) {
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val SORT_BY = stringPreferencesKey("sort_by")
         val SORT_ORDER = stringPreferencesKey("sort_order")
+        val ROAM_GROUP_BY = stringPreferencesKey("roam_group_by")
+        val ROAM_SUB_GROUP_BY = stringPreferencesKey("roam_sub_group_by")
+        val ROAM_SORT_BY = stringPreferencesKey("roam_sort_by")
+        val ROAM_SORT_ORDER = stringPreferencesKey("roam_sort_order")
         val SHOW_CATEGORY_BAR = booleanPreferencesKey("show_category_bar")
         val SHOW_CATEGORY_COUNT = booleanPreferencesKey("show_category_count")
         val REMEMBER_CATEGORY_VIEW = booleanPreferencesKey("remember_category_view")
@@ -162,10 +169,6 @@ class BookshelfSettingsStore(context: Context) {
         mutateSettings { it.copy(viewMode = mode) }
     }
 
-    suspend fun updateRoamArrangement(arrangement: BookshelfRoamArrangement) {
-        mutateSettings { it.copy(roamArrangement = arrangement) }
-    }
-
     suspend fun updateRoamCanvasMode(mode: BookshelfRoamCanvasMode) {
         mutateSettings { it.copy(roamCanvasMode = mode) }
     }
@@ -179,11 +182,11 @@ class BookshelfSettingsStore(context: Context) {
     }
 
     suspend fun updateGroupBy(groupBy: BookshelfGroupBy) {
-        mutateSettings { it.copy(groupBy = groupBy) }
+        mutateSettings { it.withGroupByForActiveView(groupBy) }
     }
 
     suspend fun updateSubGroupBy(subGroupBy: BookshelfGroupBy) {
-        mutateSettings { it.copy(subGroupBy = subGroupBy) }
+        mutateSettings { it.withSubGroupByForActiveView(subGroupBy) }
     }
 
     suspend fun updateSubGroupStyle(style: BookshelfSubGroupStyle) {
@@ -227,11 +230,11 @@ class BookshelfSettingsStore(context: Context) {
     }
 
     suspend fun updateSortBy(sortBy: BookshelfSortBy) {
-        mutateSettings { it.copy(sortBy = sortBy) }
+        mutateSettings { it.withSortByForActiveView(sortBy) }
     }
 
     suspend fun updateSortOrder(order: BookshelfSortOrder) {
-        mutateSettings { it.copy(sortOrder = order) }
+        mutateSettings { it.withSortOrderForActiveView(order) }
     }
 
     suspend fun updateShowCategoryBar(showBar: Boolean) {
@@ -288,7 +291,7 @@ class BookshelfSettingsStore(context: Context) {
     ) {
         mutateSettings { current ->
             val baseConfig = current.categoryViewConfigs[categoryKey] ?: current.currentViewConfig()
-            val updated = transform(baseConfig).let { it.copy(subGroupBy = it.effectiveSubGroupBy) }
+            val updated = transform(baseConfig).normalizedConfig()
             if (current.categoryViewConfigs[categoryKey] == updated) {
                 current
             } else {
@@ -486,23 +489,53 @@ class BookshelfSettingsStore(context: Context) {
         return previousPersisted
     }
 
-    private fun BookshelfSettings.normalized(): BookshelfSettings = copy(
-        subGroupBy = effectiveSubGroupBy,
-        startupCategoryKey = startupCategoryKey?.takeIf { it.isNotBlank() },
-        gridColumns = gridColumns.coerceAtLeast(0),
-        pinnedBookUuids = pinnedBookUuids.filterTo(LinkedHashSet()) { it.isNotBlank() },
-        pinnedGroups = pinnedGroups.filterTo(LinkedHashSet()) {
-            it.type != BookshelfGroupBy.None && it.key.isNotBlank()
-        },
-    )
+    private fun BookshelfCategoryViewConfig.normalizedConfig(): BookshelfCategoryViewConfig {
+        val safeGroupBy = groupBy.orNoneIfRoamOnly()
+        val safeSubGroupBy = sanitizeSubGroupBy(safeGroupBy, subGroupBy)
+        val safeRoamSubGroupBy = roamSubGroupBy?.let {
+            sanitizeSubGroupBy(roamGroupBy ?: safeGroupBy, it)
+        }
+        return copy(
+            groupBy = safeGroupBy,
+            subGroupBy = safeSubGroupBy,
+            roamSubGroupBy = safeRoamSubGroupBy,
+        )
+    }
+
+    private fun BookshelfSettings.normalized(): BookshelfSettings {
+        val safeGroupBy = groupBy.orNoneIfRoamOnly()
+        val safeSubGroupBy = sanitizeSubGroupBy(safeGroupBy, subGroupBy)
+        val safeRoamSubGroupBy = roamSubGroupBy?.let {
+            sanitizeSubGroupBy(roamGroupBy ?: safeGroupBy, it)
+        }
+        return copy(
+            groupBy = safeGroupBy,
+            subGroupBy = safeSubGroupBy,
+            roamSubGroupBy = safeRoamSubGroupBy,
+            startupCategoryKey = startupCategoryKey?.takeIf { it.isNotBlank() },
+            gridColumns = gridColumns.coerceAtLeast(0),
+            pinnedBookUuids = pinnedBookUuids.filterTo(LinkedHashSet()) { it.isNotBlank() },
+            pinnedGroups = pinnedGroups.filterTo(LinkedHashSet()) {
+                it.type != BookshelfGroupBy.None && !it.type.isRoamOnly && it.key.isNotBlank()
+            },
+        )
+    }
 
     private fun Preferences.toBookshelfSettings(): BookshelfSettings {
         val defaults = BookshelfSettings.DEFAULT
-        val groupBy = this[Keys.GROUP_BY].toEnumOrDefault(defaults.groupBy)
+        val groupBy = this[Keys.GROUP_BY].toEnumOrDefault(defaults.groupBy).orNoneIfRoamOnly()
         val rawSubGroupBy = this[Keys.SUB_GROUP_BY].toEnumOrDefault(defaults.subGroupBy)
+        val roamGroupBy = this[Keys.ROAM_GROUP_BY]?.toEnumOrNull<BookshelfGroupBy>()
+            ?: if (Keys.ROAM_GROUP_BY !in this && this[Keys.LEGACY_ROAM_ARRANGEMENT] == LEGACY_ARRANGEMENT_COVER_HUE) {
+                BookshelfGroupBy.CoverHue
+            } else {
+                null
+            }
+        val roamSubGroupBy = this[Keys.ROAM_SUB_GROUP_BY]?.toEnumOrNull<BookshelfGroupBy>()?.let {
+            sanitizeSubGroupBy(roamGroupBy ?: groupBy, it)
+        }
         return BookshelfSettings(
             viewMode = this[Keys.VIEW_MODE].toEnumOrDefault(defaults.viewMode),
-            roamArrangement = this[Keys.ROAM_ARRANGEMENT].toEnumOrDefault(defaults.roamArrangement),
             roamCanvasMode = this[Keys.ROAM_CANVAS_MODE].toEnumOrDefault(defaults.roamCanvasMode),
             listDensity = this[Keys.LIST_DENSITY].toEnumOrDefault(defaults.listDensity),
             listStyle = this[Keys.LIST_STYLE].toEnumOrDefault(defaults.listStyle),
@@ -520,21 +553,26 @@ class BookshelfSettingsStore(context: Context) {
             gridColumns = (this[Keys.GRID_COLUMNS] ?: defaults.gridColumns).coerceAtLeast(0),
             sortBy = this[Keys.SORT_BY].toEnumOrDefault(defaults.sortBy),
             sortOrder = this[Keys.SORT_ORDER].toEnumOrDefault(defaults.sortOrder),
+            roamGroupBy = roamGroupBy,
+            roamSubGroupBy = roamSubGroupBy,
+            roamSortBy = this[Keys.ROAM_SORT_BY]?.toEnumOrNull<BookshelfSortBy>(),
+            roamSortOrder = this[Keys.ROAM_SORT_ORDER]?.toEnumOrNull<BookshelfSortOrder>(),
             showCategoryBar = this[Keys.SHOW_CATEGORY_BAR] ?: defaults.showCategoryBar,
             showCategoryCount = this[Keys.SHOW_CATEGORY_COUNT] ?: defaults.showCategoryCount,
             rememberCategoryView = this[Keys.REMEMBER_CATEGORY_VIEW] ?: defaults.rememberCategoryView,
-            categoryViewConfigs = decodeJson(this[Keys.CATEGORY_VIEW_CONFIGS], emptyMap()),
+            categoryViewConfigs = decodeCategoryViewConfigs(this[Keys.CATEGORY_VIEW_CONFIGS]),
             groupAliasRules = decodeJson(this[Keys.GROUP_ALIAS_RULES], emptyList()),
             pinnedBookUuids = decodeJson<List<String>>(this[Keys.PINNED_BOOK_UUIDS], emptyList())
                 .filterTo(LinkedHashSet()) { it.isNotBlank() },
             pinnedGroups = decodeJson<List<BookshelfPinnedGroup>>(this[Keys.PINNED_GROUPS], emptyList())
-                .filterTo(LinkedHashSet()) { it.type != BookshelfGroupBy.None && it.key.isNotBlank() },
+                .filterTo(LinkedHashSet()) {
+                    it.type != BookshelfGroupBy.None && !it.type.isRoamOnly && it.key.isNotBlank()
+                },
         )
     }
 
     private fun MutablePreferences.writeDisplayDiff(prev: BookshelfSettings, next: BookshelfSettings) {
         if (prev.viewMode != next.viewMode) this[Keys.VIEW_MODE] = next.viewMode.name
-        if (prev.roamArrangement != next.roamArrangement) this[Keys.ROAM_ARRANGEMENT] = next.roamArrangement.name
         if (prev.roamCanvasMode != next.roamCanvasMode) this[Keys.ROAM_CANVAS_MODE] = next.roamCanvasMode.name
         if (prev.listDensity != next.listDensity) this[Keys.LIST_DENSITY] = next.listDensity.name
         if (prev.listStyle != next.listStyle) this[Keys.LIST_STYLE] = next.listStyle.name
@@ -562,10 +600,13 @@ class BookshelfSettingsStore(context: Context) {
 
     private fun MutablePreferences.writeOrganizationDiff(prev: BookshelfSettings, next: BookshelfSettings) {
         if (prev.groupBy != next.groupBy) this[Keys.GROUP_BY] = next.groupBy.name
-        if (prev.subGroupBy != next.subGroupBy) this[Keys.SUB_GROUP_BY] = next.effectiveSubGroupBy.name
+        if (prev.subGroupBy != next.subGroupBy) {
+            this[Keys.SUB_GROUP_BY] = sanitizeSubGroupBy(next.groupBy, next.subGroupBy).name
+        }
         if (prev.subGroupStyle != next.subGroupStyle) this[Keys.SUB_GROUP_STYLE] = next.subGroupStyle.name
         if (prev.sortBy != next.sortBy) this[Keys.SORT_BY] = next.sortBy.name
         if (prev.sortOrder != next.sortOrder) this[Keys.SORT_ORDER] = next.sortOrder.name
+        writeRoamOverridesDiff(prev, next)
         if (prev.showCategoryBar != next.showCategoryBar) this[Keys.SHOW_CATEGORY_BAR] = next.showCategoryBar
         if (prev.showCategoryCount != next.showCategoryCount) this[Keys.SHOW_CATEGORY_COUNT] = next.showCategoryCount
         if (prev.rememberCategoryView != next.rememberCategoryView) {
@@ -589,15 +630,70 @@ class BookshelfSettingsStore(context: Context) {
         }
     }
 
+    private fun MutablePreferences.writeRoamOverridesDiff(prev: BookshelfSettings, next: BookshelfSettings) {
+        if (prev.roamGroupBy != next.roamGroupBy || (next.roamGroupBy != null && Keys.ROAM_GROUP_BY !in this)) {
+            writeOptionalEnum(Keys.ROAM_GROUP_BY, next.roamGroupBy)
+        }
+        remove(Keys.LEGACY_ROAM_ARRANGEMENT)
+        if (prev.roamSubGroupBy != next.roamSubGroupBy) {
+            writeOptionalEnum(Keys.ROAM_SUB_GROUP_BY, next.roamSubGroupBy)
+        }
+        if (prev.roamSortBy != next.roamSortBy) {
+            writeOptionalEnum(Keys.ROAM_SORT_BY, next.roamSortBy)
+        }
+        if (prev.roamSortOrder != next.roamSortOrder) {
+            writeOptionalEnum(Keys.ROAM_SORT_ORDER, next.roamSortOrder)
+        }
+    }
+
+    private fun <T : Enum<T>> MutablePreferences.writeOptionalEnum(
+        key: Preferences.Key<String>,
+        value: T?,
+    ) {
+        if (value == null) remove(key) else this[key] = value.name
+    }
+
     private inline fun <reified T> decodeJson(raw: String?, default: T): T {
         if (raw.isNullOrBlank()) return default
         return runCatching { bookshelfSettingsJson.decodeFromString<T>(raw) }
             .getOrDefault(default)
     }
 
+    private fun decodeCategoryViewConfigs(raw: String?): Map<String, BookshelfCategoryViewConfig> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = bookshelfSettingsJson.parseToJsonElement(raw) as? JsonObject ?: return emptyMap()
+            decodeCategoryViewConfigsObject(root).mapValues { (_, config) -> config.normalizedConfig() }
+        }.getOrDefault(emptyMap())
+    }
+
     companion object {
         private const val TAG = "BookshelfSettingsStore"
+        private const val LEGACY_ARRANGEMENT_COVER_HUE = "CoverHue"
         private val writeMutex = Mutex()
+
+        private fun decodeCategoryViewConfigsObject(root: JsonObject): Map<String, BookshelfCategoryViewConfig> =
+            buildMap(root.size) {
+                root.forEach { (key, value) ->
+                    val obj = value as? JsonObject
+                    val decoded = obj?.let(::decodeCategoryViewConfigObject)
+                    if (decoded != null) {
+                        put(key, decoded)
+                    }
+                }
+            }
+
+        private fun decodeCategoryViewConfigObject(obj: JsonObject): BookshelfCategoryViewConfig? {
+            val base = runCatching {
+                bookshelfSettingsJson.decodeFromJsonElement<BookshelfCategoryViewConfig>(obj)
+            }.getOrNull() ?: return null
+            val legacyArrangement = (obj["roamArrangement"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            return if (base.roamGroupBy == null && legacyArrangement == LEGACY_ARRANGEMENT_COVER_HUE) {
+                base.copy(roamGroupBy = BookshelfGroupBy.CoverHue)
+            } else {
+                base
+            }
+        }
 
         private fun startupMirrorPrefs(context: Context) =
             context.applicationContext.getSharedPreferences(STARTUP_MIRROR_PREFS_NAME, Context.MODE_PRIVATE)
@@ -611,7 +707,22 @@ class BookshelfSettingsStore(context: Context) {
                 .getString(MIRROR_KEY_SETTINGS_JSON, null)
                 ?.takeIf { it.isNotBlank() }
                 ?: return null
-            return runCatching { bookshelfSettingsJson.decodeFromString<BookshelfSettings>(raw) }.getOrNull()
+            return runCatching {
+                val root = bookshelfSettingsJson.parseToJsonElement(raw) as? JsonObject ?: return null
+                val decoded = bookshelfSettingsJson.decodeFromJsonElement<BookshelfSettings>(root)
+                val legacyArrangement = (root["roamArrangement"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val migratedTopLevel = if (decoded.roamGroupBy == null && legacyArrangement == LEGACY_ARRANGEMENT_COVER_HUE) {
+                    decoded.copy(roamGroupBy = BookshelfGroupBy.CoverHue)
+                } else {
+                    decoded
+                }
+                val rawConfigs = root["categoryViewConfigs"] as? JsonObject
+                if (rawConfigs == null) {
+                    migratedTopLevel
+                } else {
+                    migratedTopLevel.copy(categoryViewConfigs = decodeCategoryViewConfigsObject(rawConfigs))
+                }
+            }.getOrNull()
         }
 
         private fun saveSettingsMirrorSync(context: Context, settings: BookshelfSettings) {

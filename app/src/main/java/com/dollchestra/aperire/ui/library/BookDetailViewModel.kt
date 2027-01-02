@@ -1093,11 +1093,6 @@ class BookDetailViewModel(
         return service.search(query, source)
     }
 
-    suspend fun fetchRemoteCoverPreviewBytes(url: String, referer: String? = null): ByteArray? {
-        val service = coverSearchService ?: return null
-        return service.fetchImageBytes(url, referer).getOrNull()
-    }
-
     suspend fun applyCoverFromUri(sourceUri: Uri): Result<Book> {
         return bookRepository.replaceBookCoverFromUri(_activeBookId.value, sourceUri).onSuccess(::applyUpdatedBook)
     }

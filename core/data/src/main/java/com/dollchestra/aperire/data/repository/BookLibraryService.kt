@@ -776,14 +776,16 @@ class BookLibraryService(
                     )
                 }
 
+                val coverChanged = committedPayload.coverHash != row.book.coverHash
                 val mergedBook = row.book.mergeParsedMetadataArchiveFirst(parsed).copy(
                     bookUuid = row.book.bookUuid.ifBlank { committedPayload.bookUuid },
                     totalChapters = parsed.chapters.size,
                     wordCount = parsed.wordCount,
                     coverPath = committedPayload.coverRelativePath,
                     coverHash = committedPayload.coverHash,
-                    coverUpdatedAt = if (committedPayload.coverHash != row.book.coverHash) now else row.book.coverUpdatedAt,
-                    coverProbeState = committedPayload.coverProbeState
+                    coverUpdatedAt = if (coverChanged) now else row.book.coverUpdatedAt,
+                    coverProbeState = committedPayload.coverProbeState,
+                    coverColorJson = if (coverChanged) null else row.book.coverColorJson,
                 )
                 bookDao.updateBook(mergedBook)
 
@@ -2240,6 +2242,7 @@ class BookLibraryService(
             } else {
                 payload.coverProbeState
             }
+            val coverChanged = nextCoverHash != existingBook.coverHash
             persistedBook = existingBook.mergeParsedMetadataArchiveFirst(parsed).copy(
                 bookUuid = resolvedUuid,
                 shelfState = ShelfState.ON_SHELF,
@@ -2248,8 +2251,9 @@ class BookLibraryService(
                 wordCount = parsed.wordCount,
                 coverPath = nextCoverPath,
                 coverHash = nextCoverHash,
-                coverUpdatedAt = if (nextCoverHash != existingBook.coverHash) now else existingBook.coverUpdatedAt,
-                coverProbeState = nextCoverState
+                coverUpdatedAt = if (coverChanged) now else existingBook.coverUpdatedAt,
+                coverProbeState = nextCoverState,
+                coverColorJson = if (coverChanged) null else existingBook.coverColorJson,
             )
             bookDao.updateBook(persistedBook)
             bookDao.deleteTombstones(listOf(resolvedUuid))

@@ -47,10 +47,13 @@ import com.dollchestra.aperire.domain.library.BookshelfCategory
 import com.dollchestra.aperire.domain.library.BookshelfIndexLocale
 import com.dollchestra.aperire.domain.library.BookshelfSettings
 import com.dollchestra.aperire.domain.library.BookshelfTextBucketResolver
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
 import com.dollchestra.aperire.domain.library.ReadingSession
 import com.dollchestra.aperire.domain.library.bookshelfTextBucketResolver
+import com.dollchestra.aperire.domain.library.isAtChapterEnd
 import com.dollchestra.aperire.domain.library.resolveBookDetailCarouselBooks
 import com.dollchestra.aperire.domain.library.resolveBookshelfIndexLocale
+import com.dollchestra.aperire.domain.library.resolveEffectiveEndChapterIndex
 import com.dollchestra.aperire.domain.reader.AutoScrollMode
 import com.dollchestra.aperire.domain.reader.AutoTurnStopMode
 import com.dollchestra.aperire.domain.reader.BookSearchHighlight
@@ -368,6 +371,9 @@ class ReaderViewModel(
     private val addToShelfMutex = Mutex()
     private var sessionState: ReadingSessionState = ReadingSessionState.Inactive
     private var sessionIdleJob: Job? = null
+    private var isReaderForegroundActive: Boolean = false
+    private var effectiveEndChapterIndex: Int = 0
+    private var lastNavigationWasJump: Boolean = false
     private val readTracker = ContinuousReadingTracker()
     private val chapterPageCounts = HashMap<Int, Int>()
     private val paceTracker = ReaderStatusBarMath.ReadingPaceTracker()
@@ -458,6 +464,20 @@ class ReaderViewModel(
                 lastLayoutSignature = currentSig
             }
         }
+        if (ttsController != null) {
+            viewModelScope.launch {
+                ttsController.state
+                    .map { it.isPlaying }
+                    .distinctUntilChanged()
+                    .collect { playing ->
+                        if (playing) {
+                            settleVisualSessionForTtsHandoff()
+                        } else if (isReaderForegroundActive && !isEphemeralActive) {
+                            resumeReadingSession()
+                        }
+                    }
+            }
+        }
         if (isOnlineLaunch) {
             loadOnlineEntry(
                 extensionId = onlineExtensionId,
@@ -482,6 +502,8 @@ class ReaderViewModel(
     // region 2. Public Actions & Interactions
     fun resumeReadingSession() {
         if (isEphemeralActive) return
+        isReaderForegroundActive = true
+        if (ttsState.value.isPlaying) return
         val now = clockMillis()
         when (val current = sessionState) {
             ReadingSessionState.Inactive,
@@ -515,7 +537,16 @@ class ReaderViewModel(
 
     fun pauseReadingSession() {
         if (isEphemeralActive) return
+        isReaderForegroundActive = false
         val pauseNow = clockMillis()
+        tryCommitCurrentPositionOnSettle(pauseNow)?.let { progress ->
+            saveProgressJob?.cancel()
+            saveProgressJob = null
+            lastPersistTime = pauseNow
+            launchBackgroundIo("Failed to persist settled reading progress") {
+                repository.saveProgress(progress, force = true)
+            }
+        }
         when (val current = sessionState) {
             ReadingSessionState.Inactive,
             is ReadingSessionState.GracePaused -> Unit
@@ -578,6 +609,7 @@ class ReaderViewModel(
         if (targetBookId == previousBookId) return
 
         val wasSessionTracking = sessionState !is ReadingSessionState.Inactive
+        tryCommitCurrentPositionOnSettle()
         val settledSession = settleReadingSessionOnClear(previousBookId)
         val pendingProgress = currentReadingProgress(previousBookId)
 
@@ -672,6 +704,7 @@ class ReaderViewModel(
             resetContinuousReading()
             paceTracker.resetAnchor(now, progressPercent = null)
         }
+        lastNavigationWasJump = isJump
 
         watchdogJob?.cancel()
         watchdogJob = null
@@ -1893,14 +1926,34 @@ class ReaderViewModel(
         }
         val now = clockMillis()
         recordReadingActivity(chapterIndex = chapterIndex, now = now, progressPercent = percent)
-        readTracker.tryCommit(
+        val previousCompletedAt = readTracker.completedAt
+        val nearBookEnd = isNearBookCompletion(
+            chapterIndex = chapterIndex,
+            chapterProgress = chapterProgress,
+            currentPage = currentPage,
+            totalPages = totalPages,
+            progressPercent = percent
+        )
+        val effectiveReadPercent = if (nearBookEnd) 1f else percent
+        val effectiveReadChapterProgress = if (nearBookEnd) 1f else chapterProgress
+        val bypassContinuous = nearBookEnd &&
+            !lastNavigationWasJump &&
+            sessionState is ReadingSessionState.Active
+        val committed = readTracker.tryCommit(
             continuousWindowStartedAt = (sessionState as? ReadingSessionState.Active)?.continuousWindowStartedAt,
             now = now,
             chapterIndex = chapterIndex,
             charOffset = charOffset,
-            chapterProgress = chapterProgress,
-            progressPercent = percent
+            chapterProgress = effectiveReadChapterProgress,
+            progressPercent = effectiveReadPercent,
+            bypassContinuousWindow = bypassContinuous,
+            minContinuousOverrideMs = if (nearBookEnd && lastNavigationWasJump) {
+                ContinuousReadingTracker.JUMP_END_CONFIRM_MS
+            } else {
+                null
+            }
         )
+        val justCompleted = committed && previousCompletedAt == null && readTracker.completedAt != null
         if (!state.isChapterCover(chapterIndex)) {
             if (immediate || state.navigationPhase is ReaderNavigationPhase.Seeking) {
                 paceTracker.resetAnchor(now, percent)
@@ -1927,11 +1980,11 @@ class ReaderViewModel(
         )
 
         saveProgressJob?.cancel()
-        if (immediate || now - lastPersistTime >= PROGRESS_PERSIST_INTERVAL_MS) {
+        if (immediate || justCompleted || now - lastPersistTime >= PROGRESS_PERSIST_INTERVAL_MS) {
             saveProgressJob = null
             lastPersistTime = now
             launchBackgroundIo("Failed to save reading progress") {
-                repository.saveProgress(progress)
+                repository.saveProgress(progress, force = justCompleted)
             }
         } else {
             saveProgressJob = launchBackgroundIo("Failed to save debounced progress") {
@@ -1943,6 +1996,7 @@ class ReaderViewModel(
     }
 
     fun flushProgress() {
+        tryCommitCurrentPositionOnSettle()
         val pending = currentReadingProgress() ?: return
         saveProgressJob?.cancel()
         saveProgressJob = null
@@ -1984,9 +2038,6 @@ class ReaderViewModel(
             ?: return Result.failure(IllegalStateException("Cover search service unavailable"))
         return service.search(query, source)
     }
-
-    suspend fun fetchRemoteCoverPreviewBytes(url: String, referer: String? = null): ByteArray? =
-        coverSearchService?.fetchImageBytes(url, referer)?.getOrNull()
 
     suspend fun applyCoverFromUri(sourceUri: Uri): Result<Book> =
         updateCurrentBookCover { repository.replaceBookCoverFromUri(it, sourceUri) }
@@ -2388,10 +2439,13 @@ class ReaderViewModel(
             chapterIndex = progress?.readChapterIndex ?: 0,
             charOffset = progress?.readCharOffset ?: 0,
             chapterProgress = progress?.readChapterProgress ?: 0f,
-            progressPercent = progress?.readProgressPercent ?: 0f
+            progressPercent = progress?.readProgressPercent ?: 0f,
+            completedAt = progress?.completedAt
         )
 
         val (offsets, totalBytes) = ReaderSeekMath.calculateOffsets(chapters)
+        effectiveEndChapterIndex = resolveEffectiveEndChapterIndex(chapters, offsets, totalBytes)
+        lastNavigationWasJump = landing == BookSwitchLanding.End
         val parsedKey = book.parseOnlineExtensionKey()
         val resolvedExtId = onlineExtId ?: parsedKey?.first
         val resolvedWorkId = onlineWorkIdOverride ?: parsedKey?.second
@@ -2714,9 +2768,13 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
+        isReaderForegroundActive = false
         val exitedBookId = _uiState.value.book?.id
         ttsController?.onReaderExited(exitedBookId)
         val wasEphemeral = isEphemeralActive
+        if (!wasEphemeral) {
+            tryCommitCurrentPositionOnSettle()
+        }
         val settledSession = if (wasEphemeral) null else settleReadingSessionOnClear()
         val pending = if (wasEphemeral) null else currentReadingProgress()
         cancelTransientJobs(includeLoadAndSearch = false)
@@ -2971,7 +3029,7 @@ class ReaderViewModel(
                 )
             }
             ReadingSessionState.IdleSettled -> {
-                if (isEphemeralActive) return
+                if (isEphemeralActive || ttsState.value.isPlaying) return
                 sessionState = createActiveSession(now = now, chapterIndex = chapterIndex)
                 scheduleSessionIdleWatchdog(now)
                 syncSessionTimerState(now)
@@ -3105,6 +3163,66 @@ class ReaderViewModel(
         _readingWordsPerMinute.value = paceTracker.wordsPerMinute
     }
 
+    private fun settleVisualSessionForTtsHandoff() {
+        if (isEphemeralActive) return
+        val session = settleReadingSessionOnClear() ?: return
+        launchBackgroundIo("Failed to record reading session before TTS") {
+            repository.recordReadingSession(session)
+        }
+    }
+
+    private fun isNearBookCompletion(
+        chapterIndex: Int,
+        chapterProgress: Float,
+        currentPage: Int,
+        totalPages: Int,
+        progressPercent: Float
+    ): Boolean {
+        if (progressPercent >= COMPLETED_PROGRESS_THRESHOLD) return true
+        val state = _uiState.value
+        if (state.chapters.isEmpty()) return false
+        if (chapterIndex > effectiveEndChapterIndex) return true
+        return chapterIndex == effectiveEndChapterIndex &&
+            isAtChapterEnd(chapterProgress, currentPage, totalPages)
+    }
+
+    private fun tryCommitCurrentPositionOnSettle(now: Long = clockMillis()): ReadingProgress? {
+        if (isEphemeralActive) return null
+        val state = _uiState.value
+        if (state.contentState != BookContentState.Ready || state.chapters.isEmpty()) return null
+        if (state.isCurrentChapterCover) return null
+        val activeWindowStart = when (val current = sessionState) {
+            is ReadingSessionState.Active -> current.continuousWindowStartedAt
+            is ReadingSessionState.GracePaused -> current.continuousWindowStartedAt
+            else -> null
+        } ?: return null
+        val nearBookEnd = isNearBookCompletion(
+            chapterIndex = state.currentChapterIndex,
+            chapterProgress = state.currentChapterProgress,
+            currentPage = state.currentPage,
+            totalPages = state.totalPages,
+            progressPercent = state.currentProgressPercent
+        )
+        val effectivePercent = if (nearBookEnd) 1f else state.currentProgressPercent
+        val effectiveChapterProgress = if (nearBookEnd) 1f else state.currentChapterProgress
+        val bypassContinuous = nearBookEnd && !lastNavigationWasJump
+        val committed = readTracker.tryCommit(
+            continuousWindowStartedAt = activeWindowStart,
+            now = now,
+            chapterIndex = state.currentChapterIndex,
+            charOffset = state.currentCharOffset,
+            chapterProgress = effectiveChapterProgress,
+            progressPercent = effectivePercent,
+            bypassContinuousWindow = bypassContinuous,
+            minContinuousOverrideMs = if (nearBookEnd && lastNavigationWasJump) {
+                ContinuousReadingTracker.JUMP_END_CONFIRM_MS
+            } else {
+                null
+            }
+        )
+        return if (committed) currentReadingProgress() else null
+    }
+
     private fun buildReadingProgress(
         targetBookId: Long,
         chapterIndex: Int,
@@ -3120,7 +3238,8 @@ class ReaderViewModel(
         readChapterIndex = readTracker.readChapterIndex,
         readCharOffset = readTracker.readCharOffset,
         readChapterProgress = readTracker.readChapterProgress,
-        readProgressPercent = readTracker.readProgressPercent
+        readProgressPercent = readTracker.readProgressPercent,
+        completedAt = readTracker.completedAt
     )
 
     private fun currentReadingProgress(targetBookId: Long = activeBookId): ReadingProgress? {
@@ -3245,36 +3364,43 @@ class ContinuousReadingTracker(
 ) {
     companion object {
         const val DEFAULT_MIN_CONTINUOUS_MS = 30_000L
+        const val JUMP_END_CONFIRM_MS = 8_000L
     }
 
     private var chapterIndex: Int = 0
     private var charOffset: Int = 0
     private var chapterProgress: Float = 0f
     private var progressPercent: Float = 0f
+    private var _completedAt: Long? = null
 
     val readChapterIndex: Int get() = chapterIndex
     val readCharOffset: Int get() = charOffset
     val readChapterProgress: Float get() = chapterProgress
     val readProgressPercent: Float get() = progressPercent
+    val completedAt: Long? get() = _completedAt
 
     fun restore(
         chapterIndex: Int,
         charOffset: Int,
         chapterProgress: Float,
-        progressPercent: Float
+        progressPercent: Float,
+        completedAt: Long? = null
     ) {
         this.chapterIndex = chapterIndex
         this.charOffset = charOffset
         this.chapterProgress = chapterProgress
         this.progressPercent = progressPercent
+        this._completedAt = completedAt?.takeIf { it > 0L }
     }
 
     fun isContinuousReadingQualified(
         continuousWindowStartedAt: Long?,
-        now: Long
+        now: Long,
+        minContinuousOverrideMs: Long? = null
     ): Boolean {
         val startedAt = continuousWindowStartedAt ?: return false
-        return now - startedAt >= minContinuousMs
+        val threshold = minContinuousOverrideMs ?: minContinuousMs
+        return now - startedAt >= threshold
     }
 
     fun tryCommit(
@@ -3283,15 +3409,28 @@ class ContinuousReadingTracker(
         chapterIndex: Int,
         charOffset: Int,
         chapterProgress: Float,
-        progressPercent: Float
+        progressPercent: Float,
+        bypassContinuousWindow: Boolean = false,
+        minContinuousOverrideMs: Long? = null
     ): Boolean {
-        if (!isContinuousReadingQualified(continuousWindowStartedAt, now)) return false
-        if (!(progressPercent > this.progressPercent)) return false
+        if (!bypassContinuousWindow &&
+            !isContinuousReadingQualified(continuousWindowStartedAt, now, minContinuousOverrideMs)
+        ) {
+            return false
+        }
+        val advancesProgress = progressPercent > this.progressPercent
+        val fillsMissingCompletedAt = progressPercent >= COMPLETED_PROGRESS_THRESHOLD && _completedAt == null
+        if (!advancesProgress && !fillsMissingCompletedAt) return false
 
-        this.chapterIndex = chapterIndex
-        this.charOffset = charOffset
-        this.chapterProgress = chapterProgress
-        this.progressPercent = progressPercent
+        if (advancesProgress) {
+            this.chapterIndex = chapterIndex
+            this.charOffset = charOffset
+            this.chapterProgress = chapterProgress
+            this.progressPercent = progressPercent
+        }
+        if (this.progressPercent >= COMPLETED_PROGRESS_THRESHOLD && _completedAt == null) {
+            _completedAt = now.takeIf { it > 0L }
+        }
         return true
     }
 }

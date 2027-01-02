@@ -20,6 +20,7 @@ import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.BookTombstone
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
@@ -49,6 +50,7 @@ data class BookEntity(
     val coverHash: String? = null,
     val coverUpdatedAt: Long = 0L,
     val coverProbeState: CoverProbeState = CoverProbeState.UNPROBED,
+    val coverColorJson: String? = null,
     val wordCount: Long = 0L,
     val totalChapters: Int = 0,
     val metadataJson: String? = null,
@@ -94,6 +96,7 @@ data class BookEntity(
             coverHash = coverHash,
             coverUpdatedAt = coverUpdatedAt,
             coverProbeState = coverProbeState,
+            coverColorProfile = CoverColorProfile.decode(coverColorJson),
             wordCount = wordCount,
             totalChapters = totalChapters,
             originalTitle = meta.originalTitle,
@@ -142,6 +145,7 @@ data class BookEntity(
             coverHash = book.coverHash,
             coverUpdatedAt = book.coverUpdatedAt,
             coverProbeState = book.coverProbeState,
+            coverColorJson = book.coverColorProfile?.encode(),
             wordCount = book.wordCount,
             totalChapters = book.totalChapters,
             metadataJson = BookMetadataPayload.fromDomain(book).encodeOrNull(),
@@ -390,7 +394,8 @@ data class ReadingProgressEntity(
     val readCharOffset: Int = 0,
     val readChapterProgress: Float = 0f,
     val readProgressPercent: Float = 0f,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null
 ) {
     fun toDomain(): ReadingProgress = ReadingProgress(
         bookId = bookId,
@@ -402,7 +407,8 @@ data class ReadingProgressEntity(
         readCharOffset = readCharOffset,
         readChapterProgress = readChapterProgress,
         readProgressPercent = readProgressPercent,
-        updatedAt = updatedAt
+        updatedAt = updatedAt,
+        completedAt = completedAt
     )
 
     companion object {
@@ -416,7 +422,8 @@ data class ReadingProgressEntity(
             readCharOffset = progress.readCharOffset,
             readChapterProgress = progress.readChapterProgress,
             readProgressPercent = progress.readProgressPercent,
-            updatedAt = progress.updatedAt
+            updatedAt = progress.updatedAt,
+            completedAt = progress.completedAt
         )
     }
 }
@@ -595,7 +602,8 @@ interface BookDao {
         SET coverPath = :coverPath,
             coverHash = :coverHash,
             coverUpdatedAt = :coverUpdatedAt,
-            coverProbeState = :coverProbeState
+            coverProbeState = :coverProbeState,
+            coverColorJson = :coverColorJson
         WHERE id = :id
         """
     )
@@ -604,7 +612,15 @@ interface BookDao {
         coverPath: String?,
         coverHash: String?,
         coverUpdatedAt: Long,
-        coverProbeState: CoverProbeState
+        coverProbeState: CoverProbeState,
+        coverColorJson: String?,
+    ): Int
+
+    @Query("UPDATE books SET coverColorJson = :coverColorJson WHERE id = :id AND coverHash = :coverHash")
+    suspend fun updateCoverColorIfHashMatches(
+        id: Long,
+        coverHash: String,
+        coverColorJson: String?,
     ): Int
 
     @Query("SELECT DISTINCT coverHash FROM books WHERE coverHash IS NOT NULL AND coverHash != ''")

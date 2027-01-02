@@ -93,7 +93,7 @@ data class RoamFieldConfig(
     val bands: List<RoamBookBand> = emptyList(),
     val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Random,
     val seed: Long = 0L,
-    val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
     val coverColors: Map<Long, RoamCoverColor> = emptyMap(),
 )
@@ -111,7 +111,7 @@ data class RoamWorldBounds(
 }
 
 interface RoamSpatialField {
-    val arrangement: BookshelfRoamArrangement
+    val groupBy: BookshelfGroupBy
     val canvasMode: BookshelfRoamCanvasMode
     val bookCount: Int
     val worldBounds: RoamWorldBounds?
@@ -134,7 +134,7 @@ interface RoamSpatialField {
 
 fun createRoamSpatialField(
     books: List<Book>,
-    arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     seed: Long = 0L,
     canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
 ): RoamSpatialField = createRoamSpatialField(
@@ -142,13 +142,13 @@ fun createRoamSpatialField(
         books = books,
         sortOrder = BookshelfSortOrder.Random,
         seed = seed,
-        arrangement = arrangement,
+        groupBy = groupBy,
         canvasMode = canvasMode,
     )
 )
 
 fun createRoamSpatialField(config: RoamFieldConfig): RoamSpatialField {
-    if (config.arrangement == BookshelfRoamArrangement.CoverHue) {
+    if (config.groupBy == BookshelfGroupBy.CoverHue) {
         return CoverHueRoamField(
             books = config.books,
             coverColors = config.coverColors,
@@ -166,7 +166,7 @@ fun createRoamSpatialField(config: RoamFieldConfig): RoamSpatialField {
             bands = if (hasRealCluster && totalClusterBooks >= MIN_ISLAND_LIBRARY_SIZE) nonEmptyBands else emptyList(),
             sortOrder = config.sortOrder,
             seed = config.seed,
-            arrangement = config.arrangement,
+            groupBy = config.groupBy,
         )
     }
     if (hasRealCluster && totalClusterBooks >= MIN_ISLAND_LIBRARY_SIZE) {
@@ -174,20 +174,20 @@ fun createRoamSpatialField(config: RoamFieldConfig): RoamSpatialField {
             bands = nonEmptyBands,
             sortOrder = config.sortOrder,
             seed = config.seed,
-            arrangement = config.arrangement,
+            groupBy = config.groupBy,
         )
     }
     return when (config.sortOrder) {
         BookshelfSortOrder.Random -> PseudoRandomRoamSpatialField(
             books = config.books,
             seed = config.seed,
-            arrangement = config.arrangement,
+            groupBy = config.groupBy,
         )
         BookshelfSortOrder.Ascending,
         BookshelfSortOrder.Descending -> ConcentricRadialRoamField(
             books = config.books,
             seed = config.seed,
-            arrangement = config.arrangement,
+            groupBy = config.groupBy,
         )
     }
 }
@@ -199,7 +199,7 @@ fun createRoamSpatialField(config: RoamFieldConfig): RoamSpatialField {
 class PseudoRandomRoamSpatialField(
     private val books: List<Book>,
     private val seed: Long,
-    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    override val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
 ) : RoamSpatialField {
 
     override val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite
@@ -310,7 +310,7 @@ class PseudoRandomRoamSpatialField(
 internal class ConcentricRadialRoamField(
     private val books: List<Book>,
     private val seed: Long,
-    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    override val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
 ) : RoamSpatialField {
 
     override val canvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite
@@ -533,7 +533,7 @@ internal class OrganicIslandRoamField(
     bands: List<RoamBookBand>,
     sortOrder: BookshelfSortOrder,
     private val seed: Long,
-    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    override val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
 ) : RoamSpatialField {
 
     private val books: List<Book>
@@ -955,7 +955,7 @@ internal class FiniteSalonRoamField(
     bands: List<RoamBookBand>,
     sortOrder: BookshelfSortOrder,
     private val seed: Long,
-    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
+    override val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
 ) : RoamSpatialField {
 
     private val flatBooks: List<Book>
@@ -1455,7 +1455,7 @@ internal class CoverHueRoamField(
     override val canvasMode: BookshelfRoamCanvasMode,
 ) : RoamSpatialField {
 
-    override val arrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.CoverHue
+    override val groupBy: BookshelfGroupBy = BookshelfGroupBy.CoverHue
     override val bookCount: Int get() = orderedBooks.size
 
     private val orderedBooks: List<Book>

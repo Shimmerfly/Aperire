@@ -590,6 +590,7 @@ internal fun rememberBookshelfFastScrollLabels(
                     BookshelfGroupBy.Subject -> ungroupedSubject
                     BookshelfGroupBy.Directory -> ungroupedDirectory
                     BookshelfGroupBy.Origin -> ungroupedOrigin
+                    BookshelfGroupBy.CoverHue,
                     BookshelfGroupBy.None -> ungroupedDefault
                 }
             },

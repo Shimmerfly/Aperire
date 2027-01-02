@@ -124,11 +124,14 @@ import com.dollchestra.aperire.ui.components.book.BOOK_COVER_VIRTUAL_URL
 import com.dollchestra.aperire.ui.components.book.BookImageAnchor
 import com.dollchestra.aperire.ui.components.book.BookImagePreview
 import com.dollchestra.aperire.ui.components.book.BookImageViewer
+import com.dollchestra.aperire.ui.components.book.rememberBookThemeSeed
+import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.PredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.rememberPredictiveBackProgressState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
+import com.dollchestra.aperire.ui.designsystem.theme.LocalAppearanceSettings
 import com.dollchestra.aperire.ui.navigation.findActivity
 import com.dollchestra.aperire.ui.reader.chrome.BookmarkNoteEditorSheet
 import com.dollchestra.aperire.ui.reader.chrome.FootnoteEditorRequest
@@ -451,7 +454,6 @@ fun ReaderScreen(
                 )
             },
             onSearchRemoteCovers = viewModel::searchRemoteCovers,
-            onLoadRemotePreviewBytes = viewModel::fetchRemoteCoverPreviewBytes,
             onApplyCoverFromUri = viewModel::applyCoverFromUri,
             onApplyCoverFromBytes = viewModel::applyCoverFromBytes,
             onApplyCoverFromRemoteCandidate = viewModel::applyCoverFromRemoteCandidate,
@@ -505,8 +507,16 @@ fun ReaderScreen(
         },
     )
     val latestChromeMode by rememberUpdatedState(chromeMode)
+    val bookDynamicColorEnabled = LocalAppearanceSettings.current.bookDynamicColor
+    val bookThemeSeed = rememberBookThemeSeed(
+        book = uiState.book,
+        enabled = bookDynamicColorEnabled,
+    )
 
-    ReadingThemeProvider(settings = settings) {
+    ReadingThemeProvider(
+        settings = settings,
+        bookThemeSeed = bookThemeSeed,
+    ) {
         val readingColors = LocalReadingColors.current
         val resources = LocalResources.current
 
@@ -1431,7 +1441,6 @@ private data class ReaderModalsActions(
     val onResolveImageBytes: suspend (String) -> ByteArray?,
     val onJumpToImageLocation: (chapterIndex: Int, blockIndex: Int, imagePath: String) -> Unit,
     val onSearchRemoteCovers: suspend (String, CoverSearchSource) -> Result<List<RemoteCoverCandidate>>,
-    val onLoadRemotePreviewBytes: suspend (String, String?) -> ByteArray?,
     val onApplyCoverFromUri: suspend (Uri) -> Result<Book>,
     val onApplyCoverFromBytes: suspend (ByteArray) -> Result<Book>,
     val onApplyCoverFromRemoteCandidate: suspend (RemoteCoverCandidate) -> Result<Book>,
@@ -2732,7 +2741,6 @@ private fun ReaderModalsHost(
             actions.onJumpToImageLocation(chapterIndex, blockIndex, imagePath)
         },
         onSearchRemoteCovers = actions.onSearchRemoteCovers,
-        onLoadRemotePreviewBytes = actions.onLoadRemotePreviewBytes,
         onApplyCoverFromUri = actions.onApplyCoverFromUri,
         onApplyCoverFromBytes = actions.onApplyCoverFromBytes,
         onApplyCoverFromRemoteCandidate = actions.onApplyCoverFromRemoteCandidate,

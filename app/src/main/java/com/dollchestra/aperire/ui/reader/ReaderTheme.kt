@@ -31,6 +31,7 @@ import com.dollchestra.aperire.domain.reader.ReaderThemeItem
 import com.dollchestra.aperire.domain.reader.ReadingSettings
 import com.dollchestra.aperire.domain.system.DarkModePreference
 import com.dollchestra.aperire.ui.designsystem.theme.AperireColorSchemeOverride
+import com.dollchestra.aperire.ui.designsystem.theme.BookThemeSeed
 import com.dollchestra.aperire.ui.designsystem.theme.parseHexColor
 import com.materialkolor.ktx.blend
 import com.materialkolor.ktx.toHct
@@ -230,6 +231,7 @@ fun ReaderEyeCareOverlay(
 @Composable
 fun ReadingThemeProvider(
     settings: ReadingSettings,
+    bookThemeSeed: BookThemeSeed? = null,
     content: @Composable () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
@@ -244,6 +246,7 @@ fun ReadingThemeProvider(
     CompositionLocalProvider(LocalReadingColors provides readingColors) {
         AperireColorSchemeOverride(
             isDark = readingColors.isDark,
+            bookThemeSeed = bookThemeSeed,
             content = content
         )
     }

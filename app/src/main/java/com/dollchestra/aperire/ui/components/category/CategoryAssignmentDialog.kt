@@ -1,23 +1,18 @@
 package com.dollchestra.aperire.ui.components.category
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -39,9 +33,17 @@ import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialog
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTriStateCheckboxItem
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
 
-private val CategoryRowShape = RoundedCornerShape(10.dp)
+private object CategoryAssignmentDialogTokens {
+    val CreateIconSize = 18.dp
+    val ActionSpacing = 4.dp
+    val CreateButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+    val DismissButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    val ConfirmButtonPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+}
 
 data class CategoryAssignmentDelta(
     val addCategoryIds: Set<Long>,
@@ -199,19 +201,19 @@ fun CategoryAssignmentDialog(
                 TextButton(
                     onClick = onCreateCategory,
                     shape = PillShape,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                    contentPadding = CategoryAssignmentDialogTokens.CreateButtonPadding,
                 ) {
                     Icon(
                         imageVector = AperireIcons.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(CategoryAssignmentDialogTokens.CreateIconSize),
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(CategoryAssignmentDialogTokens.ActionSpacing))
                     Text(
                         text = stringResource(R.string.book_detail_category_create),
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
                     )
                 }
 
@@ -220,10 +222,10 @@ fun CategoryAssignmentDialog(
                 AperireDialogDismissButton(
                     text = stringResource(DesignSystemR.string.action_cancel),
                     onClick = onDismissRequest,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    contentPadding = CategoryAssignmentDialogTokens.DismissButtonPadding,
                 )
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(CategoryAssignmentDialogTokens.ActionSpacing))
 
                 AperireDialogConfirmButton(
                     text = stringResource(DesignSystemR.string.action_confirm),
@@ -235,7 +237,7 @@ fun CategoryAssignmentDialog(
                             )
                         )
                     },
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+                    contentPadding = CategoryAssignmentDialogTokens.ConfirmButtonPadding,
                 )
             }
         },
@@ -251,59 +253,26 @@ fun CategoryAssignmentDialog(
             )
         } else {
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState()),
             ) {
-                allCategories.forEach { category ->
-                    val state = selectionStates[category.id] ?: ToggleableState.Off
-                    val initial = baselineStates[category.id] ?: ToggleableState.Off
-                    CategorySelectionRow(
-                        name = category.name,
-                        state = state,
-                        onToggle = {
-                            val next = nextCategoryAssignmentState(current = state, initial = initial)
-                            selectionStates = selectionStates + (category.id to next)
-                            userEditedIds = userEditedIds + category.id
-                        }
-                    )
+                AperireListGroup(modifier = Modifier.fillMaxWidth()) {
+                    items(allCategories, key = { it.id }) { category ->
+                        val state = selectionStates[category.id] ?: ToggleableState.Off
+                        val initial = baselineStates[category.id] ?: ToggleableState.Off
+                        AperireTriStateCheckboxItem(
+                            title = category.name,
+                            state = state,
+                            onClick = {
+                                val next = nextCategoryAssignmentState(current = state, initial = initial)
+                                selectionStates = selectionStates + (category.id to next)
+                                userEditedIds = userEditedIds + category.id
+                            },
+                        )
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CategorySelectionRow(
-    name: String,
-    state: ToggleableState,
-    onToggle: () -> Unit
-) {
-    Surface(
-        onClick = onToggle,
-        shape = CategoryRowShape,
-        color = when (state) {
-            ToggleableState.On -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-            ToggleableState.Indeterminate -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.28f)
-            ToggleableState.Off -> Color.Transparent
-        },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            TriStateCheckbox(
-                state = state,
-                onClick = onToggle
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
         }
     }
 }

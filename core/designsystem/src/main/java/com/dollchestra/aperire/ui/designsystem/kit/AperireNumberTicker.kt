@@ -13,19 +13,16 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
@@ -51,6 +49,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -62,6 +62,7 @@ import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -171,10 +172,8 @@ fun AperireNumberTicker(
 }
 
 /**
- * 将已格式化的多语言/带单位文案拆分为字面量与数字槽位：
- * - 支持整数、小数、正负号与前导零（如 `1.05 sp`、`-0.5`、`14:05`、`+25%`）；
- * - 传入 [numericAnchor] 时由真实数值统一驱动整段滚动方向，避免 `1.9 -> 2.0` 等跨位反向；
- * - 文本结构变化（如 `自动 <-> 3 列`、`45 分钟 <-> 1 小时 20 分`）按结构指纹自动平滑过渡。
+ * 将已格式化的多语言/带单位文案拆分为字面量与数字槽位，在同一行共享基线并按逻辑推进宽度排版。
+ * 传入 [numericAnchor] 时由真实数值统一驱动整段滚动方向；结构变化按签名自动过渡。
  */
 @Composable
 fun AperireTickerText(
@@ -199,7 +198,6 @@ fun AperireTickerText(
 
     SideEffect { anchorTracker.commit(numericAnchor, anchorDirection) }
 
-    val latestParsed = parsed
     val structureDirection = anchorDirection ?: anchorTracker.lastDirection
     val structureAlignment = when (horizontalArrangement) {
         Arrangement.Center -> Alignment.Center
@@ -216,11 +214,11 @@ fun AperireTickerText(
             this.text = AnnotatedString(text)
         },
     ) { targetSignature ->
-        // 退场旧结构保留离开该签名时最近一帧快照，防止交叉过渡期间旧文案突变为新结构内容。
-        val retainedFrame = remember(targetSignature) { Ref(latestParsed) }
-        val activeFrame = if (latestParsed.signature == targetSignature) latestParsed else retainedFrame.value
-        if (latestParsed.signature == targetSignature) {
-            SideEffect { retainedFrame.value = latestParsed }
+        // 退场旧结构保留离开该签名时的快照，防止交叉过渡期间旧文案突变为新结构内容。
+        val retainedFrame = remember(targetSignature) { Ref(parsed) }
+        val activeFrame = if (parsed.signature == targetSignature) parsed else retainedFrame.value
+        if (parsed.signature == targetSignature) {
+            SideEffect { retainedFrame.value = parsed }
         }
 
         TickerSegmentedRow(
@@ -241,7 +239,7 @@ fun AperireTickerText(
 
 // endregion
 
-// region 2. 分段行与零重排机械滚轮节点
+// region 2. 单层统一分段布局与独立滚轮节点
 
 @Composable
 private fun TickerSegmentedRow(
@@ -257,110 +255,182 @@ private fun TickerSegmentedRow(
     motionSpec: TickerMotionSpec,
     horizontalArrangement: Arrangement.Horizontal,
 ) {
-    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
     val localTextStyle = LocalTextStyle.current
+    val localContentColor = LocalContentColor.current
+    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
+
     val literalMeasureStyle = remember(localTextStyle, style, fontWeight) {
-        val merged = localTextStyle.merge(style)
-        if (fontWeight != null) merged.copy(fontWeight = fontWeight) else merged
+        resolveTickerMeasureStyle(localTextStyle, style, fontWeight, tabularFigures = false)
     }
-    val literalAdvances = remember(segments, literalMeasureStyle, textMeasurer) {
-        segments.map { segment ->
-            if (segment is TickerTextSegment.Literal) {
-                textMeasurer.measure(segment.text, literalMeasureStyle, maxLines = 1, softWrap = false).inlineAdvancePx
-            } else {
-                0f
-            }
+    val numberMeasureStyle = remember(localTextStyle, numberStyle, numberFontWeight, tabularFigures) {
+        resolveTickerMeasureStyle(localTextStyle, numberStyle, numberFontWeight, tabularFigures)
+    }
+
+    // 仅按字面量内容缓存，数字高频更新时字面量零重测。
+    val literalTexts = segments.map { (it as? TickerTextSegment.Literal)?.text }
+    val literalLayouts = remember(literalTexts, literalMeasureStyle, textMeasurer) {
+        literalTexts.map { literal ->
+            literal?.let { textMeasurer.measure(it, literalMeasureStyle, maxLines = 1, softWrap = false) }
         }
     }
 
-    Layout(
-        content = {
-            var literalOrdinal = 0
-            var numberOrdinal = 0
-            segments.forEach { segment ->
-                when (segment) {
-                    is TickerTextSegment.Literal -> key("l_${literalOrdinal++}") {
-                        Text(
-                            text = segment.text,
-                            style = style,
-                            color = color,
-                            fontWeight = fontWeight,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    is TickerTextSegment.Number -> key("n_${numberOrdinal++}") {
-                        val parts = segment.parts
-                        val tracker = remember { DoubleDirectionTracker(parts.numericValue) }
-                        val segmentDirection = forcedDirection ?: tracker.peek(parts.numericValue)
-                        SideEffect { tracker.commit(parts.numericValue, segmentDirection) }
+    val numberMask = segments.map { it is TickerTextSegment.Number }
+    val numberIndices = remember(numberMask) {
+        buildList {
+            numberMask.forEachIndexed { index, isNumber ->
+                if (isNumber) add(index)
+            }
+        }
+    }
+    val numberAtlas = remember(numberIndices.isNotEmpty(), textMeasurer, numberMeasureStyle) {
+        if (numberIndices.isNotEmpty()) buildTickerGlyphAtlas(textMeasurer, numberMeasureStyle) else null
+    }
+    val numberStates = remember(numberIndices) {
+        Array(numberIndices.size) { ordinal ->
+            val parts = (segments[numberIndices[ordinal]] as TickerTextSegment.Number).parts
+            NumberSegmentState(
+                controller = TickerRunController(parts),
+                tracker = DoubleDirectionTracker(parts.numericValue),
+            )
+        }
+    }
+    val segmentToNumberOrdinal = remember(segments.size, numberIndices) {
+        IntArray(segments.size) { -1 }.also { map ->
+            numberIndices.forEachIndexed { ordinal, segmentIndex -> map[segmentIndex] = ordinal }
+        }
+    }
 
-                        TickerNumericRun(
-                            parts = parts,
-                            direction = segmentDirection,
-                            style = numberStyle,
-                            color = numberColor,
-                            fontWeight = numberFontWeight,
-                            tabularFigures = tabularFigures,
-                            motionSpec = motionSpec,
-                        )
-                    }
+    val scope = rememberCoroutineScope()
+    val pendingDirections = IntArray(numberStates.size) { ordinal ->
+        val parts = (segments[numberIndices[ordinal]] as TickerTextSegment.Number).parts
+        forcedDirection ?: numberStates[ordinal].tracker.peek(parts.numericValue)
+    }
+    SideEffect {
+        for (ordinal in numberStates.indices) {
+            val parts = (segments[numberIndices[ordinal]] as TickerTextSegment.Number).parts
+            val dir = pendingDirections[ordinal]
+            val state = numberStates[ordinal]
+            state.tracker.commit(parts.numericValue, dir)
+            state.controller.syncTo(parts, dir, motionSpec, scope)
+        }
+    }
+
+    val resolvedLiteralColor = resolveTickerColor(color, style, localTextStyle, localContentColor)
+    val resolvedNumberColor = resolveTickerColor(numberColor, numberStyle, localTextStyle, localContentColor)
+
+    Layout(
+        modifier = Modifier.drawBehind {
+            if (segments.isEmpty()) return@drawBehind
+            val advances = FloatArray(segments.size)
+            val heights = IntArray(segments.size)
+            val baselines = IntArray(segments.size)
+            populateSegmentMetrics(
+                segments = segments,
+                literalLayouts = literalLayouts,
+                numberStates = numberStates,
+                segmentToNumberOrdinal = segmentToNumberOrdinal,
+                numberAtlas = numberAtlas,
+                tabularFigures = tabularFigures,
+                advances = advances,
+                heights = heights,
+                baselines = baselines,
+            )
+            val placement = computeSegmentedRowLayout(
+                advances = advances,
+                heights = heights,
+                baselines = baselines,
+                constraints = Constraints.fixed(size.width.roundToInt(), size.height.roundToInt()),
+                horizontalArrangement = horizontalArrangement,
+                layoutDirection = layoutDirection,
+                density = this,
+            )
+            for (index in segments.indices) {
+                val x = placement.placeXs[index].toFloat()
+                val y = placement.placeYs[index].toFloat()
+                val literal = literalLayouts[index]
+                if (literal != null) {
+                    drawText(
+                        textLayoutResult = literal,
+                        color = resolvedLiteralColor,
+                        topLeft = Offset(x, y),
+                    )
+                } else if (numberAtlas != null) {
+                    val ordinal = segmentToNumberOrdinal[index]
+                    numberStates[ordinal].controller.draw(
+                        scope = this,
+                        atlas = numberAtlas,
+                        color = resolvedNumberColor,
+                        tabularFigures = tabularFigures,
+                        originX = x,
+                        originY = y,
+                        runWidthPx = advances[index],
+                        clipRightEdge = x + advances[index] > size.width + PRESENCE_EPSILON,
+                    )
                 }
             }
         },
-    ) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val advances = placeables.mapIndexed { index, placeable ->
-            (if (segments[index] is TickerTextSegment.Literal) literalAdvances[index] else placeable.width.toFloat())
+    ) { _, constraints ->
+        if (segments.isEmpty()) {
+            return@Layout layout(width = constraints.minWidth, height = constraints.minHeight) {}
         }
-        val spacingTotal = advances.sum()
-        val targetWidth = spacingTotal.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
-        val maxBaseline = placeables.maxOf { placeable ->
-            val baseline = placeable[FirstBaseline]
-            if (baseline != AlignmentLine.Unspecified) baseline else 0
+        val advances = FloatArray(segments.size)
+        val heights = IntArray(segments.size)
+        val baselines = IntArray(segments.size)
+        populateSegmentMetrics(
+            segments = segments,
+            literalLayouts = literalLayouts,
+            numberStates = numberStates,
+            segmentToNumberOrdinal = segmentToNumberOrdinal,
+            numberAtlas = numberAtlas,
+            tabularFigures = tabularFigures,
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+        )
+        val placement = computeSegmentedRowLayout(
+            advances = advances,
+            heights = heights,
+            baselines = baselines,
+            constraints = constraints,
+            horizontalArrangement = horizontalArrangement,
+            layoutDirection = layoutDirection,
+            density = this,
+        )
+        val alignmentLines: Map<AlignmentLine, Int> = if (placement.baseline != AlignmentLine.Unspecified) {
+            mapOf(FirstBaseline to placement.baseline, LastBaseline to placement.baseline)
+        } else {
+            emptyMap()
         }
-        val placeYs = placeables.map { placeable ->
-            val baseline = placeable[FirstBaseline]
-            if (baseline != AlignmentLine.Unspecified) maxBaseline - baseline else 0
-        }
-        val maxBottom = placeables.indices.maxOf { index -> placeYs[index] + placeables[index].height }
-        val targetHeight = maxOf(maxBaseline, maxBottom).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(
+            width = placement.width,
+            height = placement.height,
+            alignmentLines = alignmentLines,
+        ) {}
+    }
+}
 
-        // 以各段逻辑推进宽度而非含尾字距的 Placeable.width 作为排布槽宽，消除接缝重复 letterSpacing。
-        val advancesRounded = IntArray(advances.size)
-        var remainder = 0f
-        for (index in advances.indices) {
-            val exact = advances[index] + remainder
-            val rounded = exact.roundToInt()
-            advancesRounded[index] = rounded
-            remainder = exact - rounded
-        }
-        val placeXs = IntArray(advancesRounded.size)
-        val isRtl = layoutDirection == LayoutDirection.Rtl
-        val isEndAligned = (horizontalArrangement == Arrangement.End && !isRtl) ||
-            (horizontalArrangement == Arrangement.Start && isRtl)
-        val isCenterAligned = horizontalArrangement == Arrangement.Center
-        val contentWidth = advancesRounded.sum()
-        val leadingFree = (targetWidth - contentWidth).coerceAtLeast(0)
-        var cursorX = when {
-            isEndAligned -> targetWidth
-            isCenterAligned -> leadingFree / 2
-            else -> leadingFree
-        }
-        val step = if (isEndAligned) -1 else 1
-        for (index in placeables.indices) {
-            if (step > 0) {
-                placeXs[index] = cursorX
-                cursorX += advancesRounded[index]
-            } else {
-                cursorX -= advancesRounded[index]
-                placeXs[index] = cursorX
-            }
-        }
-        layout(width = targetWidth, height = targetHeight) {
-            placeables.forEachIndexed { index, placeable ->
-                placeable.place(x = placeXs[index], y = placeYs[index])
-            }
+private fun populateSegmentMetrics(
+    segments: List<TickerTextSegment>,
+    literalLayouts: List<TextLayoutResult?>,
+    numberStates: Array<NumberSegmentState>,
+    segmentToNumberOrdinal: IntArray,
+    numberAtlas: TickerGlyphAtlas?,
+    tabularFigures: Boolean,
+    advances: FloatArray,
+    heights: IntArray,
+    baselines: IntArray,
+) {
+    for (index in segments.indices) {
+        val literal = literalLayouts[index]
+        if (literal != null) {
+            advances[index] = literal.inlineAdvancePx
+            heights[index] = literal.size.height
+            baselines[index] = literal.firstBaseline.roundToInt()
+        } else if (numberAtlas != null) {
+            val ordinal = segmentToNumberOrdinal[index]
+            advances[index] = numberStates[ordinal].controller.measureAdvancePx(numberAtlas, tabularFigures)
+            heights[index] = numberAtlas.lineHeightPx
+            baselines[index] = numberAtlas.firstBaselinePx
         }
     }
 }
@@ -381,23 +451,13 @@ internal fun TickerNumericRun(
     val localContentColor = LocalContentColor.current
     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
 
-    // 剥离颜色后再测量字形图集，颜色动画仅在 Draw 阶段覆盖着色，零重测开销。
     val measureStyle = remember(localTextStyle, style, fontWeight, tabularFigures) {
-        val merged = localTextStyle.merge(style)
-        val withWeight = if (fontWeight != null) merged.copy(fontWeight = fontWeight) else merged
-        val withFeatures = if (tabularFigures && withWeight.fontFeatureSettings == null) {
-            withWeight.copy(fontFeatureSettings = TABULAR_FIGURES_FEATURE)
-        } else {
-            withWeight
-        }
-        withFeatures.copy(color = Color.Unspecified)
+        resolveTickerMeasureStyle(localTextStyle, style, fontWeight, tabularFigures)
     }
     val atlas = remember(textMeasurer, measureStyle) {
         buildTickerGlyphAtlas(textMeasurer, measureStyle)
     }
-    val resolvedColor = color.takeOrElse {
-        style.color.takeOrElse { localTextStyle.color.takeOrElse { localContentColor } }
-    }
+    val resolvedColor = resolveTickerColor(color, style, localTextStyle, localContentColor)
 
     val scope = rememberCoroutineScope()
     val runController = controller ?: remember { TickerRunController(parts) }
@@ -408,18 +468,149 @@ internal fun TickerNumericRun(
 
     Layout(
         modifier = modifier.drawBehind {
-            clipRect {
-                runController.draw(this, atlas, resolvedColor, tabularFigures)
-            }
+            val runWidth = runController.measureAdvancePx(atlas, tabularFigures)
+            val verticalOffset = ((size.height - atlas.lineHeightPx) * 0.5f).coerceAtLeast(0f)
+            runController.draw(
+                scope = this,
+                atlas = atlas,
+                color = resolvedColor,
+                tabularFigures = tabularFigures,
+                originX = 0f,
+                originY = verticalOffset,
+                runWidthPx = runWidth,
+                clipRightEdge = runWidth > size.width + PRESENCE_EPSILON,
+            )
         },
     ) { _, constraints ->
         val width = runController
             .measureWidthPx(atlas, tabularFigures)
             .coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = atlas.lineHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(width = width, height = height, alignmentLines = atlas.baselineAlignmentLines) {}
+        val verticalOffset = ((height - atlas.lineHeightPx) / 2).coerceAtLeast(0)
+        val alignmentLines: Map<AlignmentLine, Int> = if (verticalOffset == 0) {
+            atlas.baselineAlignmentLines
+        } else {
+            val baseline = atlas.firstBaselinePx + verticalOffset
+            mapOf(FirstBaseline to baseline, LastBaseline to baseline)
+        }
+        layout(width = width, height = height, alignmentLines = alignmentLines) {}
     }
 }
+
+internal class SegmentedRowLayout(
+    val width: Int,
+    val height: Int,
+    val baseline: Int,
+    val placeXs: IntArray,
+    val placeYs: IntArray,
+)
+
+internal fun computeSegmentedRowLayout(
+    advances: FloatArray,
+    heights: IntArray,
+    baselines: IntArray,
+    constraints: Constraints,
+    horizontalArrangement: Arrangement.Horizontal,
+    layoutDirection: LayoutDirection,
+    density: Density,
+): SegmentedRowLayout {
+    val count = advances.size
+    if (count == 0) {
+        return SegmentedRowLayout(
+            width = constraints.minWidth,
+            height = constraints.minHeight,
+            baseline = AlignmentLine.Unspecified,
+            placeXs = IntArray(0),
+            placeYs = IntArray(0),
+        )
+    }
+
+    val slotWidths = IntArray(count)
+    var exactTotal = 0f
+    var remainder = 0f
+    for (index in 0 until count) {
+        val advance = advances[index].coerceAtLeast(0f)
+        exactTotal += advance
+        val exact = advance + remainder
+        val rounded = exact.roundToInt()
+        slotWidths[index] = rounded
+        remainder = exact - rounded
+    }
+
+    val spacingPx = with(density) { horizontalArrangement.spacing.roundToPx() }
+    val totalSpacing = spacingPx * (count - 1).coerceAtLeast(0)
+    val contentWidth = maxOf(slotWidths.sum(), ceil(exactTotal).toInt()) + totalSpacing
+    val targetWidth = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+
+    val placeXs = IntArray(count)
+    with(horizontalArrangement) {
+        density.arrange(
+            totalSize = targetWidth,
+            sizes = slotWidths,
+            layoutDirection = layoutDirection,
+            outPositions = placeXs,
+        )
+    }
+
+    var maxBaseline = 0
+    for (index in 0 until count) {
+        if (baselines[index] > maxBaseline) maxBaseline = baselines[index]
+    }
+    val placeYs = IntArray(count)
+    var contentHeight = maxBaseline
+    for (index in 0 until count) {
+        val y = maxBaseline - baselines[index]
+        placeYs[index] = y
+        val bottom = y + heights[index]
+        if (bottom > contentHeight) contentHeight = bottom
+    }
+    val targetHeight = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+    val verticalOffset = ((targetHeight - contentHeight) / 2).coerceAtLeast(0)
+    if (verticalOffset != 0) {
+        for (index in 0 until count) {
+            placeYs[index] += verticalOffset
+        }
+    }
+
+    return SegmentedRowLayout(
+        width = targetWidth,
+        height = targetHeight,
+        baseline = maxBaseline + verticalOffset,
+        placeXs = placeXs,
+        placeYs = placeYs,
+    )
+}
+
+private fun resolveTickerMeasureStyle(
+    localTextStyle: TextStyle,
+    style: TextStyle,
+    fontWeight: FontWeight?,
+    tabularFigures: Boolean,
+): TextStyle {
+    val merged = localTextStyle.merge(style)
+    val withWeight = if (fontWeight != null) merged.copy(fontWeight = fontWeight) else merged
+    val withFeatures = if (tabularFigures && withWeight.fontFeatureSettings == null) {
+        withWeight.copy(fontFeatureSettings = TABULAR_FIGURES_FEATURE)
+    } else {
+        withWeight
+    }
+    // 剥离颜色后再测量，颜色动画仅在 Draw 阶段着色，避免逐帧重测。
+    return withFeatures.copy(color = Color.Unspecified)
+}
+
+private fun resolveTickerColor(
+    color: Color,
+    style: TextStyle,
+    localTextStyle: TextStyle,
+    localContentColor: Color,
+): Color = color.takeOrElse {
+    style.color.takeOrElse { localTextStyle.color.takeOrElse { localContentColor } }
+}
+
+private class NumberSegmentState(
+    val controller: TickerRunController,
+    val tracker: DoubleDirectionTracker,
+)
 
 // endregion
 
@@ -481,9 +672,8 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
         )
     }
 
-    fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Int {
-        @Suppress("UNUSED_VARIABLE")
-        val structureVersion = slotStructureVersion
+    fun measureAdvancePx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Float {
+        if (slotStructureVersion < 0) return 0f
         var total = signSlot.measureWidthPx(atlas)
         for (place in intSlots.lastIndex downTo 0) {
             total += intSlots[place].measureWidthPx(atlas, tabularFigures)
@@ -492,26 +682,42 @@ internal class TickerRunController(initialParts: TickerNumberParts) {
         for (index in fracSlots.indices) {
             total += fracSlots[index].measureWidthPx(atlas, tabularFigures)
         }
-        return total.roundToInt()
+        return total
     }
+
+    fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Int =
+        ceil(measureAdvancePx(atlas, tabularFigures)).toInt()
 
     fun draw(
         scope: DrawScope,
         atlas: TickerGlyphAtlas,
         color: Color,
         tabularFigures: Boolean,
+        originX: Float = 0f,
+        originY: Float = 0f,
+        runWidthPx: Float = measureAdvancePx(atlas, tabularFigures),
+        clipRightEdge: Boolean = false,
     ) {
-        @Suppress("UNUSED_VARIABLE")
-        val structureVersion = slotStructureVersion
+        if (slotStructureVersion < 0) return
         val stepHeight = atlas.lineHeightPx.toFloat()
-        var x = 0f
-        x += signSlot.draw(scope, atlas, color, x, stepHeight)
-        for (place in intSlots.lastIndex downTo 0) {
-            x += intSlots[place].draw(scope, atlas, color, x, stepHeight, tabularFigures, alignRightOnResize = true)
-        }
-        x += dotSlot.draw(scope, atlas, color, x, stepHeight)
-        for (index in fracSlots.indices) {
-            x += fracSlots[index].draw(scope, atlas, color, x, stepHeight, tabularFigures, alignRightOnResize = false)
+        val overhangPadding = stepHeight
+        val clipRight = if (clipRightEdge) scope.size.width else originX + runWidthPx + overhangPadding
+        // 仅严格裁切上下滚轮视窗，横向保留衬线/负字距字形溢出空间。
+        scope.clipRect(
+            left = originX - overhangPadding,
+            top = originY,
+            right = clipRight,
+            bottom = originY + stepHeight,
+        ) {
+            var x = originX
+            x += signSlot.draw(this, atlas, color, x, originY, stepHeight)
+            for (place in intSlots.lastIndex downTo 0) {
+                x += intSlots[place].draw(this, atlas, color, x, originY, stepHeight, tabularFigures, alignRightOnResize = true)
+            }
+            x += dotSlot.draw(this, atlas, color, x, originY, stepHeight)
+            for (index in fracSlots.indices) {
+                x += fracSlots[index].draw(this, atlas, color, x, originY, stepHeight, tabularFigures, alignRightOnResize = false)
+            }
         }
     }
 
@@ -617,7 +823,13 @@ internal class DigitDrumSlot(
     fun measureWidthPx(atlas: TickerGlyphAtlas, tabularFigures: Boolean): Float {
         val presence = presenceAnim.value
         if (presence <= PRESENCE_EPSILON) return 0f
-        return fullSlotWidth(atlas, tabularFigures, wheelAnim.value) * presence
+        // 等宽模式下严禁在 Measure 阶段读取 wheelAnim.value，保证滚轮转动零重测重排。
+        val fullWidth = if (tabularFigures) {
+            atlas.tabularDigitAdvancePx
+        } else {
+            proportionalSlotWidth(atlas, wheelAnim.value)
+        }
+        return fullWidth * presence
     }
 
     fun draw(
@@ -625,6 +837,7 @@ internal class DigitDrumSlot(
         atlas: TickerGlyphAtlas,
         color: Color,
         xStart: Float,
+        originY: Float,
         stepHeight: Float,
         tabularFigures: Boolean,
         alignRightOnResize: Boolean,
@@ -637,11 +850,13 @@ internal class DigitDrumSlot(
         val fraction = wheelPos - floorIndex
         val topGlyph = atlas.digits[Math.floorMod(floorIndex, DRUM_RADIX)]
         val bottomGlyph = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)]
+        val topAdvance = topGlyph.inlineAdvancePx
+        val bottomAdvance = bottomGlyph.inlineAdvancePx
 
         val fullWidth = if (tabularFigures) {
             atlas.tabularDigitAdvancePx
         } else {
-            lerp(topGlyph.inlineAdvancePx, bottomGlyph.inlineAdvancePx, fraction)
+            lerp(topAdvance, bottomAdvance, fraction)
         }
         val slotWidth = fullWidth * presence
         val isResizing = presence < 1f - PRESENCE_EPSILON
@@ -649,29 +864,28 @@ internal class DigitDrumSlot(
         val presenceAlpha = if (isResizing) drumGlyphAlpha(1f - presence) else 1f
         val cellLeft = if (isResizing && alignRightOnResize) xStart + slotWidth - fullWidth else xStart
 
-        scope.drawClippedSlot(xStart, slotWidth, stepHeight, clip = isResizing) {
+        scope.drawClippedSlot(xStart, originY, slotWidth, stepHeight, clip = isResizing) {
             drawGlyph(
                 glyph = topGlyph,
                 color = color,
                 alpha = drumGlyphAlpha(fraction) * presenceAlpha,
-                x = cellLeft,
-                y = -fraction * stepHeight + presenceOffsetY,
+                x = cellLeft + (fullWidth - topAdvance) * 0.5f,
+                y = originY - fraction * stepHeight + presenceOffsetY,
             )
             if (fraction > PRESENCE_EPSILON) {
                 drawGlyph(
                     glyph = bottomGlyph,
                     color = color,
                     alpha = drumGlyphAlpha(1f - fraction) * presenceAlpha,
-                    x = cellLeft,
-                    y = (1f - fraction) * stepHeight + presenceOffsetY,
+                    x = cellLeft + (fullWidth - bottomAdvance) * 0.5f,
+                    y = originY + (1f - fraction) * stepHeight + presenceOffsetY,
                 )
             }
         }
         return slotWidth
     }
 
-    private fun fullSlotWidth(atlas: TickerGlyphAtlas, tabularFigures: Boolean, wheelPos: Float): Float {
-        if (tabularFigures) return atlas.tabularDigitAdvancePx
+    private fun proportionalSlotWidth(atlas: TickerGlyphAtlas, wheelPos: Float): Float {
         val floorIndex = floor(wheelPos).toInt()
         val w0 = atlas.digits[Math.floorMod(floorIndex, DRUM_RADIX)].inlineAdvancePx
         val w1 = atlas.digits[Math.floorMod(floorIndex + 1, DRUM_RADIX)].inlineAdvancePx
@@ -744,39 +958,43 @@ internal class StaticGlyphSlot(
         atlas: TickerGlyphAtlas,
         color: Color,
         xStart: Float,
+        originY: Float,
         stepHeight: Float,
     ): Float {
         val presence = presenceAnim.value
         if (presence <= PRESENCE_EPSILON) return 0f
 
         val activeGlyph = atlas.symbolGlyph(activeChar)
-        val fullWidth = activeGlyph.inlineAdvancePx
+        val activeAdvance = activeGlyph.inlineAdvancePx
+        val flip = flipAnim.value
+        val isFlipping = flip < 1f - PRESENCE_EPSILON
+        val prevGlyph = if (isFlipping) atlas.symbolGlyph(previousChar) else activeGlyph
+        val prevAdvance = prevGlyph.inlineAdvancePx
+        val fullWidth = if (isFlipping) lerp(prevAdvance, activeAdvance, flip) else activeAdvance
         val slotWidth = fullWidth * presence
         val isResizing = presence < 1f - PRESENCE_EPSILON
         val presenceOffsetY = if (isResizing) presenceSlideOffsetY(presence, isTargetVisible, slideDirection, stepHeight) else 0f
         val presenceAlpha = if (isResizing) drumGlyphAlpha(1f - presence) else 1f
         val cellLeft = if (isResizing && alignRightOnResize) xStart + slotWidth - fullWidth else xStart
 
-        scope.drawClippedSlot(xStart, slotWidth, stepHeight, clip = isResizing) {
-            val flip = flipAnim.value
-            if (flip < 1f - PRESENCE_EPSILON) {
-                val prevGlyph = atlas.symbolGlyph(previousChar)
+        scope.drawClippedSlot(xStart, originY, slotWidth, stepHeight, clip = isResizing) {
+            if (isFlipping) {
                 drawGlyph(
                     glyph = prevGlyph,
                     color = color,
                     alpha = drumGlyphAlpha(flip) * presenceAlpha,
-                    x = cellLeft,
-                    y = -flip * stepHeight * slideDirection + presenceOffsetY,
+                    x = cellLeft + (fullWidth - prevAdvance) * 0.5f,
+                    y = originY - flip * stepHeight * slideDirection + presenceOffsetY,
                 )
                 drawGlyph(
                     glyph = activeGlyph,
                     color = color,
                     alpha = drumGlyphAlpha(1f - flip) * presenceAlpha,
-                    x = cellLeft,
-                    y = (1f - flip) * stepHeight * slideDirection + presenceOffsetY,
+                    x = cellLeft + (fullWidth - activeAdvance) * 0.5f,
+                    y = originY + (1f - flip) * stepHeight * slideDirection + presenceOffsetY,
                 )
             } else {
-                drawGlyph(activeGlyph, color, presenceAlpha, cellLeft, presenceOffsetY)
+                drawGlyph(activeGlyph, color, presenceAlpha, cellLeft, originY + presenceOffsetY)
             }
         }
         return slotWidth
@@ -793,7 +1011,10 @@ internal class TickerGlyphAtlas(
     val lineHeightPx: Int,
     val firstBaselinePx: Int,
 ) {
-    val baselineAlignmentLines: Map<AlignmentLine, Int> = mapOf(FirstBaseline to firstBaselinePx)
+    val baselineAlignmentLines: Map<AlignmentLine, Int> = mapOf(
+        FirstBaseline to firstBaselinePx,
+        LastBaseline to firstBaselinePx,
+    )
 
     fun symbolGlyph(symbol: Char): TextLayoutResult = when (symbol) {
         '+' -> plus
@@ -802,9 +1023,19 @@ internal class TickerGlyphAtlas(
     }
 }
 
-// TextLayoutResult.size.width 末尾包含一个额外 letterSpacing 配额，getBoundingBox(lastIndex).right 才是逻辑推进终点。
+// TextLayoutResult.size.width 末尾包含额外 letterSpacing 配额；取首尾字符右界极大值同时兼容 LTR、RTL 与代理对。
 private val TextLayoutResult.inlineAdvancePx: Float
-    get() = if (layoutInput.text.isEmpty()) 0f else getBoundingBox(layoutInput.text.lastIndex).right
+    get() {
+        val text = layoutInput.text
+        if (text.isEmpty()) return 0f
+        val lastCharIndex = if (text.lastIndex > 0 && text[text.lastIndex].isLowSurrogate()) {
+            text.lastIndex - 1
+        } else {
+            text.lastIndex
+        }
+        val boxRight = maxOf(getBoundingBox(0).right, getBoundingBox(lastCharIndex).right)
+        return if (boxRight > 0f) boxRight else (getLineRight(0) - getLineLeft(0)).coerceAtLeast(0f)
+    }
 
 private fun buildTickerGlyphAtlas(textMeasurer: TextMeasurer, style: TextStyle): TickerGlyphAtlas {
     val digits = Array(DRUM_RADIX) { digit ->
@@ -821,12 +1052,6 @@ private fun buildTickerGlyphAtlas(textMeasurer: TextMeasurer, style: TextStyle):
     )
 }
 
-/**
- * 计算连续机械滚轮的下一次展开目标位：
- * - 单向同向推进保留模 10 连续惯性，绝不重置到窗口边界；
- * - 方向反转时立刻将目标模 10 折返至当前视觉位置对应侧，消除“先正转再倒转”滞后；
- * - 超高速拖动时以 [MAX_DRUM_LEAD] 封顶剩余圈数，松手后迅速利落落位且不急刹。
- */
 internal fun resolveNextDrumTarget(
     visualPosition: Float,
     currentTargetStep: Int,
@@ -852,7 +1077,6 @@ internal fun resolveNextDrumTarget(
     return nextTarget
 }
 
-/** 柱面余弦柔和衰减：数字经过视窗中心时保持高清晰度，仅在上下边缘自然隐没。 */
 internal fun drumGlyphAlpha(normalizedDistance: Float): Float =
     cos(normalizedDistance.coerceIn(0f, 1f) * HALF_PI).coerceIn(0f, 1f)
 
@@ -865,13 +1089,20 @@ private fun presenceSlideOffsetY(
 
 private inline fun DrawScope.drawClippedSlot(
     xStart: Float,
+    originY: Float,
     slotWidth: Float,
     stepHeight: Float,
     clip: Boolean,
     block: DrawScope.() -> Unit,
 ) {
     if (clip) {
-        clipRect(left = xStart, top = 0f, right = xStart + slotWidth, bottom = stepHeight, block = block)
+        clipRect(
+            left = xStart,
+            top = originY,
+            right = xStart + slotWidth,
+            bottom = originY + stepHeight,
+            block = block,
+        )
     } else {
         block()
     }
@@ -1102,9 +1333,11 @@ private fun AperireNumberTickerPreview() {
                 AperireTickerText(
                     text = "18.5 sp",
                     numericAnchor = 18.5,
+                    tabularFigures = true,
                     motion = AperireTickerMotion.Snappy,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
+                    horizontalArrangement = Arrangement.Center,
                 )
                 AperireTickerText(
                     text = "2h 15m",

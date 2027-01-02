@@ -58,7 +58,7 @@ Aperire_Backup_yyyyMMdd_HHmmss.aperire
 ### 安全与脱敏边界
 - **严禁写入快照**：本地沙箱绝对路径 `localFileUri`、设备专属 SAF `content://` URI、扫描目录配置、WebDAV 密码、S3 Secret Access Key 与 Google / OneDrive OAuth Token。
 - **保留便携远端源**：`WEBDAV` / `GOOGLE_DRIVE` / `ONEDRIVE` / `S3` / `ONLINE_PLUGIN` 的规范化 `originUri` 与 `originDisplayPath` 随 `SnapshotPortableSource` 写入快照，换机恢复后云端书籍即可一键拉取正文。
-- **结构化创作者与扩展字段**：`SnapshotBookRecord` 除传统字符串字段外同步携带 `authors` / `illustrators` / `translators` / `extraCreators` / `subjectList` / `editedMetadataFields`（`schemaVersion = 1` 向后兼容可选字段），与 Room `BookMetadataPayload`（当前 Room v7；快照字段 `editedMetadataFields` ↔ `BookMetadataPayload.editedFields`）双向转换。本地封面库保存最长边 ≤ `2048px` WebP，而 `.aperire` 归档内嵌由 `BookStorageHelper.encodeBackupCoverWebp` 重编码的 ≤ `640px` / quality 82 备份缩略图（沿用原 `coverHash` 命名，落盘按 `coverHash` 去重）。
+- **结构化创作者与扩展字段**：`SnapshotBookRecord` 除传统字符串字段外同步携带 `authors` / `illustrators` / `translators` / `extraCreators` / `subjectList` / `editedMetadataFields`（`schemaVersion = 1` 向后兼容可选字段），与 Room `BookMetadataPayload`（当前 Room v8；快照字段 `editedMetadataFields` ↔ `BookMetadataPayload.editedFields`）双向转换。本地封面库保存最长边 ≤ `2048px` WebP，而 `.aperire` 归档内嵌由 `BookStorageHelper.encodeBackupCoverWebp` 重编码的 ≤ `640px` / quality 82 备份缩略图（沿用原 `coverHash` 命名，落盘按 `coverHash` 去重）。
 
 ---
 

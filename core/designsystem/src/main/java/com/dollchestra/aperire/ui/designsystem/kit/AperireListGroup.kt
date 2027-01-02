@@ -709,22 +709,16 @@ private fun ListItemHost(
     modifier: Modifier = Modifier,
     animateCorners: Boolean = false,
 ) {
-    val itemShapes: AperireListItemShapes
-    val baseShape: CornerBasedShape
-    if (animateCorners) {
-        baseShape = rememberAnimatedVerticalCornersShape(
-            topCorner = if (isTop) ListOuterCorner else ListInnerCorner,
-            bottomCorner = if (isBottom) ListOuterCorner else ListInnerCorner,
+    val itemShapes = if (animateCorners) {
+        rememberAnimatedListItemShapes(
+            isTop = isTop,
+            isBottom = isBottom,
             labelPrefix = "list_item",
         )
-        val pressedShape = pressedListItemShapeForPosition(isTop, isBottom)
-        itemShapes = remember(baseShape, pressedShape) {
-            AperireListItemShapes(shape = baseShape, pressedShape = pressedShape)
-        }
     } else {
-        itemShapes = listItemShapesForPosition(isTop, isBottom)
-        baseShape = itemShapes.shape
+        listItemShapesForPosition(isTop, isBottom)
     }
+    val baseShape = itemShapes.shape
     val itemContainerColor = itemData.containerColor ?: groupContainerColor ?: MaterialTheme.colorScheme.surfaceBright
 
     CompositionLocalProvider(

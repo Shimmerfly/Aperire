@@ -30,6 +30,8 @@
     <string name="appearance_theme_mode_toggle">主题 (%1$s)</string>
     <string name="appearance_amoled_black">纯黑背景</string>
     <string name="appearance_amoled_black_desc">深色模式下使用纯黑背景，适合 OLED 屏幕省电</string>
+    <string name="appearance_book_dynamic_color">书籍主题色</string>
+    <string name="appearance_book_dynamic_color_desc">为书籍详情与阅读器控件应用封面配色</string>
     <string name="appearance_language_title">应用语言</string>
     <string name="appearance_language_system">跟随系统</string>
     <string name="appearance_language_en">English</string>

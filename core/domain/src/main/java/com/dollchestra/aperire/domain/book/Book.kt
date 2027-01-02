@@ -1,9 +1,13 @@
 package com.dollchestra.aperire.domain.book
 
+import com.dollchestra.aperire.domain.library.COMPLETED_PROGRESS_THRESHOLD
+import com.dollchestra.aperire.domain.library.RoamCoverColor
 import com.dollchestra.aperire.domain.reader.ResolvedWritingLayout
 import com.dollchestra.aperire.domain.reader.WritingMode
 import java.util.Locale
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private val tocJsonParser = Json {
@@ -217,6 +221,43 @@ data class BookTombstone(
     val purgedAt: Long
 )
 
+@Serializable
+data class CoverColorProfile(
+    val version: Int = CURRENT_VERSION,
+    val coverHash: String,
+    val isThemeChromatic: Boolean,
+    val themePrimaryArgb: Int? = null,
+    val themeTertiaryArgb: Int? = null,
+    val roamHueDegrees: Float,
+    val roamSaturation: Float,
+    val roamLightness: Float,
+) {
+    fun toRoamCoverColor(): RoamCoverColor = RoamCoverColor(
+        hueDegrees = roamHueDegrees,
+        saturation = roamSaturation,
+        lightness = roamLightness,
+    )
+
+    fun encode(): String = profileJson.encodeToString(this)
+
+    companion object {
+        const val CURRENT_VERSION = 1
+
+        @OptIn(ExperimentalSerializationApi::class)
+        private val profileJson = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            encodeDefaults = true
+            explicitNulls = false
+        }
+
+        fun decode(rawJson: String?): CoverColorProfile? {
+            if (rawJson.isNullOrBlank()) return null
+            return runCatching { profileJson.decodeFromString<CoverColorProfile>(rawJson) }.getOrNull()
+        }
+    }
+}
+
 /**
  * 书目档案核心聚合根实体（独立于本地物理文件生命周期的 SSOT）。
  */
@@ -235,6 +276,7 @@ data class Book(
     val coverHash: String? = null,
     val coverUpdatedAt: Long = 0L,
     val coverProbeState: CoverProbeState = CoverProbeState.UNPROBED,
+    val coverColorProfile: CoverColorProfile? = null,
     val wordCount: Long = 0L,
     val totalChapters: Int = 0,
     val originalTitle: String? = null,
@@ -370,6 +412,14 @@ data class Book(
         }
     }
 
+    fun validCoverColorProfile(): CoverColorProfile? {
+        if (coverPath.isNullOrBlank()) return null
+        val hash = coverHash?.takeIf { it.isNotBlank() } ?: return null
+        return coverColorProfile?.takeIf {
+            it.version == CoverColorProfile.CURRENT_VERSION && it.coverHash == hash
+        }
+    }
+
     fun resolveWritingLayout(preference: WritingMode): ResolvedWritingLayout =
         ResolvedWritingLayout.resolve(
             preference = preference,
@@ -395,8 +445,24 @@ data class ReadingProgress(
     val readCharOffset: Int = 0,
     val readChapterProgress: Float = 0f,
     val readProgressPercent: Float = 0f,
-    val updatedAt: Long = System.currentTimeMillis()
-)
+    val updatedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null
+) {
+    val isCompleted: Boolean
+        get() = readProgressPercent >= COMPLETED_PROGRESS_THRESHOLD
+
+    companion object {
+        fun resolveCompletedAt(
+            existingCompletedAt: Long?,
+            readProgressPercent: Float,
+            nowMillis: Long
+        ): Long? {
+            if (readProgressPercent < COMPLETED_PROGRESS_THRESHOLD) return null
+            val existingValid = existingCompletedAt?.takeIf { it > 0L }
+            return existingValid ?: nowMillis.takeIf { it > 0L }
+        }
+    }
+}
 
 /**
  * 校验在给定的目标章节下，是否应当以封面形式启动阅读（启用封面共享元素转场）。

@@ -5,16 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +47,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireArcGaugeSlice
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupSwitcher
 import com.dollchestra.aperire.ui.designsystem.kit.AperireButtonGroupVariant
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchTransition
@@ -72,9 +70,7 @@ private object StatsDistributionDefaults {
     val CardTopGap = 10.dp
     val MetricPillCorner = 14.dp
     val LegendDotSize = 10.dp
-    val LegendMinHeight = 48.dp
     val SubBookCoverWidth = 36.dp
-    val SubBookRowPadding = PaddingValues(start = 12.dp, top = 7.dp, bottom = 7.dp, end = 14.dp)
     const val MaxInlineBooks = 5
     const val PercentScale = 100f
 }
@@ -209,7 +205,6 @@ private fun StatsDistributionDimensionContent(
                         hasExpandableBooks = slice.books.isNotEmpty(),
                         isExpanded = isExpanded,
                         isDimmed = isDimmed,
-                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         onClick = { toggleFocus(slice.key) },
                     )
                 },
@@ -219,9 +214,7 @@ private fun StatsDistributionDimensionContent(
                         book = item.book,
                         title = item.book.title,
                         meta = formatStatsBookMeta(item.totalDurationMs, item.sessionCount),
-                        shape = LocalListItemShape.current ?: StandaloneListShape,
                         coverWidth = StatsDistributionDefaults.SubBookCoverWidth,
-                        contentPadding = StatsDistributionDefaults.SubBookRowPadding,
                         skeuomorphicCover = skeuomorphicCover,
                         onClick = { onOpenBookDetail(item.book.id) },
                         onRequestPurge = if (item.book.isArchived) {
@@ -241,7 +234,6 @@ private fun StatsDistributionDimensionContent(
                         )
                         StatsViewAllBooksRow(
                             totalCount = slice.books.size,
-                            shape = LocalListItemShape.current ?: StandaloneListShape,
                             onClick = {
                                 onOpenAllSliceBooks(sliceLabel, sliceSubtitle, slice.books)
                             },
@@ -475,7 +467,6 @@ private fun DistributionLegendRow(
     hasExpandableBooks: Boolean,
     isExpanded: Boolean,
     isDimmed: Boolean,
-    shape: CornerBasedShape,
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -485,41 +476,18 @@ private fun DistributionLegendRow(
         label = "dist_legend_alpha",
     )
 
-    Surface(
+    AperireListItem(
         onClick = onClick,
-        shape = shape,
-        color = defaultListContainerColor(),
-        contentColor = colorScheme.onSurface,
-        // 显式满足 48dp 最小触控高度，避免 Surface(onClick) 在容器外追加透明外边距拉宽分段缝隙
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = StatsDistributionDefaults.LegendMinHeight),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = contentAlpha.value }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
+        minHeight = StatsCompactRowMinHeight,
+        leadingContent = {
             Box(
                 modifier = Modifier
                     .size(StatsDistributionDefaults.LegendDotSize)
                     .clip(CircleShape)
                     .background(dotColor),
             )
-
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-
+        },
+        trailingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -543,7 +511,17 @@ private fun DistributionLegendRow(
                     )
                 }
             }
-        }
+        },
+        modifier = Modifier.graphicsLayer { alpha = contentAlpha.value },
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

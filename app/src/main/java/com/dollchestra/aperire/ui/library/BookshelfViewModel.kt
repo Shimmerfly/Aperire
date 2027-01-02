@@ -22,7 +22,6 @@ import com.dollchestra.aperire.domain.library.BookshelfIndexLocale
 import com.dollchestra.aperire.domain.library.BookshelfPinnedGroup
 import com.dollchestra.aperire.domain.library.BookshelfReadingStatusFilter
 import com.dollchestra.aperire.domain.library.BookshelfRefreshSummary
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfSearchEntityFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchFilter
 import com.dollchestra.aperire.domain.library.BookshelfSearchScope
@@ -332,10 +331,10 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val needsProgressSortFlow = settingsStore.loadedSettingsFlow
                 .map { currentSettings ->
-                    currentSettings.sortBy == BookshelfSortBy.ReadingProgress ||
+                    currentSettings.effectiveSortBy == BookshelfSortBy.ReadingProgress ||
                         (currentSettings.rememberCategoryView &&
                             currentSettings.categoryViewConfigs.values.any {
-                                it.sortBy == BookshelfSortBy.ReadingProgress
+                                it.effectiveSortBy == BookshelfSortBy.ReadingProgress
                             })
                 }
                 .distinctUntilChanged()
@@ -378,9 +377,9 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 _randomSortSeed,
             ) { currentSettings, seed ->
                 val orgSettings = currentSettings.forOrganizationComputation()
-                val usesRandom = orgSettings.sortOrder == BookshelfSortOrder.Random ||
+                val usesRandom = orgSettings.effectiveSortOrder == BookshelfSortOrder.Random ||
                     (orgSettings.rememberCategoryView &&
-                        orgSettings.categoryViewConfigs.values.any { it.sortOrder == BookshelfSortOrder.Random })
+                        orgSettings.categoryViewConfigs.values.any { it.effectiveSortOrder == BookshelfSortOrder.Random })
                 orgSettings to if (usesRandom) seed else 0L
             }.distinctUntilChanged()
 
@@ -462,17 +461,17 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 val sortedAllByOrderCache = HashMap<Pair<BookshelfSortBy, BookshelfSortOrder>, List<Book>>(4)
                 for (category in allCategories) {
                     val effectiveSettings = currentSettings.resolveForCategory(category)
-                    val categoryProgressForSort = if (effectiveSettings.sortBy == BookshelfSortBy.ReadingProgress) {
+                    val categoryProgressForSort = if (effectiveSettings.effectiveSortBy == BookshelfSortBy.ReadingProgress) {
                         sortProgressMap
                     } else {
                         emptyMap()
                     }
-                    val sortKey = effectiveSettings.sortBy to effectiveSettings.sortOrder
+                    val sortKey = effectiveSettings.effectiveSortBy to effectiveSettings.effectiveSortOrder
                     val sortedAllForOrder = sortedAllByOrderCache.getOrPut(sortKey) {
                         sortBookshelfBooks(
                             books = searchMatchedBooks,
-                            sortBy = effectiveSettings.sortBy,
-                            sortOrder = effectiveSettings.sortOrder,
+                            sortBy = effectiveSettings.effectiveSortBy,
+                            sortOrder = effectiveSettings.effectiveSortOrder,
                             indexLocale = criteria.indexLocale,
                             textBucketResolver = bucketResolver,
                             readingProgressByBookId = categoryProgressForSort,
@@ -769,7 +768,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             ?.group
             ?: return emptyList<ActiveGroupKey>() to BookshelfDrillDownState.Empty
 
-        val progressForSort = if (snapshot.settings.sortBy == BookshelfSortBy.ReadingProgress) {
+        val progressForSort = if (snapshot.settings.effectiveSortBy == BookshelfSortBy.ReadingProgress) {
             snapshot.sortProgressMap
         } else {
             emptyMap()
@@ -1054,23 +1053,11 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    fun setRoamArrangement(arrangement: BookshelfRoamArrangement) {
-        updateActiveViewOption(
-            updateGlobal = { settingsStore.updateRoamArrangement(arrangement) },
-            updateCategory = { it.copy(roamArrangement = arrangement) }
-        )
-    }
-
     fun setGroupBy(groupBy: BookshelfGroupBy) {
         _activeGroupPath.value = emptyList()
         updateActiveViewOption(
             updateGlobal = { settingsStore.updateGroupBy(groupBy) },
-            updateCategory = {
-                it.copy(
-                    groupBy = groupBy,
-                    subGroupBy = sanitizeSubGroupBy(groupBy, it.subGroupBy)
-                )
-            }
+            updateCategory = { it.withGroupByForActiveView(groupBy) }
         )
     }
 
@@ -1078,9 +1065,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
         _activeGroupPath.update { it.take(1) }
         updateActiveViewOption(
             updateGlobal = { settingsStore.updateSubGroupBy(subGroupBy) },
-            updateCategory = {
-                it.copy(subGroupBy = sanitizeSubGroupBy(it.groupBy, subGroupBy))
-            }
+            updateCategory = { it.withSubGroupByForActiveView(subGroupBy) }
         )
     }
 
@@ -1097,18 +1082,18 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     fun setSortBy(sortBy: BookshelfSortBy) {
         updateActiveViewOption(
             updateGlobal = { settingsStore.updateSortBy(sortBy) },
-            updateCategory = { it.copy(sortBy = sortBy) }
+            updateCategory = { it.withSortByForActiveView(sortBy) }
         )
     }
 
     fun setSortOrder(order: BookshelfSortOrder) {
-        if (order == BookshelfSortOrder.Random && _snapshot.value.settings.sortOrder == BookshelfSortOrder.Random) {
+        if (order == BookshelfSortOrder.Random && _snapshot.value.settings.effectiveSortOrder == BookshelfSortOrder.Random) {
             reshuffleRandomOrder()
             return
         }
         updateActiveViewOption(
             updateGlobal = { settingsStore.updateSortOrder(order) },
-            updateCategory = { it.copy(sortOrder = order) }
+            updateCategory = { it.withSortOrderForActiveView(order) }
         )
     }
 
@@ -1317,7 +1302,10 @@ private fun buildRoamBandsForPage(
     textBucketResolver: BookshelfTextBucketResolver,
     randomSeed: Long,
 ): List<RoamBookBand> {
-    if (settings.groupBy == BookshelfGroupBy.None || displayItems.isEmpty()) return emptyList()
+    val activeGroupBy = settings.effectiveGroupBy
+    if (activeGroupBy == BookshelfGroupBy.None || activeGroupBy.isRoamOnly || displayItems.isEmpty()) {
+        return emptyList()
+    }
     val bands = ArrayList<RoamBookBand>()
     val looseBooks = ArrayList<Book>()
     val seenBookIds = HashSet<Long>()
@@ -1354,7 +1342,7 @@ private fun buildRoamBandsForPage(
     if (looseBooks.isNotEmpty()) {
         bands.add(
             RoamBookBand(
-                key = "${settings.groupBy.name}:ungrouped",
+                key = "${activeGroupBy.name}:ungrouped",
                 books = looseBooks,
                 isUngrouped = true,
             )
@@ -1395,24 +1383,40 @@ private fun flattenGroupBooksForRoam(
     return flattened
 }
 
-private fun BookshelfSettings.forOrganizationComputation(): BookshelfSettings = BookshelfSettings(
-    groupAliasRules = groupAliasRules,
-    pinnedBookUuids = pinnedBookUuids,
-    pinnedGroups = pinnedGroups,
-    groupBy = groupBy,
-    subGroupBy = subGroupBy,
-    subGroupStyle = subGroupStyle,
-    sortBy = sortBy,
-    sortOrder = sortOrder,
-    rememberCategoryView = rememberCategoryView,
-    categoryViewConfigs = if (rememberCategoryView) {
-        categoryViewConfigs.mapValues { (_, config) ->
-            config.copy(viewMode = BookshelfViewMode.Grid)
-        }
-    } else {
-        emptyMap()
-    },
-)
+private fun BookshelfSettings.forOrganizationComputation(): BookshelfSettings {
+    val activeGroupBy = effectiveGroupBy
+    val activeSubGroupBy = effectiveSubGroupBy
+    return BookshelfSettings(
+        viewMode = if (activeGroupBy.isRoamOnly) BookshelfViewMode.Roam else BookshelfViewMode.Grid,
+        groupAliasRules = groupAliasRules,
+        pinnedBookUuids = pinnedBookUuids,
+        pinnedGroups = pinnedGroups,
+        groupBy = if (activeGroupBy.isRoamOnly) BookshelfGroupBy.None else activeGroupBy,
+        subGroupBy = if (activeGroupBy.isRoamOnly) BookshelfGroupBy.None else activeSubGroupBy,
+        subGroupStyle = subGroupStyle,
+        sortBy = effectiveSortBy,
+        sortOrder = effectiveSortOrder,
+        roamGroupBy = if (activeGroupBy.isRoamOnly) activeGroupBy else null,
+        rememberCategoryView = rememberCategoryView,
+        categoryViewConfigs = if (rememberCategoryView) {
+            categoryViewConfigs.mapValues { (_, config) ->
+                val cfgGroupBy = config.effectiveGroupBy
+                val cfgSubGroupBy = config.effectiveSubGroupBy
+                BookshelfCategoryViewConfig(
+                    viewMode = if (cfgGroupBy.isRoamOnly) BookshelfViewMode.Roam else BookshelfViewMode.Grid,
+                    groupBy = if (cfgGroupBy.isRoamOnly) BookshelfGroupBy.None else cfgGroupBy,
+                    subGroupBy = if (cfgGroupBy.isRoamOnly) BookshelfGroupBy.None else cfgSubGroupBy,
+                    subGroupStyle = config.subGroupStyle,
+                    sortBy = config.effectiveSortBy,
+                    sortOrder = config.effectiveSortOrder,
+                    roamGroupBy = if (cfgGroupBy.isRoamOnly) cfgGroupBy else null,
+                )
+            }
+        } else {
+            emptyMap()
+        },
+    )
+}
 
 internal fun collectDisplayItemCoverFiles(
     context: Context,

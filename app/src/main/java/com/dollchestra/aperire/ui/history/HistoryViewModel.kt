@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.combineTransform
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -173,11 +174,12 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
             initialValue = null,
         )
 
-    val statsSummary: StateFlow<ReadingStatisticsSummary> = combine(
+    val statsSummary: StateFlow<ReadingStatisticsSummary> = combineTransform(
         statsCorpus,
         _statsAnchorDate,
     ) { corpus, anchorDate ->
-        if (corpus == null) {
+        // 取消已过期锚点的投影，快速连点或回到当前周期时直接产出最新锚点结果。
+        val projected = if (corpus == null) {
             ReadingStatisticsSummary()
         } else {
             calculateReadingStatistics(
@@ -185,6 +187,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 anchorDate = anchorDate,
             )
         }
+        emit(projected)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(

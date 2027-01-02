@@ -2,7 +2,9 @@ package com.dollchestra.aperire.domain.library
 
 import com.dollchestra.aperire.domain.book.Book
 import com.dollchestra.aperire.domain.book.BookSource
+import com.dollchestra.aperire.domain.book.Chapter
 import com.dollchestra.aperire.domain.book.ReadingProgress
+import com.dollchestra.aperire.domain.reader.ReaderSeekMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -149,7 +151,54 @@ class ReadingHistoryTest {
     }
 
     @Test
+    fun `completedAt anchors completed milestone to completion day even after later reread`() {
+        val books = mapOf(1L to book(1))
+        val completionMs = timestamp(2026, 11, 9, 20, 30)
+        val progress = mapOf(
+            1L to ReadingProgress(
+                bookId = 1L,
+                resumeChapterIndex = 10,
+                resumeCharOffset = 0,
+                resumeProgressPercent = 0.4f,
+                readChapterIndex = 23,
+                readProgressPercent = 1f,
+                completedAt = completionMs
+            )
+        )
+        val sessions = listOf(
+            ReadingSession(1L, timestamp(2026, 11, 9, 20, 0), completionMs, 20, 23),
+            ReadingSession(1L, timestamp(2026, 11, 12, 10, 0), timestamp(2026, 11, 12, 10, 10), 10, 10)
+        )
+
+        val clusters = buildReadingTimeline(sessions, books, progress, zone = zone)
+        assertEquals(null, clusters[0].nodes.single().milestoneKind)
+        assertEquals(ReadingMilestoneKind.Completed, clusters[1].nodes.single().milestoneKind)
+    }
+
+    @Test
     fun `empty sessions produce empty timeline`() {
         assertTrue(buildReadingTimeline(emptyList(), emptyMap(), emptyMap(), zone = zone).isEmpty())
+    }
+
+    @Test
+    fun `resolveEffectiveEndChapterIndex peels tiny trailing chapters without cutting dense finale`() {
+        val normalBookChapters = (0..10).map { idx ->
+            val chars = when (idx) {
+                0 -> 0L
+                9 -> 180L
+                10 -> 80L
+                else -> 1200L
+            }
+            Chapter(bookId = 1L, index = idx, title = "Ch $idx", byteLength = chars.coerceAtLeast(100L), charCount = chars)
+        }
+        val (normalOffsets, normalTotal) = ReaderSeekMath.calculateOffsets(normalBookChapters)
+        assertEquals(8, resolveEffectiveEndChapterIndex(normalBookChapters, normalOffsets, normalTotal))
+
+        val denseNovelChapters = (0..99).map { idx ->
+            val chars = if (idx == 99) 200L else 1000L
+            Chapter(bookId = 2L, index = idx, title = "Ch $idx", byteLength = chars, charCount = chars)
+        }
+        val (denseOffsets, denseTotal) = ReaderSeekMath.calculateOffsets(denseNovelChapters)
+        assertEquals(98, resolveEffectiveEndChapterIndex(denseNovelChapters, denseOffsets, denseTotal))
     }
 }

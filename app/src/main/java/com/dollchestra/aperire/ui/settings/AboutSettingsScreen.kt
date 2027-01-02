@@ -34,8 +34,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,9 +57,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -131,9 +136,11 @@ private object AboutSettingsDefaults {
     val UpdateStripCornerRadius = 18.dp
     val UpdateStripHorizontalPadding = 14.dp
     val UpdateStripVerticalPadding = 12.dp
-
-    val UpdateSpinnerSize = 18.dp
+    val UpdateSpinnerSize = 20.dp
     val UpdateSpinnerStrokeWidth = 2.dp
+    val UpdateSpinnerWavelength = 9.dp
+    val UpdateSpinnerWaveSpeed = 3.5.dp
+    const val UpdateSpinnerWaveAmplitude = 0.35f
 
 
     val LeadingIconSize = 24.dp
@@ -822,9 +829,15 @@ private fun resolveUpdateStripColors(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AboutUpdateLeadingIcon(visual: UpdateLeadingVisual) {
     val colorScheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val spinnerStrokePx = with(density) { AboutSettingsDefaults.UpdateSpinnerStrokeWidth.toPx() }
+    val spinnerStroke = remember(spinnerStrokePx) {
+        Stroke(width = spinnerStrokePx, cap = StrokeCap.Round)
+    }
     AnimatedContent(
         targetState = visual,
         transitionSpec = {
@@ -836,10 +849,13 @@ private fun AboutUpdateLeadingIcon(visual: UpdateLeadingVisual) {
     ) { state ->
         when (state) {
             UpdateLeadingVisual.Busy -> {
-                CircularProgressIndicator(
-                    strokeWidth = AboutSettingsDefaults.UpdateSpinnerStrokeWidth,
-                    strokeCap = StrokeCap.Round,
+                CircularWavyProgressIndicator(
                     color = colorScheme.primary,
+                    stroke = spinnerStroke,
+                    trackStroke = spinnerStroke,
+                    wavelength = AboutSettingsDefaults.UpdateSpinnerWavelength,
+                    waveSpeed = AboutSettingsDefaults.UpdateSpinnerWaveSpeed,
+                    amplitude = AboutSettingsDefaults.UpdateSpinnerWaveAmplitude,
                     modifier = Modifier.size(AboutSettingsDefaults.UpdateSpinnerSize),
                 )
             }

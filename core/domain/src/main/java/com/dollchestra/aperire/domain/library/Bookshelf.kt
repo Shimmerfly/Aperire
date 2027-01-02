@@ -753,16 +753,31 @@ enum class BookshelfGroupBy {
     Series,
     Subject,
     Directory,
-    Origin;
+    Origin,
+    CoverHue;
+
+    val isRoamOnly: Boolean
+        get() = this == CoverHue
 
     fun availableSubGroups(): List<BookshelfGroupBy> {
-        if (this == None) return emptyList()
-        return entries.filter { it != this }
+        if (this == None || isRoamOnly) return emptyList()
+        return entries.filter { it != this && !it.isRoamOnly }
     }
 
     fun isCarouselFallbackEligible(): Boolean =
         this == Author || this == Directory
+
+    companion object {
+        fun availableFor(viewMode: BookshelfViewMode): List<BookshelfGroupBy> = when (viewMode) {
+            BookshelfViewMode.Roam -> entries
+            BookshelfViewMode.Grid,
+            BookshelfViewMode.List -> entries.filterNot { it.isRoamOnly }
+        }
+    }
 }
+
+fun BookshelfGroupBy.orNoneIfRoamOnly(): BookshelfGroupBy =
+    if (isRoamOnly) BookshelfGroupBy.None else this
 
 /**
  * 二级分组在一级分组内的呈现方式。
@@ -774,7 +789,8 @@ enum class BookshelfSubGroupStyle {
 }
 
 fun sanitizeSubGroupBy(primary: BookshelfGroupBy, sub: BookshelfGroupBy): BookshelfGroupBy {
-    return if (primary == BookshelfGroupBy.None || sub == primary) BookshelfGroupBy.None else sub
+    if (primary == BookshelfGroupBy.None || primary.isRoamOnly) return BookshelfGroupBy.None
+    return if (sub == primary || sub.isRoamOnly) BookshelfGroupBy.None else sub
 }
 
 /**
@@ -785,15 +801,6 @@ enum class BookshelfViewMode {
     Grid,
     List,
     Roam
-}
-
-/**
- * 漫游视图空间排布策略。
- */
-@Serializable
-enum class BookshelfRoamArrangement {
-    PseudoRandom,
-    CoverHue
 }
 
 /**
@@ -894,15 +901,70 @@ enum class BookshelfSortOrder {
 @Serializable
 data class BookshelfCategoryViewConfig(
     val viewMode: BookshelfViewMode = BookshelfViewMode.Grid,
-    val roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     val groupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     val subGroupBy: BookshelfGroupBy = BookshelfGroupBy.None,
     val subGroupStyle: BookshelfSubGroupStyle = BookshelfSubGroupStyle.Section,
     val sortBy: BookshelfSortBy = BookshelfSortBy.DateAdded,
-    val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Descending
+    val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Descending,
+    val roamGroupBy: BookshelfGroupBy? = null,
+    val roamSubGroupBy: BookshelfGroupBy? = null,
+    val roamSortBy: BookshelfSortBy? = null,
+    val roamSortOrder: BookshelfSortOrder? = null,
 ) {
+    val effectiveGroupBy: BookshelfGroupBy
+        get() = if (viewMode == BookshelfViewMode.Roam) {
+            roamGroupBy ?: groupBy.orNoneIfRoamOnly()
+        } else {
+            groupBy.orNoneIfRoamOnly()
+        }
+
     val effectiveSubGroupBy: BookshelfGroupBy
-        get() = sanitizeSubGroupBy(groupBy, subGroupBy)
+        get() = if (viewMode == BookshelfViewMode.Roam) {
+            sanitizeSubGroupBy(effectiveGroupBy, roamSubGroupBy ?: subGroupBy)
+        } else {
+            sanitizeSubGroupBy(effectiveGroupBy, subGroupBy)
+        }
+
+    val effectiveSortBy: BookshelfSortBy
+        get() = if (viewMode == BookshelfViewMode.Roam) roamSortBy ?: sortBy else sortBy
+
+    val effectiveSortOrder: BookshelfSortOrder
+        get() = if (viewMode == BookshelfViewMode.Roam) roamSortOrder ?: sortOrder else sortOrder
+
+    fun withGroupByForActiveView(nextGroupBy: BookshelfGroupBy): BookshelfCategoryViewConfig =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(
+                roamGroupBy = nextGroupBy,
+                roamSubGroupBy = roamSubGroupBy?.let { sanitizeSubGroupBy(nextGroupBy, it) },
+            )
+        } else {
+            val safeGroupBy = nextGroupBy.orNoneIfRoamOnly()
+            copy(
+                groupBy = safeGroupBy,
+                subGroupBy = sanitizeSubGroupBy(safeGroupBy, subGroupBy),
+            )
+        }
+
+    fun withSubGroupByForActiveView(nextSubGroupBy: BookshelfGroupBy): BookshelfCategoryViewConfig =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(roamSubGroupBy = sanitizeSubGroupBy(effectiveGroupBy, nextSubGroupBy))
+        } else {
+            copy(subGroupBy = sanitizeSubGroupBy(groupBy.orNoneIfRoamOnly(), nextSubGroupBy))
+        }
+
+    fun withSortByForActiveView(nextSortBy: BookshelfSortBy): BookshelfCategoryViewConfig =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(roamSortBy = nextSortBy)
+        } else {
+            copy(sortBy = nextSortBy)
+        }
+
+    fun withSortOrderForActiveView(nextSortOrder: BookshelfSortOrder): BookshelfCategoryViewConfig =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(roamSortOrder = nextSortOrder)
+        } else {
+            copy(sortOrder = nextSortOrder)
+        }
 }
 
 @Serializable
@@ -917,7 +979,6 @@ data class BookshelfPinnedGroup(
 @Serializable
 data class BookshelfSettings(
     val viewMode: BookshelfViewMode = BookshelfViewMode.Grid,
-    val roamArrangement: BookshelfRoamArrangement = BookshelfRoamArrangement.PseudoRandom,
     val roamCanvasMode: BookshelfRoamCanvasMode = BookshelfRoamCanvasMode.Infinite,
     val listDensity: BookshelfListDensity = BookshelfListDensity.Standard,
     val listStyle: BookshelfListStyle = BookshelfListStyle.Card,
@@ -935,6 +996,10 @@ data class BookshelfSettings(
     val gridColumns: Int = 0,
     val sortBy: BookshelfSortBy = BookshelfSortBy.DateAdded,
     val sortOrder: BookshelfSortOrder = BookshelfSortOrder.Descending,
+    val roamGroupBy: BookshelfGroupBy? = null,
+    val roamSubGroupBy: BookshelfGroupBy? = null,
+    val roamSortBy: BookshelfSortBy? = null,
+    val roamSortOrder: BookshelfSortOrder? = null,
     val showCategoryBar: Boolean = true,
     val showCategoryCount: Boolean = false,
     val rememberCategoryView: Boolean = false,
@@ -943,24 +1008,79 @@ data class BookshelfSettings(
     val pinnedBookUuids: Set<String> = emptySet(),
     val pinnedGroups: Set<BookshelfPinnedGroup> = emptySet()
 ) {
+    val effectiveGroupBy: BookshelfGroupBy
+        get() = if (viewMode == BookshelfViewMode.Roam) {
+            roamGroupBy ?: groupBy.orNoneIfRoamOnly()
+        } else {
+            groupBy.orNoneIfRoamOnly()
+        }
+
     val effectiveSubGroupBy: BookshelfGroupBy
-        get() = sanitizeSubGroupBy(groupBy, subGroupBy)
+        get() = if (viewMode == BookshelfViewMode.Roam) {
+            sanitizeSubGroupBy(effectiveGroupBy, roamSubGroupBy ?: subGroupBy)
+        } else {
+            sanitizeSubGroupBy(effectiveGroupBy, subGroupBy)
+        }
+
+    val effectiveSortBy: BookshelfSortBy
+        get() = if (viewMode == BookshelfViewMode.Roam) roamSortBy ?: sortBy else sortBy
+
+    val effectiveSortOrder: BookshelfSortOrder
+        get() = if (viewMode == BookshelfViewMode.Roam) roamSortOrder ?: sortOrder else sortOrder
+
+    fun withGroupByForActiveView(nextGroupBy: BookshelfGroupBy): BookshelfSettings =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(
+                roamGroupBy = nextGroupBy,
+                roamSubGroupBy = roamSubGroupBy?.let { sanitizeSubGroupBy(nextGroupBy, it) },
+            )
+        } else {
+            val safeGroupBy = nextGroupBy.orNoneIfRoamOnly()
+            copy(
+                groupBy = safeGroupBy,
+                subGroupBy = sanitizeSubGroupBy(safeGroupBy, subGroupBy),
+            )
+        }
+
+    fun withSubGroupByForActiveView(nextSubGroupBy: BookshelfGroupBy): BookshelfSettings =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(roamSubGroupBy = sanitizeSubGroupBy(effectiveGroupBy, nextSubGroupBy))
+        } else {
+            copy(subGroupBy = sanitizeSubGroupBy(groupBy.orNoneIfRoamOnly(), nextSubGroupBy))
+        }
+
+    fun withSortByForActiveView(nextSortBy: BookshelfSortBy): BookshelfSettings =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(roamSortBy = nextSortBy)
+        } else {
+            copy(sortBy = nextSortBy)
+        }
+
+    fun withSortOrderForActiveView(nextSortOrder: BookshelfSortOrder): BookshelfSettings =
+        if (viewMode == BookshelfViewMode.Roam) {
+            copy(roamSortOrder = nextSortOrder)
+        } else {
+            copy(sortOrder = nextSortOrder)
+        }
 
     fun isBookPinned(bookUuid: String): Boolean = bookUuid in pinnedBookUuids
 
     fun isGroupPinned(type: BookshelfGroupBy, key: String): Boolean =
-        type != BookshelfGroupBy.None && BookshelfPinnedGroup(type, key) in pinnedGroups
+        type != BookshelfGroupBy.None && !type.isRoamOnly && BookshelfPinnedGroup(type, key) in pinnedGroups
 
     fun isGroupPinned(group: BookGroup): Boolean = isGroupPinned(group.type, group.key)
 
     fun currentViewConfig(): BookshelfCategoryViewConfig = BookshelfCategoryViewConfig(
         viewMode = viewMode,
-        roamArrangement = roamArrangement,
-        groupBy = groupBy,
-        subGroupBy = effectiveSubGroupBy,
+        groupBy = groupBy.orNoneIfRoamOnly(),
+        subGroupBy = sanitizeSubGroupBy(groupBy.orNoneIfRoamOnly(), subGroupBy),
         subGroupStyle = subGroupStyle,
         sortBy = sortBy,
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        roamGroupBy = roamGroupBy,
+        roamSubGroupBy = roamSubGroupBy,
+        roamSortBy = roamSortBy,
+        roamSortOrder = roamSortOrder,
     )
 
     /**
@@ -969,14 +1089,18 @@ data class BookshelfSettings(
     fun resolveForCategoryKey(categoryKey: String?): BookshelfSettings {
         if (!rememberCategoryView || categoryKey.isNullOrBlank()) return this
         val override = categoryViewConfigs[categoryKey] ?: return this
+        val safeGroupBy = override.groupBy.orNoneIfRoamOnly()
         return copy(
             viewMode = override.viewMode,
-            roamArrangement = override.roamArrangement,
-            groupBy = override.groupBy,
-            subGroupBy = override.effectiveSubGroupBy,
+            groupBy = safeGroupBy,
+            subGroupBy = sanitizeSubGroupBy(safeGroupBy, override.subGroupBy),
             subGroupStyle = override.subGroupStyle,
             sortBy = override.sortBy,
-            sortOrder = override.sortOrder
+            sortOrder = override.sortOrder,
+            roamGroupBy = override.roamGroupBy,
+            roamSubGroupBy = override.roamSubGroupBy,
+            roamSortBy = override.roamSortBy,
+            roamSortOrder = override.roamSortOrder,
         )
     }
 
@@ -988,7 +1112,6 @@ data class BookshelfSettings(
 
     fun hasCustomPreferences(): Boolean =
         viewMode != DEFAULT.viewMode ||
-            roamArrangement != DEFAULT.roamArrangement ||
             roamCanvasMode != DEFAULT.roamCanvasMode ||
             listDensity != DEFAULT.listDensity ||
             listStyle != DEFAULT.listStyle ||
@@ -1007,7 +1130,6 @@ data class BookshelfSettings(
 
     fun withDefaultPreferences(): BookshelfSettings = copy(
         viewMode = DEFAULT.viewMode,
-        roamArrangement = DEFAULT.roamArrangement,
         roamCanvasMode = DEFAULT.roamCanvasMode,
         listDensity = DEFAULT.listDensity,
         listStyle = DEFAULT.listStyle,
@@ -1105,7 +1227,8 @@ fun buildBookshelfDisplayItems(
     textBucketResolver: BookshelfTextBucketResolver = bookshelfTextBucketResolver(indexLocale),
     randomSeed: Long = 0L,
 ): List<BookshelfDisplayItem> {
-    if (settings.groupBy == BookshelfGroupBy.None) {
+    val activeGroupBy = settings.effectiveGroupBy
+    if (activeGroupBy == BookshelfGroupBy.None || activeGroupBy.isRoamOnly) {
         if (relevanceScores.isNotEmpty() || settings.pinnedBookUuids.isEmpty()) {
             return books.map {
                 BookshelfDisplayItem.SingleBook(it, isPinned = settings.isBookPinned(it.bookUuid))
@@ -1120,7 +1243,7 @@ fun buildBookshelfDisplayItems(
 
     val (rawGroups, ungroupedBooks) = partitionBooksByGroup(
         books = books,
-        groupBy = settings.groupBy,
+        groupBy = activeGroupBy,
         preferSimplifiedDisplay = preferSimplifiedDisplay,
         aliasIndex = aliasIndex,
         indexLocale = indexLocale,
@@ -1407,7 +1530,8 @@ private fun partitionBooksByGroup(
     indexLocale: BookshelfIndexLocale,
     textBucketResolver: BookshelfTextBucketResolver,
 ): Pair<List<BookGroup>, List<Book>> = when (groupBy) {
-    BookshelfGroupBy.None -> emptyList<BookGroup>() to books
+    BookshelfGroupBy.None,
+    BookshelfGroupBy.CoverHue -> emptyList<BookGroup>() to books
     BookshelfGroupBy.Author -> partitionBooksByAuthor(
         books = books,
         preferSimplifiedDisplay = preferSimplifiedDisplay,
@@ -1496,9 +1620,9 @@ fun resolveBookDetailCarouselBooks(
         )
     }
 
-    val primary = settings.groupBy
+    val primary = settings.effectiveGroupBy
     val sub = settings.effectiveSubGroupBy
-    if (primary == BookshelfGroupBy.None) return listOf(anchorBook)
+    if (primary == BookshelfGroupBy.None || primary.isRoamOnly) return listOf(anchorBook)
     if (!primary.isCarouselFallbackEligible() && !sub.isCarouselFallbackEligible()) {
         return listOf(anchorBook)
     }
@@ -1513,8 +1637,8 @@ fun resolveBookDetailCarouselBooks(
 
     val sortedCandidates = sortBookshelfBooks(
         books = rawCandidates,
-        sortBy = settings.sortBy,
-        sortOrder = settings.sortOrder,
+        sortBy = settings.effectiveSortBy,
+        sortOrder = settings.effectiveSortOrder,
         indexLocale = indexLocale,
         textBucketResolver = textBucketResolver,
     )
@@ -1530,7 +1654,7 @@ fun resolveBookDetailCarouselBooks(
         group.books.any { it.id == anchorBook.id }
     } ?: return listOf(anchorBook)
 
-    if (sub == BookshelfGroupBy.None || sub == BookshelfGroupBy.Origin) {
+    if (sub == BookshelfGroupBy.None || sub == BookshelfGroupBy.Origin || sub.isRoamOnly) {
         return finalizeCarouselFallback(
             anchorBook = anchorBook,
             fallbackDimension = primary,
@@ -1671,7 +1795,7 @@ fun buildSubGroupDisplayItems(
     textBucketResolver: BookshelfTextBucketResolver = bookshelfTextBucketResolver(indexLocale),
     randomSeed: Long = 0L,
 ): List<BookshelfDisplayItem> {
-    val effectiveSubGroupBy = sanitizeSubGroupBy(parentGroup.type, settings.subGroupBy)
+    val effectiveSubGroupBy = sanitizeSubGroupBy(parentGroup.type, settings.effectiveSubGroupBy)
     if (effectiveSubGroupBy == BookshelfGroupBy.None) {
         return buildGroupBookDisplayItems(parentGroup, settings)
     }
@@ -1679,6 +1803,8 @@ fun buildSubGroupDisplayItems(
     val nestedSettings = settings.copy(
         groupBy = effectiveSubGroupBy,
         subGroupBy = BookshelfGroupBy.None,
+        roamGroupBy = null,
+        roamSubGroupBy = null,
         pinnedBookUuids = if (parentGroup.type == BookshelfGroupBy.Series) emptySet() else settings.pinnedBookUuids
     )
     val nestedItems = buildBookshelfDisplayItems(
@@ -2404,15 +2530,16 @@ private fun sortBookGroups(
     randomSeed: Long = 0L,
 ): List<BookGroup> {
     if (groups.size <= 1) return groups
-    if (settings.sortOrder == BookshelfSortOrder.Random) {
+    val sortOrder = settings.effectiveSortOrder
+    if (sortOrder == BookshelfSortOrder.Random) {
         return groups.sortedWith { a, b ->
             val hashCmp = randomGroupSortHash(a.type, a.key, randomSeed)
                 .compareTo(randomGroupSortHash(b.type, b.key, randomSeed))
             if (hashCmp != 0) hashCmp else a.key.compareTo(b.key)
         }
     }
-    val descending = settings.sortOrder == BookshelfSortOrder.Descending
-    val sortBy = settings.sortBy
+    val descending = sortOrder == BookshelfSortOrder.Descending
+    val sortBy = settings.effectiveSortBy
     val entries = Array(groups.size) { index ->
         buildGroupSortEntry(
             group = groups[index],

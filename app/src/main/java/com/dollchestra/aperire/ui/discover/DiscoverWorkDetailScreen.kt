@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.SnackbarDuration
@@ -105,6 +105,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.ScopedNavigationBackHandler
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSectionHeader
 import com.dollchestra.aperire.ui.designsystem.kit.AperireExpandChevron
+import com.dollchestra.aperire.ui.designsystem.kit.AperireCheckboxItem
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListGroup
 import com.dollchestra.aperire.ui.designsystem.kit.listGroup
 import com.dollchestra.aperire.ui.designsystem.kit.rememberLatchedBackProgress
@@ -649,6 +650,7 @@ private fun LazyListScope.workDetailTocItems(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WorkDetailTocFooter(
     isLoadingMore: Boolean,
@@ -665,10 +667,7 @@ private fun WorkDetailTocFooter(
     ) {
         when {
             isLoadingMore -> {
-                CircularProgressIndicator(
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(24.dp),
-                )
+                LoadingIndicator(modifier = Modifier.size(32.dp))
             }
             error != null -> {
                 Row(
@@ -1392,68 +1391,65 @@ private fun TocEpisodeSegmentedRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val dateMeta = episode.publishedAt?.take(10) ?: episode.updatedAt?.take(10)
-
-    AperireListItem(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        selected = isSelectionMode && isSelected,
-        leadingContent = if (isSelectionMode) {
-            {
-                Checkbox(
-                    checked = isSelected,
-                    onCheckedChange = null,
-                )
-            }
-        } else {
-            null
-        },
-        content = {
-            Text(
-                text = episode.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        supportingContent = if (dateMeta != null || episode.requiresAuth) {
-            {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (dateMeta != null) {
-                        Text(
-                            text = dateMeta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
+    val supportingSlot: (@Composable () -> Unit)? = if (dateMeta != null || episode.requiresAuth) {
+        {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (dateMeta != null) {
+                    Text(
+                        text = dateMeta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                if (episode.requiresAuth) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Icon(
+                            imageVector = AperireIcons.Lock,
+                            contentDescription = null,
+                            tint = colors.tertiary,
+                            modifier = Modifier.size(12.dp),
                         )
-                    }
-                    if (episode.requiresAuth) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Icon(
-                                imageVector = AperireIcons.Lock,
-                                contentDescription = null,
-                                tint = colors.tertiary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.discover_work_episode_auth_required),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.tertiary,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.discover_work_episode_auth_required),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.tertiary,
+                        )
                     }
                 }
             }
-        } else {
-            null
-        },
-        trailingContent = if (!isSelectionMode) {
-            {
+        }
+    } else {
+        null
+    }
+    val titleSlot: @Composable () -> Unit = {
+        Text(
+            text = episode.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+
+    if (isSelectionMode) {
+        AperireCheckboxItem(
+            checked = isSelected,
+            onCheckedChange = { onClick() },
+            supportingContent = supportingSlot,
+            content = titleSlot,
+        )
+    } else {
+        AperireListItem(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            supportingContent = supportingSlot,
+            trailingContent = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1473,11 +1469,10 @@ private fun TocEpisodeSegmentedRow(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-            }
-        } else {
-            null
-        },
-    )
+            },
+            content = titleSlot,
+        )
+    }
 }
 
 @Composable

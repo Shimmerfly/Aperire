@@ -74,7 +74,6 @@ class BookMetadataEditorScreenUiTest {
                     onRestoreOriginal = { Result.success(book) },
                     onSearchRemoteMetadata = { _, _ -> Result.success(emptyList()) },
                     onEnrichRemoteCandidate = { it },
-                    onLoadRemotePreviewBytes = null,
                     onApplyRemoteCoverUrl = null,
                     onBack = {},
                 )
@@ -114,7 +113,6 @@ class BookMetadataEditorScreenUiTest {
                     onRestoreOriginal = null,
                     onSearchRemoteMetadata = null,
                     onEnrichRemoteCandidate = null,
-                    onLoadRemotePreviewBytes = null,
                     onApplyRemoteCoverUrl = null,
                     onBack = {},
                 )
@@ -184,7 +182,6 @@ class BookMetadataEditorScreenUiTest {
                     onRestoreOriginal = null,
                     onSearchRemoteMetadata = null,
                     onEnrichRemoteCandidate = null,
-                    onLoadRemotePreviewBytes = null,
                     onApplyRemoteCoverUrl = null,
                     onBack = {},
                 )

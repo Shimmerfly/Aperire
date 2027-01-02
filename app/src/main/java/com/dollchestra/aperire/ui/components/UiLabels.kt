@@ -24,7 +24,6 @@ import com.dollchestra.aperire.domain.library.BookshelfSearchScope
 import com.dollchestra.aperire.domain.library.BookshelfSortBy
 import com.dollchestra.aperire.domain.library.BookshelfSortOrder
 import com.dollchestra.aperire.domain.library.BookshelfSubGroupStyle
-import com.dollchestra.aperire.domain.library.BookshelfRoamArrangement
 import com.dollchestra.aperire.domain.library.BookshelfRoamCanvasMode
 import com.dollchestra.aperire.domain.library.BookshelfViewMode
 import com.dollchestra.aperire.domain.library.ReadingMilestoneKind
@@ -151,26 +150,6 @@ val BookshelfRoamCanvasMode.icon: ImageVector
     }
 
 @get:StringRes
-val BookshelfRoamArrangement.labelRes: Int
-    get() = when (this) {
-        BookshelfRoamArrangement.PseudoRandom -> R.string.bookshelf_roam_arrangement_random
-        BookshelfRoamArrangement.CoverHue -> R.string.bookshelf_roam_arrangement_cover_hue
-    }
-
-@get:StringRes
-val BookshelfRoamArrangement.descRes: Int
-    get() = when (this) {
-        BookshelfRoamArrangement.PseudoRandom -> R.string.bookshelf_roam_arrangement_random_desc
-        BookshelfRoamArrangement.CoverHue -> R.string.bookshelf_roam_arrangement_cover_hue_desc
-    }
-
-val BookshelfRoamArrangement.icon: ImageVector
-    get() = when (this) {
-        BookshelfRoamArrangement.PseudoRandom -> AperireIcons.Shuffle
-        BookshelfRoamArrangement.CoverHue -> AperireIcons.Palette
-    }
-
-@get:StringRes
 val BookshelfGridTitleDisplay.labelRes: Int
     get() = when (this) {
         BookshelfGridTitleDisplay.CoverOnly -> R.string.bookshelf_settings_grid_title_cover_only
@@ -219,6 +198,7 @@ val BookshelfGroupBy.labelRes: Int
         BookshelfGroupBy.Subject -> R.string.bookshelf_group_by_subject
         BookshelfGroupBy.Directory -> R.string.bookshelf_group_by_directory
         BookshelfGroupBy.Origin -> R.string.bookshelf_group_by_origin
+        BookshelfGroupBy.CoverHue -> R.string.bookshelf_group_by_cover_hue
     }
 
 @get:StringRes
@@ -236,6 +216,7 @@ val BookshelfGroupBy.ungroupedSectionLabelRes: Int
         BookshelfGroupBy.Subject -> R.string.bookshelf_subgroup_ungrouped_subject
         BookshelfGroupBy.Directory,
         BookshelfGroupBy.Origin,
+        BookshelfGroupBy.CoverHue,
         BookshelfGroupBy.None -> R.string.bookshelf_subgroup_ungrouped_other
     }
 

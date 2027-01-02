@@ -17,6 +17,7 @@ import com.dollchestra.aperire.domain.book.BookIllustration
 import com.dollchestra.aperire.domain.book.BookSource
 import com.dollchestra.aperire.domain.book.BookSourceOrigin
 import com.dollchestra.aperire.domain.book.Chapter
+import com.dollchestra.aperire.domain.book.CoverColorProfile
 import com.dollchestra.aperire.domain.book.CoverProbeState
 import com.dollchestra.aperire.domain.book.ReadingProgress
 import com.dollchestra.aperire.domain.book.ShelfState
@@ -436,6 +437,7 @@ class BookRepositoryTest {
             ioDispatcher = dispatcher
         )
         val bookId = seedBook(title = "重置防覆写")
+        repository.updateLastRead(bookId, timestamp = 50_000L)
 
         val initial = sampleProgress(bookId = bookId, chapterIndex = 2, charOffset = 100, percent = 0.4f)
         repository.saveProgress(initial, force = true)
@@ -453,6 +455,8 @@ class BookRepositoryTest {
         assertEquals(0, resetCached!!.resumeChapterIndex)
         assertEquals(0, resetCached.resumeCharOffset)
         assertEquals(0f, resetCached.resumeProgressPercent)
+        assertNull(resetCached.completedAt)
+        assertEquals(0L, database.bookDao().getBookById(bookId)!!.book.lastReadAt)
 
         dispatcher.releaseAll()
         withTimeout(5_000L) {
@@ -923,6 +927,76 @@ class BookRepositoryTest {
         val healed = database.bookDao().getBookById(healBookId)!!.book
         assertEquals(expectedHash, healed.coverHash)
         assertEquals(CoverProbeState.READY, healed.coverProbeState)
+    }
+
+    @Test
+    fun coverReplacementAndWriteThrough_persistProfileAndGuardAgainstStaleHashOverwrite() = runBlocking {
+        val analyzedHashes = mutableListOf<String>()
+        val repository = BookRepository(
+            context = context,
+            db = database,
+            coverColorAnalyzer = { _, hash ->
+                analyzedHashes.add(hash)
+                CoverColorProfile(
+                    version = CoverColorProfile.CURRENT_VERSION,
+                    coverHash = hash,
+                    isThemeChromatic = true,
+                    themePrimaryArgb = 0xFF2B5B9E.toInt(),
+                    themeTertiaryArgb = null,
+                    roamHueDegrees = 215f,
+                    roamSaturation = 0.55f,
+                    roamLightness = 0.39f,
+                )
+            },
+        )
+        val bookId = seedBook(
+            title = "封面换图与写穿测试",
+            format = "txt",
+            fileUri = null,
+        )
+        repository.getBook(bookId)
+
+        val pngBytes = run {
+            val bitmap = android.graphics.Bitmap.createBitmap(80, 120, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.rgb(43, 91, 158))
+            java.io.ByteArrayOutputStream().use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                bitmap.recycle()
+                out.toByteArray()
+            }
+        }
+        val replaced = repository.replaceBookCoverFromBytes(bookId, pngBytes).getOrThrow()
+        val replacedHash = replaced.coverHash!!
+        assertEquals(listOf(replacedHash), analyzedHashes)
+        assertNotNull(replaced.validCoverColorProfile())
+        assertEquals(replaced.validCoverColorProfile(), repository.peekBook(bookId)?.validCoverColorProfile())
+        assertEquals(
+            replaced.validCoverColorProfile(),
+            database.bookDao().getBookById(bookId)?.toDomain()?.validCoverColorProfile(),
+        )
+
+        // 模拟异步写穿携带已过期的旧 coverHash：必须被条件 SQL 拒绝，不得覆盖新封面颜色
+        val staleProfile = CoverColorProfile(
+            version = CoverColorProfile.CURRENT_VERSION,
+            coverHash = "0000000000000000",
+            isThemeChromatic = false,
+            themePrimaryArgb = null,
+            themeTertiaryArgb = null,
+            roamHueDegrees = 0f,
+            roamSaturation = 0f,
+            roamLightness = 0.5f,
+        )
+        repository.persistCoverColorProfile(bookId, staleProfile)
+        assertEquals(
+            replaced.validCoverColorProfile(),
+            database.bookDao().getBookById(bookId)?.toDomain()?.validCoverColorProfile(),
+        )
+
+        // 恢复为无封面时同步清空已存颜色档案
+        val restored = repository.restoreOriginalBookCover(bookId).getOrThrow()
+        assertNull(restored.coverPath)
+        assertNull(restored.coverColorProfile)
+        assertNull(database.bookDao().getBookById(bookId)?.book?.coverColorJson)
     }
 
     private suspend fun seedBook(

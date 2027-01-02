@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +69,10 @@ internal fun MaterialSettingsItem(
         if (selected) this.selected = true
         when (interaction) {
             is ListItemInteraction.Toggleable -> role = interaction.role
+            is ListItemInteraction.TriStateToggleable -> {
+                role = interaction.role
+                toggleableState = interaction.state
+            }
             is ListItemInteraction.Selectable -> interaction.role?.let { role = it }
             is ListItemInteraction.Clickable -> interaction.role?.let { role = it }
             ListItemInteraction.Static -> Unit
@@ -116,6 +122,15 @@ internal fun MaterialSettingsItem(
                     haptics.toggle(next)
                     interaction.onCheckedChange(next)
                 },
+                interactionSource = interactionSource,
+                shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
+                verticalAlignment = Alignment.CenterVertically,
+                leadingContent = leadingContent, trailingContent = trailingContent,
+                supportingContent = supportingContent, content = stableContent,
+            )
+            is ListItemInteraction.TriStateToggleable -> SegmentedListItem(
+                checked = interaction.state == ToggleableState.On,
+                onCheckedChange = { interaction.onClick() },
                 interactionSource = interactionSource,
                 shapes = itemShapes, colors = itemColors, modifier = row, enabled = enabled,
                 verticalAlignment = Alignment.CenterVertically,

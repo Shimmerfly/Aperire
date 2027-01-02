@@ -215,6 +215,34 @@ class AppearanceSettingsUiTest {
     }
 
     @Test
+    fun appearanceSettings_bookDynamicColorSwitchDispatchesToggleAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var settings by mutableStateOf(AppearanceSettings())
+
+        composeRule.setContent {
+            AperireTheme(appearanceSettings = settings) {
+                AppearanceSettingsContent(
+                    settings = settings,
+                    onAction = { action ->
+                        if (action is AppearanceAction.ToggleBookDynamicColor) {
+                            settings = settings.copy(bookDynamicColor = action.enabled)
+                        }
+                    },
+                )
+            }
+        }
+
+        val bookColorTitle = context.getString(R.string.appearance_book_dynamic_color)
+        val listNode = composeRule.onNode(hasScrollToNodeAction())
+        listNode.performScrollToNode(hasText(bookColorTitle))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(bookColorTitle).performClick()
+        composeRule.waitForIdle()
+        assertTrue(settings.bookDynamicColor)
+    }
+
+    @Test
     fun appearanceSettings_appIconSelectorDispatchesSelectedIconAndHolidaySwitch() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var currentIcon by mutableStateOf(AppIcon.Light)

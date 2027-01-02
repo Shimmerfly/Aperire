@@ -2,7 +2,7 @@
 
 [← 返回架构总览](overview.md)
 
-本文档详述 **Aperire** 的核心数据持久层与存储体系，围绕 **“书目档案（Work-First SSOT）与多形态阅读源解耦”** 架构构建，涵盖 14 张 Room 物理实体表（含远程书源绑定与章节缓存）、内容寻址封面库（`covers/{coverHash}.webp`）、历史指纹表（`book_fingerprints`）、双轨阅读进度、删除墓碑（`book_tombstones`）、硬件级凭证与 Cookie 加密（`CryptoEngine`）以及统一 `.aperire` 备份与多端云同步底座。
+本文档详述 **Aperire** 的核心数据持久层与存储体系，围绕 **“书目档案（Work-First SSOT）与多形态阅读源解耦”** 架构构建，涵盖 15 张 Room 物理实体表（含远程书源绑定与章节缓存）、内容寻址封面库（`covers/{coverHash}.webp`）、历史指纹表（`book_fingerprints`）、双轨阅读进度、删除墓碑（`book_tombstones`）、硬件级凭证与 Cookie 加密（`CryptoEngine`）以及统一 `.aperire` 备份与多端云同步底座。
 
 ---
 
@@ -20,9 +20,9 @@
 
 ---
 
-## 2. 数据库 ER 拓扑图（14 张实体表 · Room v7）
+## 2. 数据库 ER 拓扑图（15 张实体表 · Room v8）
 
-> Schema 导出位于 [`core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/`](../../core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/)，已配置 `AutoMigration(1 → 2)`（新增远程书目/章节缓存表）、`AutoMigration(2 → 3)`（`chapters` 新增 `remoteChapterId`）、显式无损 `MIGRATION_3_4`（为远程表挂接 `books(bookUuid)` `ON DELETE CASCADE` 外键并升级书架与全局历史复合索引）、`MIGRATION_4_5`（合并旧版按多锚点拆分的同文件 EPUB 章节并重映射关联表）与 `MIGRATION_5_6`（将 `books` 17 个非索引出版/排版扩展列收口为紧凑 `metadataJson`、`books` 表宽 35→19 列，移除零查询死索引 `book_sources(originType)`，并将 `reading_history(bookId, endedAt)` 升级为 `(bookId, endedAt, startedAt)` 覆盖排序索引）与 `AutoMigration(6 → 7)`（`book_sources` 新增 `parserVersion INTEGER NOT NULL DEFAULT 0` 列（表宽 13→14 列），同时 `remote_chapter_cache` 新增 `sanitizerVersion INTEGER NOT NULL DEFAULT 0` 列（表宽 10→11 列），配合 `ParserVersions` 按格式懒重解析与在线章节清洗缓存版本失效；`books` 保持 19 列不变）。连接打开时自动启用 WAL + `synchronous=NORMAL` / `temp_store=MEMORY` / 8 MiB `cache_size` / `busy_timeout=5000` / `PRAGMA optimize`。
+> Schema 导出位于 [`core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/`](../../core/data/schemas/com.dollchestra.aperire.data.db.AppDatabase/)，已配置 `AutoMigration(1 → 2)`（新增远程书目/章节缓存表）、`AutoMigration(2 → 3)`（`chapters` 新增 `remoteChapterId`）、显式无损 `MIGRATION_3_4`（为远程表挂接 `books(bookUuid)` `ON DELETE CASCADE` 外键并升级书架与全局历史复合索引）、`MIGRATION_4_5`（合并旧版按多锚点拆分的同文件 EPUB 章节并重映射关联表）与 `MIGRATION_5_6`（将 `books` 17 个非索引出版/排版扩展列收口为紧凑 `metadataJson`、`books` 表宽 35→19 列，移除零查询死索引 `book_sources(originType)`，并将 `reading_history(bookId, endedAt)` 升级为 `(bookId, endedAt, startedAt)` 覆盖排序索引）与 `AutoMigration(6 → 7)`（`book_sources` 新增 `parserVersion INTEGER NOT NULL DEFAULT 0` 列（表宽 13→14 列），同时 `remote_chapter_cache` 新增 `sanitizerVersion INTEGER NOT NULL DEFAULT 0` 列（表宽 10→11 列），配合 `ParserVersions` 按格式懒重解析与在线章节清洗缓存版本失效）与 `MIGRATION_7_8`（`bookmarks` 扩展统一笔记/弹注/置顶与软删除列、新增 `native_footnote_patches` 表、`books` 新增 `coverColorJson`、`reading_progress` 新增 `completedAt` 并回填）。连接打开时自动启用 WAL + `synchronous=NORMAL` / `temp_store=MEMORY` / 8 MiB `cache_size` / `busy_timeout=5000` / `PRAGMA optimize`。
 
 ```mermaid
 erDiagram
@@ -218,7 +218,7 @@ metadataJson (BookMetadataPayload，v6 引入的紧凑扩展载荷，v7 沿用) 
 
 | 组件 | 源码文件 | 职责 |
 | :--- | :--- | :--- |
-| **Database** | [`AppDatabase.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AppDatabase.kt) · [`DatabaseMigrations.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/DatabaseMigrations.kt) · [`BookMetadataPayload.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookMetadataPayload.kt) | Room v7 数据库（WAL + SQLite PRAGMA 调优、`AutoMigration` 1→2→3 与 6→7 + 模块化无损 `MIGRATION_3_4` / `4_5` / `5_6` 与免迁移 `BookMetadataPayload` 扩展载荷），托管 14 个实体表与 5 个 DAO（Schema 位于 `core/data/schemas/`）。 |
+| **Database** | [`AppDatabase.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AppDatabase.kt) · [`DatabaseMigrations.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/DatabaseMigrations.kt) · [`BookMetadataPayload.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookMetadataPayload.kt) | Room v8 数据库（WAL + SQLite PRAGMA 调优、`AutoMigration` 1→2→3 与 6→7 + 模块化无损 `MIGRATION_3_4` / `4_5` / `5_6` / `7_8` 与免迁移 `BookMetadataPayload` 扩展载荷），托管 15 个实体表与 6 个 DAO（Schema 位于 `core/data/schemas/`）。 |
 | **Book DB** | [`BookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/BookDb.kt) | `books`、`book_sources`、`book_fingerprints`、`book_tombstones`、`book_manifests`、`chapters`、`reading_progress` 与 `BookWithSource` 投影。 |
 | **Category / History / Annotation DB** | [`CategoryDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/CategoryDb.kt) · [`ReadingHistoryDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/ReadingHistoryDb.kt) · [`AnnotationDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/AnnotationDb.kt) | 书架分类及自动规则、当前选中分类状态、阅读会话时间轴与书签持久化。 |
 | **Remote Book DB** | [`RemoteBookDb.kt`](../../core/data/src/main/java/com/dollchestra/aperire/data/db/RemoteBookDb.kt) | `remote_book_bindings`（远程作品映射与追更角标）与 `remote_chapter_cache`（章节本地文件缓存与内容哈希）。 |
