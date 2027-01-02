@@ -40,13 +40,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,6 +92,8 @@ import com.dollchestra.aperire.ui.components.rememberDayOfWeekNames
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogConfirmButton
 import com.dollchestra.aperire.ui.designsystem.kit.AperireDialogDismissButton
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
@@ -141,7 +141,7 @@ private object HistoryCalendarDefaults {
     val DayCellSize = 38.dp
     val ActivityDotSize = 3.5.dp
     val MonthTileHeight = 56.dp
-    val MonthTileCorner = 14.dp
+    val MonthTileCorner = 16.dp
     val MonthGridSpacing = 8.dp
     val NavButtonSize = 36.dp
 }
@@ -818,33 +818,20 @@ private fun DateTextInputPanel(
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        OutlinedTextField(
+        AperireTextField(
             state = state,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            shape = ExpressiveShapes.medium,
+            label = stringResource(R.string.history_calendar_input_label),
+            placeholder = DATE_INPUT_PLACEHOLDER,
+            supportingText = supportingMessage,
             isError = isInvalidFormat || isUnrecordedDate,
-            label = { Text(stringResource(R.string.history_calendar_input_label)) },
-            placeholder = { Text(DATE_INPUT_PLACEHOLDER) },
-            supportingText = { Text(supportingMessage) },
-            inputTransformation = DateInputTransformation,
-            trailingIcon = if (rawText.isNotEmpty()) {
-                {
-                    IconButton(onClick = { state.clearText() }) {
-                        Icon(
-                            imageVector = AperireIcons.Close,
-                            contentDescription = stringResource(DesignSystemR.string.action_clear),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = DateInputKeyboardOptions,
             onKeyboardAction = { onSubmit() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(focusRequester),
+            options = AperireTextFieldOptions(
+                inputTransformation = DateInputTransformation,
+                fieldModifier = Modifier.focusRequester(focusRequester),
+            ),
+            modifier = Modifier.fillMaxWidth(),
         )
 
         AnimatedVisibility(

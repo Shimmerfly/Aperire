@@ -22,7 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -1225,20 +1225,13 @@ private fun AddRepositoryDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                AperireTextField(
                     value = urlInput,
                     onValueChange = onUrlChange,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.extensions_management_add_repo_hint),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    singleLine = true,
+                    placeholder = stringResource(R.string.extensions_management_add_repo_hint),
                     enabled = !isAdding,
                     isError = error != null,
-                    supportingText = error?.let { msg -> { Text(msg) } },
+                    supportingText = error,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

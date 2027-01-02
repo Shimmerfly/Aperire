@@ -19,9 +19,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +70,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSwitchItem
 import com.dollchestra.aperire.ui.designsystem.kit.StandaloneListShape
 import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.parseOptionalHexColor
 import com.dollchestra.aperire.ui.discover.toImageVector
 import androidx.compose.ui.res.pluralStringResource
@@ -758,28 +757,14 @@ private fun FormTextInputField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    AperireTextField(
         value = value,
         onValueChange = onValueChange,
-        singleLine = true,
-        shape = ExpressiveShapes.medium,
-        label = { Text(field.label) },
-        placeholder = field.placeholder?.let { hint ->
-            { Text(text = hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        },
-        trailingIcon = if (value.isNotEmpty()) {
-            {
-                IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = AperireIcons.Close,
-                        contentDescription = stringResource(R.string.discover_extension_preferences_clear),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        } else {
-            null
-        },
+        label = field.label,
+        placeholder = field.placeholder,
+        options = AperireTextFieldOptions(
+            clearContentDescription = stringResource(R.string.discover_extension_preferences_clear),
+        ),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -793,12 +778,9 @@ private fun FormSecretInputField(
     AperireSecureTextField(
         value = value,
         onValueChange = onValueChange,
+        label = field.label,
+        placeholder = field.placeholder,
         resetKey = field.key,
-        shape = ExpressiveShapes.medium,
-        label = { Text(field.label) },
-        placeholder = field.placeholder?.let { hint ->
-            { Text(text = hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        },
         showClearButton = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -811,31 +793,26 @@ private fun FormNumberInputField(
     onValueChange: (String) -> Unit,
 ) {
     val numberValid = isValidFormNumberInput(field, value)
-    OutlinedTextField(
+    AperireTextField(
         value = value,
         onValueChange = { raw -> onValueChange(raw.filter { it.isDigit() || it == '.' || it == '-' }) },
-        singleLine = true,
-        isError = !numberValid,
-        shape = ExpressiveShapes.medium,
-        label = { Text(field.label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        placeholder = field.placeholder?.let { hint ->
-            { Text(text = hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        },
-        suffix = field.unit?.takeIf { it.isNotBlank() }?.let { unit -> { Text(unit) } },
+        label = field.label,
+        placeholder = field.placeholder,
         supportingText = if (field.min != null || field.max != null) {
-            {
-                Text(
-                    text = stringResource(
-                        R.string.discover_extension_preferences_range_hint,
-                        field.min?.let(::formatSettingNumber) ?: "−∞",
-                        field.max?.let(::formatSettingNumber) ?: "∞",
-                    )
-                )
-            }
+            stringResource(
+                R.string.discover_extension_preferences_range_hint,
+                field.min?.let(::formatSettingNumber) ?: "−∞",
+                field.max?.let(::formatSettingNumber) ?: "∞",
+            )
         } else {
             null
         },
+        isError = !numberValid,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        options = AperireTextFieldOptions(
+            showClearButton = false,
+            suffix = field.unit?.takeIf { it.isNotBlank() },
+        ),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -887,27 +864,13 @@ private fun TextSettingDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedTextField(
+            AperireTextField(
                 value = input,
                 onValueChange = { input = it },
-                singleLine = true,
-                shape = ExpressiveShapes.medium,
-                placeholder = spec.placeholder?.let { hint ->
-                    { Text(text = hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                },
-                trailingIcon = if (input.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { input = "" }, modifier = Modifier.size(32.dp)) {
-                            Icon(
-                                imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.discover_extension_preferences_clear),
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
+                placeholder = spec.placeholder,
+                options = AperireTextFieldOptions(
+                    clearContentDescription = stringResource(R.string.discover_extension_preferences_clear),
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -951,14 +914,7 @@ private fun SecretSettingDialog(
             }
             AperireSecureTextField(
                 state = inputState,
-                shape = ExpressiveShapes.medium,
-                placeholder = {
-                    Text(
-                        text = spec.placeholder ?: stringResource(R.string.discover_extension_preferences_secret_hint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+                placeholder = spec.placeholder ?: stringResource(R.string.discover_extension_preferences_secret_hint),
                 showClearButton = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1002,30 +958,25 @@ private fun NumberSettingDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedTextField(
+            AperireTextField(
                 value = input,
                 onValueChange = { raw -> input = raw.filter { it.isDigit() || it == '.' || it == '-' } },
-                singleLine = true,
-                isError = !isValid,
-                shape = ExpressiveShapes.medium,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                placeholder = spec.placeholder?.let { hint ->
-                    { Text(text = hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                },
-                suffix = spec.unit?.takeIf { it.isNotBlank() }?.let { unit -> { Text(unit) } },
+                placeholder = spec.placeholder,
                 supportingText = if (spec.min != null || spec.max != null) {
-                    {
-                        Text(
-                            text = stringResource(
-                                R.string.discover_extension_preferences_range_hint,
-                                spec.min?.let(::formatSettingNumber) ?: "−∞",
-                                spec.max?.let(::formatSettingNumber) ?: "∞",
-                            )
-                        )
-                    }
+                    stringResource(
+                        R.string.discover_extension_preferences_range_hint,
+                        spec.min?.let(::formatSettingNumber) ?: "−∞",
+                        spec.max?.let(::formatSettingNumber) ?: "∞",
+                    )
                 } else {
                     null
                 },
+                isError = !isValid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                options = AperireTextFieldOptions(
+                    showClearButton = false,
+                    suffix = spec.unit?.takeIf { it.isNotBlank() },
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -105,6 +105,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireScaffold
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSingleChoiceMenuGroup
 import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import com.dollchestra.aperire.ui.designsystem.kit.AperireListItem
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.rememberSyncedTextFieldState
 import com.dollchestra.aperire.ui.designsystem.kit.LocalListItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
@@ -2093,36 +2094,52 @@ private fun InlineBorderlessInput(
         )
     }
 
-    BasicTextField(
-        state = textFieldState,
-        enabled = enabled,
-        lineLimits = lineLimits,
-        textStyle = textStyle,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = effectiveKeyboardAction,
-        inputTransformation = inputTransformation,
-        decorator = { innerTextField ->
-            Box(
-                contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = INPUT_MIN_HEIGHT),
-            ) {
-                if (textFieldState.text.isEmpty() && !placeholder.isNullOrEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f),
-                        maxLines = if (singleLine) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                innerTextField()
-            }
+    Surface(
+        shape = AperireTextFieldDefaults.Shape,
+        color = if (enabled) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = AperireTextFieldDefaults.DisabledContainerAlpha)
         },
-        modifier = modifier,
-    )
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        BasicTextField(
+            state = textFieldState,
+            enabled = enabled,
+            lineLimits = lineLimits,
+            textStyle = textStyle,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = effectiveKeyboardAction,
+            inputTransformation = inputTransformation,
+            decorator = { innerTextField ->
+                Box(
+                    contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (singleLine) 40.dp else INPUT_MIN_HEIGHT)
+                        .padding(
+                            horizontal = AperireTextFieldDefaults.StartPadding,
+                            vertical = if (singleLine) 8.dp else AperireTextFieldDefaults.MultiLineVerticalPadding,
+                        ),
+                ) {
+                    if (textFieldState.text.isEmpty() && !placeholder.isNullOrEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = AperireTextFieldDefaults.PlaceholderAlpha,
+                            ),
+                            maxLines = if (singleLine) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable

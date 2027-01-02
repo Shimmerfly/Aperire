@@ -12,7 +12,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -139,16 +141,16 @@ fun FootnoteEditorSheet(
                     }
                 }
 
-                OutlinedTextField(
+                AperireTextField(
                     value = content,
                     onValueChange = { content = it },
-                    placeholder = { Text(stringResource(R.string.reader_footnote_content_placeholder)) },
-                    shape = ExpressiveShapes.medium,
-                    minLines = 3,
-                    maxLines = 8,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
+                    placeholder = stringResource(R.string.reader_footnote_content_placeholder),
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
+                    options = AperireTextFieldOptions(
+                        showClearButton = false,
+                        fieldModifier = Modifier.focusRequester(focusRequester),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -265,25 +267,23 @@ fun BookmarkNoteEditorSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-                OutlinedTextField(
+                AperireTextField(
                     value = titleText,
                     onValueChange = { titleText = it },
-                    placeholder = { Text(stringResource(R.string.reader_notes_title_placeholder)) },
-                    singleLine = true,
-                    shape = ExpressiveShapes.medium,
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = stringResource(R.string.reader_notes_title_placeholder),
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
-                OutlinedTextField(
+                AperireTextField(
                     value = contentText,
                     onValueChange = { contentText = it },
-                    placeholder = { Text(stringResource(R.string.reader_notes_content_placeholder)) },
-                    shape = ExpressiveShapes.medium,
-                    minLines = 4,
-                    maxLines = 10,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
+                    placeholder = stringResource(R.string.reader_notes_content_placeholder),
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4, maxHeightInLines = 10),
+                    options = AperireTextFieldOptions(
+                        showClearButton = false,
+                        fieldModifier = Modifier.focusRequester(focusRequester),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

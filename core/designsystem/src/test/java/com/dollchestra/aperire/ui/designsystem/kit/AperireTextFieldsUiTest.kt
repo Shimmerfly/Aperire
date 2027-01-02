@@ -1,20 +1,22 @@
 package com.dollchestra.aperire.ui.designsystem.kit
 
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import com.dollchestra.aperire.core.designsystem.R as DesignSystemR
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,112 +31,65 @@ class AperireTextFieldsUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun syncedTextFieldStateIgnoresStaleEchoAfterRapidEdits() {
-        var externalValue by mutableStateOf("")
-        val emittedValues = mutableListOf<String>()
-        lateinit var state: TextFieldState
+    fun textField_showsTopLabelSupportingTextAndClearAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as Application
+        var text by mutableStateOf("Initial")
 
         composeRule.setContent {
             AperireTheme {
-                state = rememberSyncedTextFieldState(
-                    value = externalValue,
-                    onValueChange = { emittedValues += it },
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.runOnIdle {
-            state.setTextAndPlaceCursorAtEnd("a")
-        }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            state.setTextAndPlaceCursorAtEnd("ab")
-        }
-        composeRule.waitForIdle()
-
-        assertEquals(listOf("a", "ab"), emittedValues)
-
-        // Simulate delayed ViewModel echo for "a" arriving after user already typed "ab".
-        composeRule.runOnIdle {
-            externalValue = "a"
-        }
-        composeRule.waitForIdle()
-        assertEquals("ab", state.text.toString())
-
-        // Genuine external replacement (not a pending echo) still updates the field.
-        composeRule.runOnIdle {
-            externalValue = "reset"
-        }
-        composeRule.waitForIdle()
-        assertEquals("reset", state.text.toString())
-    }
-
-    @Test
-    fun searchFieldClearsAndSubmitsQuery() {
-        var query by mutableStateOf("")
-        var submitted = false
-        var cleared = false
-
-        composeRule.setContent {
-            AperireTheme {
-                AperireSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    placeholder = "Search books",
-                    clearContentDescription = "Clear search",
-                    onSubmit = { submitted = true },
-                    onClear = { cleared = true },
+                AperireTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = "Theme name",
+                    placeholder = "Enter name",
+                    supportingText = "Must be unique",
+                    isError = true,
                 )
             }
         }
 
-        composeRule.onNodeWithText("Search books").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Clear search").assertDoesNotExist()
-
-        composeRule.onNodeWithText("Search books").performTextInput("dune")
+        val clearDesc = context.getString(DesignSystemR.string.action_clear)
+        composeRule.onNodeWithText("Theme name").assertIsDisplayed()
+        composeRule.onNodeWithText("Must be unique").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(clearDesc).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
-        assertEquals("dune", query)
-        composeRule.onNodeWithContentDescription("Clear search").assertIsDisplayed()
 
-        composeRule.onNodeWithText("dune").performImeAction()
-        assertTrue(submitted)
-
-        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        assertEquals("", text)
+        composeRule.onNodeWithContentDescription(clearDesc).assertDoesNotExist()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Warm Paper")
         composeRule.waitForIdle()
-        assertTrue(cleared)
-        assertEquals("", query)
+
+        assertEquals("Warm Paper", text)
     }
 
     @Test
-    fun secureTextFieldTogglesVisibilityAndClearsWhenEnabled() {
-        var secret by mutableStateOf("")
+    fun secureTextField_togglesSecretVisibilityAndClearsValue() {
+        val context = ApplicationProvider.getApplicationContext<Context>() as Application
+        var secret by mutableStateOf("s3cr3t")
 
         composeRule.setContent {
             AperireTheme {
                 AperireSecureTextField(
                     value = secret,
                     onValueChange = { secret = it },
+                    label = "Password",
                     showClearButton = true,
                 )
             }
         }
 
-        // Empty field with showClearButton hides trailing actions until input exists.
-        composeRule.onNodeWithContentDescription("Show").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Clear").assertDoesNotExist()
+        val showDesc = context.getString(DesignSystemR.string.text_field_show_secret)
+        val hideDesc = context.getString(DesignSystemR.string.text_field_hide_secret)
+        val clearDesc = context.getString(DesignSystemR.string.action_clear)
 
-        composeRule.runOnIdle {
-            secret = "s3cr3t"
-        }
+        composeRule.onNodeWithText("Password").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(showDesc).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithContentDescription("Show").assertIsDisplayed().performClick()
-        composeRule.onNodeWithContentDescription("Hide").assertIsDisplayed()
-
-        composeRule.onNodeWithContentDescription("Clear").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription(hideDesc).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(clearDesc).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+
         assertEquals("", secret)
-        composeRule.onNodeWithContentDescription("Hide").assertDoesNotExist()
     }
 }

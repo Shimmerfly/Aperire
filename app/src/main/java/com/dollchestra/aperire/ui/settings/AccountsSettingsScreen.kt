@@ -28,7 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -965,42 +965,31 @@ internal fun WebDavConfigurationContent(
             .fillMaxWidth()
             .padding(16.dp)
     ) {
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.endpointWithoutScheme,
             onValueChange = onServerUrlChange,
-            label = { Text(stringResource(R.string.accounts_server_url)) },
-            placeholder = {
-                Text(
-                    stringResource(
-                        if (selectedProtocol == WebDavProtocol.HTTP) {
-                            R.string.accounts_server_url_hint_http
-                        } else {
-                            R.string.accounts_server_url_hint
-                        }
-                    )
-                )
-            },
-            supportingText = if (selectedProtocol == WebDavProtocol.HTTP) {
-                {
-                    Text(
-                        text = stringResource(
-                            if (isCleartextPublicHost) {
-                                R.string.accounts_webdav_http_public_warning
-                            } else {
-                                R.string.accounts_webdav_http_lan_hint
-                            }
-                        ),
-                        color = if (isCleartextPublicHost) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+            label = stringResource(R.string.accounts_server_url),
+            placeholder = stringResource(
+                if (selectedProtocol == WebDavProtocol.HTTP) {
+                    R.string.accounts_server_url_hint_http
+                } else {
+                    R.string.accounts_server_url_hint
                 }
+            ),
+            supportingText = if (selectedProtocol == WebDavProtocol.HTTP) {
+                stringResource(
+                    if (isCleartextPublicHost) {
+                        R.string.accounts_webdav_http_public_warning
+                    } else {
+                        R.string.accounts_webdav_http_lan_hint
+                    }
+                )
             } else {
                 null
             },
-            leadingIcon = {
+            isError = selectedProtocol == WebDavProtocol.HTTP && isCleartextPublicHost,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            leadingContent = {
                 WebDavProtocolPrefixSelector(
                     selectedProtocol = selectedProtocol,
                     expanded = protocolMenuExpanded,
@@ -1011,37 +1000,33 @@ internal fun WebDavConfigurationContent(
                     },
                 )
             },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.username,
             onValueChange = onUsernameChange,
-            label = { Text(stringResource(R.string.accounts_username)) },
-            placeholder = { Text(stringResource(R.string.accounts_username_hint)) },
-            leadingIcon = { Icon(AperireIcons.Person, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            label = stringResource(R.string.accounts_username),
+            placeholder = stringResource(R.string.accounts_username_hint),
+            leadingContent = { Icon(AperireIcons.Person, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
         )
 
         AperireSecureTextField(
             value = draftConfig.password,
             onValueChange = onPasswordChange,
-            label = { Text(stringResource(R.string.accounts_password)) },
-            placeholder = { Text(stringResource(R.string.accounts_password_hint)) },
-            leadingIcon = { Icon(AperireIcons.Key, contentDescription = null) },
+            label = stringResource(R.string.accounts_password),
+            placeholder = stringResource(R.string.accounts_password_hint),
+            leadingContent = { Icon(AperireIcons.Key, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.rootDirectory,
             onValueChange = onRootDirChange,
-            label = { Text(stringResource(R.string.accounts_root_dir)) },
-            leadingIcon = { Icon(AperireIcons.Folder, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            label = stringResource(R.string.accounts_root_dir),
+            leadingContent = { Icon(AperireIcons.Folder, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
         )
 
         if (errorMessage != null) {
@@ -1149,42 +1134,31 @@ internal fun S3ConfigurationContent(
             .fillMaxWidth()
             .padding(16.dp)
     ) {
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.endpointWithoutScheme,
             onValueChange = onEndpointChange,
-            label = { Text(stringResource(R.string.accounts_s3_endpoint)) },
-            placeholder = {
-                Text(
-                    stringResource(
-                        if (selectedProtocol == WebDavProtocol.HTTP) {
-                            R.string.accounts_s3_endpoint_hint_http
-                        } else {
-                            R.string.accounts_s3_endpoint_hint
-                        }
-                    )
-                )
-            },
-            supportingText = if (selectedProtocol == WebDavProtocol.HTTP) {
-                {
-                    Text(
-                        text = stringResource(
-                            if (isCleartextPublicHost) {
-                                R.string.accounts_webdav_http_public_warning
-                            } else {
-                                R.string.accounts_webdav_http_lan_hint
-                            }
-                        ),
-                        color = if (isCleartextPublicHost) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+            label = stringResource(R.string.accounts_s3_endpoint),
+            placeholder = stringResource(
+                if (selectedProtocol == WebDavProtocol.HTTP) {
+                    R.string.accounts_s3_endpoint_hint_http
+                } else {
+                    R.string.accounts_s3_endpoint_hint
                 }
+            ),
+            supportingText = if (selectedProtocol == WebDavProtocol.HTTP) {
+                stringResource(
+                    if (isCleartextPublicHost) {
+                        R.string.accounts_webdav_http_public_warning
+                    } else {
+                        R.string.accounts_webdav_http_lan_hint
+                    }
+                )
             } else {
                 null
             },
-            leadingIcon = {
+            isError = selectedProtocol == WebDavProtocol.HTTP && isCleartextPublicHost,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            leadingContent = {
                 WebDavProtocolPrefixSelector(
                     selectedProtocol = selectedProtocol,
                     expanded = protocolMenuExpanded,
@@ -1195,57 +1169,51 @@ internal fun S3ConfigurationContent(
                     },
                 )
             },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.bucket,
             onValueChange = onBucketChange,
-            label = { Text(stringResource(R.string.accounts_s3_bucket)) },
-            placeholder = { Text(stringResource(R.string.accounts_s3_bucket_hint)) },
-            leadingIcon = { Icon(AperireIcons.Inventory2, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            label = stringResource(R.string.accounts_s3_bucket),
+            placeholder = stringResource(R.string.accounts_s3_bucket_hint),
+            leadingContent = { Icon(AperireIcons.Inventory2, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.region,
             onValueChange = onRegionChange,
-            label = { Text(stringResource(R.string.accounts_s3_region)) },
-            placeholder = { Text(stringResource(R.string.accounts_s3_region_hint)) },
-            leadingIcon = { Icon(AperireIcons.Public, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            label = stringResource(R.string.accounts_s3_region),
+            placeholder = stringResource(R.string.accounts_s3_region_hint),
+            leadingContent = { Icon(AperireIcons.Public, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.accessKeyId,
             onValueChange = onAccessKeyChange,
-            label = { Text(stringResource(R.string.accounts_s3_access_key)) },
-            placeholder = { Text(stringResource(R.string.accounts_s3_access_key_hint)) },
-            leadingIcon = { Icon(AperireIcons.Badge, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            label = stringResource(R.string.accounts_s3_access_key),
+            placeholder = stringResource(R.string.accounts_s3_access_key_hint),
+            leadingContent = { Icon(AperireIcons.Badge, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
         )
 
         AperireSecureTextField(
             value = draftConfig.secretAccessKey,
             onValueChange = onSecretKeyChange,
-            label = { Text(stringResource(R.string.accounts_s3_secret_key)) },
-            placeholder = { Text(stringResource(R.string.accounts_s3_secret_key_hint)) },
-            leadingIcon = { Icon(AperireIcons.Key, contentDescription = null) },
+            label = stringResource(R.string.accounts_s3_secret_key),
+            placeholder = stringResource(R.string.accounts_s3_secret_key_hint),
+            leadingContent = { Icon(AperireIcons.Key, contentDescription = null) },
             modifier = Modifier.fillMaxWidth(),
         )
 
-        OutlinedTextField(
+        AperireTextField(
             value = draftConfig.rootDirectory,
             onValueChange = onRootDirChange,
-            label = { Text(stringResource(R.string.accounts_root_dir)) },
-            leadingIcon = { Icon(AperireIcons.Folder, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            label = stringResource(R.string.accounts_root_dir),
+            leadingContent = { Icon(AperireIcons.Folder, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth(),
         )
 
         AperireSwitchItem(

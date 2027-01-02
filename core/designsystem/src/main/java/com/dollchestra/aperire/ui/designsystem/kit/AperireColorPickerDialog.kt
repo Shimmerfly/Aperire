@@ -21,8 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
@@ -472,33 +470,19 @@ private fun SliderRowLayout(
 
 @Composable
 private fun HexInputField(state: ColorPickerState) {
-    OutlinedTextField(
+    AperireTextField(
         value = state.displayedHexDigits,
         onValueChange = state::updateHexInput,
-        label = { Text("#RRGGBB") },
-        prefix = {
-            Text(
-                text = "#",
-                style = TextStyle(
-                    fontFamily = RoundedUiFont,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            )
-        },
+        label = "#RRGGBB",
         isError = state.isHexError,
-        singleLine = true,
-        textStyle = TextStyle(
-            fontFamily = RoundedUiFont,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        ),
-        shape = ExpressiveShapes.medium,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.25f),
+        options = AperireTextFieldOptions(
+            prefix = "#",
+            showClearButton = false,
+            textStyle = TextStyle(
+                fontFamily = RoundedUiFont,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            ),
         ),
         modifier = Modifier.fillMaxWidth(),
     )

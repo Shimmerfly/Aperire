@@ -28,7 +28,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,7 +89,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
 
 private const val MAX_FILTERED_SUGGESTIONS = 12
-private val FieldTextShape = RoundedCornerShape(14.dp)
 private val CategoryEditorMenuWidth = 180.dp
 private val CategoryEditorMenuMaxHeight = 280.dp
 
@@ -209,31 +209,20 @@ fun CategoryEditorSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
-                OutlinedTextField(
+                AperireTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = { Text(stringResource(R.string.bookshelf_add_category_hint)) },
-                    singleLine = true,
+                    label = stringResource(R.string.bookshelf_add_category_hint),
                     isError = isDuplicateName,
                     supportingText = if (isDuplicateName) {
-                        { Text(stringResource(R.string.bookshelf_settings_category_exists)) }
+                        stringResource(R.string.bookshelf_settings_category_exists)
                     } else {
                         null
                     },
-                    trailingIcon = if (nameInput.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { nameInput = "" }) {
-                                Icon(
-                                    imageVector = AperireIcons.Close,
-                                    contentDescription = stringResource(R.string.bookshelf_category_clear_input)
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    shape = FieldTextShape,
-                    modifier = Modifier.fillMaxWidth()
+                    options = AperireTextFieldOptions(
+                        clearContentDescription = stringResource(R.string.bookshelf_category_clear_input),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (!isEditing) {
@@ -568,41 +557,25 @@ private fun ConditionEditorSegmentedRow(
                 )
             }
             else -> {
-            OutlinedTextField(
+            AperireTextField(
                 value = condition.value,
                 onValueChange = { onConditionChange(condition.copy(value = it)) },
-                placeholder = {
-                    Text(
-                        stringResource(
-                            if (condition.operator == CategoryRuleOperator.REGEX) {
-                                R.string.bookshelf_category_rule_regex_hint
-                            } else {
-                                R.string.bookshelf_category_rule_value_hint
-                            }
-                        )
-                    )
-                },
-                singleLine = true,
+                placeholder = stringResource(
+                    if (condition.operator == CategoryRuleOperator.REGEX) {
+                        R.string.bookshelf_category_rule_regex_hint
+                    } else {
+                        R.string.bookshelf_category_rule_value_hint
+                    }
+                ),
                 isError = isRegexInvalid,
                 supportingText = if (isRegexInvalid) {
-                    { Text(stringResource(R.string.bookshelf_category_rule_invalid_regex)) }
+                    stringResource(R.string.bookshelf_category_rule_invalid_regex)
                 } else {
                     null
                 },
-                trailingIcon = if (condition.value.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onConditionChange(condition.copy(value = "")) }) {
-                            Icon(
-                                imageVector = AperireIcons.Close,
-                                contentDescription = stringResource(R.string.bookshelf_category_clear_input),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                shape = FieldTextShape,
+                options = AperireTextFieldOptions(
+                    clearContentDescription = stringResource(R.string.bookshelf_category_clear_input),
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 

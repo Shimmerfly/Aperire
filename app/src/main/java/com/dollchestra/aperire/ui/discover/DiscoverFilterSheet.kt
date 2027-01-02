@@ -29,7 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireSearchField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -593,38 +595,11 @@ private fun DiscoverFilterSubPickerPage(
             }
         }
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            singleLine = true,
-            shape = PillShape,
-            leadingIcon = {
-                Icon(
-                    imageVector = AperireIcons.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = AperireIcons.Close,
-                            contentDescription = stringResource(R.string.discover_filter_clear),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.discover_filter_search_options),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
+        AperireSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = stringResource(R.string.discover_filter_search_options),
+            clearContentDescription = stringResource(R.string.discover_filter_clear),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 10.dp),
@@ -999,7 +974,7 @@ private fun RangeFilterFieldBlock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                OutlinedTextField(
+                AperireTextField(
                     value = customMinText,
                     onValueChange = { raw ->
                         val digits = raw.filter(Char::isDigit).take(10)
@@ -1010,17 +985,12 @@ private fun RangeFilterFieldBlock(
                             else RangeFilterValue(preset = null, min = minVal, max = currentMax),
                         )
                     },
-                    singleLine = true,
-                    shape = ExpressiveShapes.medium,
+                    placeholder = spec.minPlaceholder ?: stringResource(R.string.discover_filter_min),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    placeholder = {
-                        Text(
-                            text = spec.minPlaceholder ?: stringResource(R.string.discover_filter_min),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    suffix = spec.unit?.let { u -> { Text(u, style = MaterialTheme.typography.labelMedium) } },
+                    options = AperireTextFieldOptions(
+                        showClearButton = false,
+                        suffix = spec.unit,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -1028,7 +998,7 @@ private fun RangeFilterFieldBlock(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                AperireTextField(
                     value = customMaxText,
                     onValueChange = { raw ->
                         val digits = raw.filter(Char::isDigit).take(10)
@@ -1039,17 +1009,12 @@ private fun RangeFilterFieldBlock(
                             else RangeFilterValue(preset = null, min = currentMin, max = maxVal),
                         )
                     },
-                    singleLine = true,
-                    shape = ExpressiveShapes.medium,
+                    placeholder = spec.maxPlaceholder ?: stringResource(R.string.discover_filter_max),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    placeholder = {
-                        Text(
-                            text = spec.maxPlaceholder ?: stringResource(R.string.discover_filter_max),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    suffix = spec.unit?.let { u -> { Text(u, style = MaterialTheme.typography.labelMedium) } },
+                    options = AperireTextFieldOptions(
+                        showClearButton = false,
+                        suffix = spec.unit,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1234,27 +1199,13 @@ private fun TextFilterFieldBlock(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AperireSectionHeader(title = spec.label)
-        OutlinedTextField(
+        AperireTextField(
             value = value,
             onValueChange = onValueChange,
-            singleLine = true,
-            shape = ExpressiveShapes.medium,
-            trailingIcon = if (value.isNotEmpty()) {
-                {
-                    IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = AperireIcons.Close,
-                            contentDescription = stringResource(R.string.discover_filter_clear),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            placeholder = spec.placeholder?.let { placeholder ->
-                { Text(text = placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            },
+            placeholder = spec.placeholder,
+            options = AperireTextFieldOptions(
+                clearContentDescription = stringResource(R.string.discover_filter_clear),
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
     }

@@ -24,14 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,7 +97,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.defaultListContainerColor
 import com.dollchestra.aperire.ui.designsystem.kit.aperireListColors
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireMenuToggleGuard
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
-import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveShapes
 import com.dollchestra.aperire.ui.designsystem.theme.FlatBookShape
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
 import com.dollchestra.aperire.ui.designsystem.theme.PillShape
@@ -618,52 +617,45 @@ fun DiscoverOpenUrlDialog(
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
+            AperireTextField(
                 value = urlInput,
                 onValueChange = { urlInput = it },
-                singleLine = true,
                 enabled = !isResolving,
-                shape = ExpressiveShapes.medium,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.discover_url_dialog_placeholder),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                isError = !errorMessage.isNullOrBlank(),
+                placeholder = stringResource(R.string.discover_url_dialog_placeholder),
+                supportingText = errorMessage?.takeIf { it.isNotBlank() },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                onKeyboardAction = {
+                    if (urlInput.isNotBlank() && !isResolving) onSubmitUrl(urlInput.trim())
                 },
-                trailingIcon = {
-                    if (isResolving) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    } else if (urlInput.isEmpty()) {
-                        TextButton(
-                            onClick = {
-                                val pasted = context.readTextFromClipboard()
-                                if (!pasted.isNullOrBlank()) {
-                                    urlInput = pasted
-                                }
-                            },
-                        ) {
-                            Text(stringResource(R.string.discover_url_dialog_paste))
+                options = AperireTextFieldOptions(showClearButton = !isResolving),
+                trailingContent = when {
+                    isResolving -> {
+                        {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
+                    urlInput.isEmpty() -> {
+                        {
+                            TextButton(
+                                onClick = {
+                                    val pasted = context.readTextFromClipboard()
+                                    if (!pasted.isNullOrBlank()) {
+                                        urlInput = pasted
+                                    }
+                                },
+                            ) {
+                                Text(stringResource(R.string.discover_url_dialog_paste))
+                            }
+                        }
+                    }
+                    else -> null
                 },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(
-                    onGo = { if (urlInput.isNotBlank() && !isResolving) onSubmitUrl(urlInput.trim()) },
-                ),
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            if (!errorMessage.isNullOrBlank()) {
-                Text(
-                    text = errorMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
         }
     }
 }

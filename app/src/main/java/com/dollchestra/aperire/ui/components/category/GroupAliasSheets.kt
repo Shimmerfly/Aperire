@@ -22,7 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextField
+import com.dollchestra.aperire.ui.designsystem.kit.AperireTextFieldOptions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -30,9 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +66,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireSuggestionChip
 import java.util.UUID
 
 private const val MAX_VISIBLE_SUGGESTIONS = 12
-private val AliasFieldShape = RoundedCornerShape(14.dp)
 
 @Composable
 fun GroupAliasEditorSheet(
@@ -208,33 +206,18 @@ fun GroupAliasEditorSheet(
                     .verticalScroll(rememberScrollState())
             ) {
                 // 主名称输入与书库建议
-                OutlinedTextField(
+                AperireTextField(
                     value = canonicalInput,
                     onValueChange = { canonicalInput = it },
-                    label = { Text(stringResource(R.string.bookshelf_alias_canonical_label)) },
-                    placeholder = {
-                        Text(
-                            stringResource(
-                                if (scope == GroupAliasScope.Author) R.string.bookshelf_alias_canonical_author_hint
-                                else R.string.bookshelf_alias_canonical_series_hint
-                            )
-                        )
-                    },
-                    singleLine = true,
-                    shape = AliasFieldShape,
-                    trailingIcon = if (canonicalInput.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { canonicalInput = "" }) {
-                                Icon(
-                                    imageVector = AperireIcons.Close,
-                                    contentDescription = stringResource(R.string.bookshelf_category_clear_input)
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                    label = stringResource(R.string.bookshelf_alias_canonical_label),
+                    placeholder = stringResource(
+                        if (scope == GroupAliasScope.Author) R.string.bookshelf_alias_canonical_author_hint
+                        else R.string.bookshelf_alias_canonical_series_hint
+                    ),
+                    options = AperireTextFieldOptions(
+                        clearContentDescription = stringResource(R.string.bookshelf_category_clear_input),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (canonicalSuggestions.isNotEmpty()) {
@@ -270,27 +253,21 @@ fun GroupAliasEditorSheet(
 
                 // 别名输入行
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedTextField(
+                    AperireTextField(
                         value = aliasInput,
                         onValueChange = { aliasInput = it },
-                        label = { Text(stringResource(R.string.bookshelf_alias_input_label)) },
-                        placeholder = {
-                            Text(
-                                stringResource(
-                                    if (scope == GroupAliasScope.Author) R.string.bookshelf_alias_input_author_hint
-                                    else R.string.bookshelf_alias_input_series_hint
-                                )
-                            )
-                        },
-                        singleLine = true,
-                        shape = AliasFieldShape,
+                        label = stringResource(R.string.bookshelf_alias_input_label),
+                        placeholder = stringResource(
+                            if (scope == GroupAliasScope.Author) R.string.bookshelf_alias_input_author_hint
+                            else R.string.bookshelf_alias_input_series_hint
+                        ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { appendAlias(aliasInput) }),
-                        modifier = Modifier.weight(1f)
+                        onKeyboardAction = { appendAlias(aliasInput) },
+                        modifier = Modifier.weight(1f),
                     )
 
                     FilledTonalIconButton(
@@ -314,7 +291,7 @@ fun GroupAliasEditorSheet(
                 // 冲突报错或命中预览
                 if (conflictingRule != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -330,7 +307,7 @@ fun GroupAliasEditorSheet(
                     }
                 } else if (normalizedCandidate != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -438,30 +415,19 @@ fun MergeGroupsSheet(
                     }
                 }
 
-                OutlinedTextField(
+                AperireTextField(
                     value = canonicalInput,
                     onValueChange = { canonicalInput = it },
-                    label = { Text(stringResource(R.string.bookshelf_alias_canonical_label)) },
-                    singleLine = true,
-                    shape = AliasFieldShape,
-                    trailingIcon = if (canonicalInput.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { canonicalInput = "" }) {
-                                Icon(
-                                    imageVector = AperireIcons.Close,
-                                    contentDescription = stringResource(R.string.bookshelf_category_clear_input)
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                    label = stringResource(R.string.bookshelf_alias_canonical_label),
+                    options = AperireTextFieldOptions(
+                        clearContentDescription = stringResource(R.string.bookshelf_category_clear_input),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (cleanCanonical.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
