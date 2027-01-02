@@ -52,6 +52,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -69,8 +70,10 @@ import com.dollchestra.aperire.ui.components.labelRes
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.aperirePopoverTouchAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.appendBambooLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendGinkgoLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBlossom
@@ -78,6 +81,7 @@ import com.dollchestra.aperire.ui.designsystem.kit.appendKikyoBud
 import com.dollchestra.aperire.ui.designsystem.kit.appendMapleLeaf
 import com.dollchestra.aperire.ui.designsystem.kit.buildBlossomPath
 import com.dollchestra.aperire.ui.designsystem.kit.onPressDownPrewarm
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPopoverTouchAnchorState
 import com.dollchestra.aperire.ui.designsystem.kit.rememberTimeOfDayPair
 import com.dollchestra.aperire.ui.designsystem.theme.AperireShadowLevel
 import com.dollchestra.aperire.ui.designsystem.theme.ExpressiveAccent
@@ -373,8 +377,11 @@ private fun SpecimenCardShell(
         label = "specimen_card_press_scale",
     )
     var showContextMenu by remember { mutableStateOf(false) }
+    val touchAnchor = rememberPopoverTouchAnchorState()
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.aperirePopoverTouchAnchor(touchAnchor),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,6 +407,7 @@ private fun SpecimenCardShell(
             onDismiss = { showContextMenu = false },
             onOpenDetail = callbacks.onOpenDetail,
             onRequestPurge = callbacks.onRequestPurge,
+            anchorOffset = touchAnchor.offset,
         )
     }
 }
@@ -951,12 +959,15 @@ private fun ZineDetailContextMenu(
     onDismiss: () -> Unit,
     onOpenDetail: () -> Unit,
     onRequestPurge: (() -> Unit)? = null,
+    anchorOffset: IntOffset? = null,
 ) {
     AperirePopoverMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        alignment = PopoverAlignment.End,
-        width = 180.dp,
+        alignment = if (anchorOffset != null) PopoverAlignment.Auto else PopoverAlignment.End,
+        anchorOffset = anchorOffset,
+        gap = if (anchorOffset != null) AperireMenuDefaults.TouchAnchorSpacing else AperireMenuDefaults.AnchorSpacing,
+        width = 208.dp,
     ) {
         AperireMenuActionGroup(
             actions = buildList {

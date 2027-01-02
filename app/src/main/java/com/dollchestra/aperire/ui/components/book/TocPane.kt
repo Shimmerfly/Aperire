@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -667,10 +668,11 @@ fun TocUtilityBar(
                             onSelect = { vol -> navigationState.scrollToTopNode(vol) },
                             labelProvider = { vol -> vol.title },
                             maxHeight = Dp.Unspecified,
-                            optionTrailingContent = { vol, _ ->
+                            optionTrailingContent = { vol, isSelected ->
                                 val isReadingVolume = vol.id == currentReadingTopId
                                 val count = chapterCountsByTopId[vol.id] ?: 0
                                 if (isReadingVolume || count > 0) {
+                                    val contentColor = LocalContentColor.current
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -680,7 +682,9 @@ fun TocUtilityBar(
                                                 modifier = Modifier
                                                     .size(6.dp)
                                                     .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary),
+                                                    .background(
+                                                        if (isSelected) contentColor else MaterialTheme.colorScheme.primary,
+                                                    ),
                                             )
                                         }
                                         if (count > 0) {
@@ -690,8 +694,13 @@ fun TocUtilityBar(
                                                     count,
                                                     count,
                                                 ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (isSelected) {
+                                                    contentColor.copy(alpha = 0.88f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f)
+                                                },
                                                 maxLines = 1,
                                                 softWrap = false,
                                             )

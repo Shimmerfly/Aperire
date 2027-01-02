@@ -3,6 +3,8 @@ package com.dollchestra.aperire.ui.designsystem.kit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,10 +56,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -64,6 +69,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -84,6 +90,8 @@ private const val POPOVER_CLOSED_ALPHA = 0f
 private const val POPOVER_PIVOT_NEAR = 0.2f
 private const val POPOVER_PIVOT_CENTER = 0.5f
 private const val POPOVER_PIVOT_FAR = 0.8f
+private const val POPOVER_PIVOT_MIN = 0.12f
+private const val POPOVER_PIVOT_MAX = 0.88f
 
 private val AlwaysInteractive: () -> Boolean = { true }
 private val NoLeadingSlot: @Composable () -> Unit = {}
@@ -100,6 +108,7 @@ enum class PopoverAlignment {
     Start,
     Center,
     End,
+    Auto,
 }
 
 private enum class ResolvedMenuPlacement {
@@ -108,11 +117,32 @@ private enum class ResolvedMenuPlacement {
 }
 
 object AperireMenuDefaults {
+    val MinWidth: Dp = 148.dp
     val Width: Dp = 260.dp
     val MaxHeight: Dp = 320.dp
-    val AnchorSpacing: Dp = 8.dp
+    val AnchorSpacing: Dp = 4.dp
+    val TouchAnchorSpacing: Dp = 0.dp
     val CheckableItemSpacing: Dp = 2.dp
+    val GroupContentPadding: PaddingValues = PaddingValues(vertical = 4.dp)
+    val ItemContentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 }
+
+@Stable
+class PopoverTouchAnchorState {
+    var offset by mutableStateOf<IntOffset?>(null)
+        internal set
+}
+
+@Composable
+fun rememberPopoverTouchAnchorState(): PopoverTouchAnchorState = remember { PopoverTouchAnchorState() }
+
+fun Modifier.aperirePopoverTouchAnchor(state: PopoverTouchAnchorState): Modifier =
+    pointerInput(state) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            state.offset = down.position.round()
+        }
+    }
 
 @Composable
 fun AperireMenuTheme(content: @Composable () -> Unit) {
@@ -132,6 +162,8 @@ fun AperirePopoverMenu(
     alignment: PopoverAlignment = PopoverAlignment.Start,
     width: Dp = AperireMenuDefaults.Width,
     gap: Dp = AperireMenuDefaults.AnchorSpacing,
+    anchorOffset: IntOffset? = null,
+    anchorVerticalToBounds: Boolean = false,
     focusable: Boolean = true,
     onOutsideDismiss: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -183,6 +215,8 @@ fun AperirePopoverMenu(
         direction = direction,
         alignment = alignment,
         anchorSpacing = gap,
+        anchorOffset = anchorOffset,
+        anchorVerticalToBounds = anchorVerticalToBounds,
         shadowLevel = shadowLevel,
         isFrozen = { !currentExpanded },
     )
@@ -213,10 +247,10 @@ fun AperirePopoverMenu(
             AperirePopoverMenuFrame(
                 modifier = modifier,
                 width = width,
-                alignment = alignment,
                 shadowLevel = shadowLevel,
                 scaleAnim = scaleAnim,
                 alphaAnim = alphaAnim,
+                pivotXProvider = { positionProvider.pivotX() },
                 isAboveProvider = { positionProvider.isAbove() },
                 interactiveProvider = interactiveProvider,
                 dismiss = dismiss,
@@ -230,27 +264,21 @@ fun AperirePopoverMenu(
 @Composable
 private fun AperirePopoverMenuFrame(
     width: Dp,
-    alignment: PopoverAlignment,
     shadowLevel: AperireShadowLevel,
     scaleAnim: Animatable<Float, *>,
     alphaAnim: Animatable<Float, *>,
+    pivotXProvider: () -> Float,
     isAboveProvider: () -> Boolean,
     interactiveProvider: () -> Boolean,
     dismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val layoutDirection = LocalLayoutDirection.current
-    val isRtl = layoutDirection == LayoutDirection.Rtl
-    val pivotX = when (alignment) {
-        PopoverAlignment.Start -> if (isRtl) POPOVER_PIVOT_FAR else POPOVER_PIVOT_NEAR
-        PopoverAlignment.Center -> POPOVER_PIVOT_CENTER
-        PopoverAlignment.End -> if (isRtl) POPOVER_PIVOT_NEAR else POPOVER_PIVOT_FAR
-    }
     Box(
         modifier = modifier
             .graphicsLayer {
                 val currentScale = scaleAnim.value
+                val pivotX = pivotXProvider()
                 val isAbove = isAboveProvider()
                 scaleX = currentScale
                 scaleY = currentScale
@@ -277,7 +305,9 @@ private fun AperirePopoverMenuFrame(
             LocalMenuDismiss provides dismiss,
         ) {
             Column(
-                modifier = Modifier.widthIn(max = width).width(IntrinsicSize.Max),
+                modifier = Modifier
+                    .widthIn(min = AperireMenuDefaults.MinWidth, max = width)
+                    .width(IntrinsicSize.Max),
                 content = content,
             )
         }
@@ -289,6 +319,8 @@ internal fun rememberAperireMenuPositionProvider(
     direction: PopoverDirection = PopoverDirection.Auto,
     alignment: PopoverAlignment = PopoverAlignment.Start,
     anchorSpacing: Dp = AperireMenuDefaults.AnchorSpacing,
+    anchorOffset: IntOffset? = null,
+    anchorVerticalToBounds: Boolean = false,
     shadowLevel: AperireShadowLevel? = null,
     isFrozen: () -> Boolean = { false },
 ): AperireMenuPositionProvider {
@@ -297,8 +329,9 @@ internal fun rememberAperireMenuPositionProvider(
     val bleedHorizontalPx = with(density) { (shadowLevel?.bleedHorizontal ?: 0.dp).roundToPx() }
     val bleedTopPx = with(density) { (shadowLevel?.bleedTop ?: 0.dp).roundToPx() }
     val bleedBottomPx = with(density) { (shadowLevel?.bleedBottom ?: 0.dp).roundToPx() }
+    val currentAnchorOffset by rememberUpdatedState(anchorOffset)
     val currentIsFrozen by rememberUpdatedState(isFrozen)
-    return remember(direction, alignment, gapPx, bleedHorizontalPx, bleedTopPx, bleedBottomPx) {
+    return remember(direction, alignment, gapPx, anchorVerticalToBounds, bleedHorizontalPx, bleedTopPx, bleedBottomPx) {
         AperireMenuPositionProvider(
             direction = direction,
             alignment = alignment,
@@ -306,6 +339,8 @@ internal fun rememberAperireMenuPositionProvider(
             bleedHorizontalPx = bleedHorizontalPx,
             bleedTopPx = bleedTopPx,
             bleedBottomPx = bleedBottomPx,
+            anchorOffsetProvider = { currentAnchorOffset },
+            anchorVerticalToBounds = anchorVerticalToBounds,
             isFrozen = { currentIsFrozen() },
         )
     }
@@ -340,11 +375,23 @@ fun AperireMenuActionGroup(
                     dismiss()
                     action.onClick()
                 },
-                text = { Text(action.label) },
+                text = {
+                    Text(
+                        text = action.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 shapes = MenuDefaults.itemShape(index = index, count = actions.size),
                 leadingIcon = when {
                     action.icon != null -> {
-                        { Icon(imageVector = action.icon, contentDescription = null) }
+                        {
+                            Icon(
+                                imageVector = action.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                            )
+                        }
                     }
                     hasAnyIcon -> ({ MenuCheckPlaceholder() })
                     else -> null
@@ -462,7 +509,7 @@ fun AperireSelectableMenuItem(
     enabled: Boolean = true,
     colors: SelectableMenuItemColors = MenuDefaults.selectableItemColors(),
     horizontalArrangement: Arrangement.Horizontal = MenuDefaults.DropdownMenuItemHorizontalArrangement,
-    contentPadding: PaddingValues = MenuDefaults.DropdownMenuSelectableItemContentPadding,
+    contentPadding: PaddingValues = AperireMenuDefaults.ItemContentPadding,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val haptics = AperireHaptics.current
@@ -503,7 +550,7 @@ fun AperireCheckableMenuItem(
     enabled: Boolean = true,
     colors: SelectableMenuItemColors = MenuDefaults.selectableItemColors(),
     horizontalArrangement: Arrangement.Horizontal = MenuDefaults.DropdownMenuItemHorizontalArrangement,
-    contentPadding: PaddingValues = MenuDefaults.DropdownMenuSelectableItemContentPadding,
+    contentPadding: PaddingValues = AperireMenuDefaults.ItemContentPadding,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val haptics = AperireHaptics.current
@@ -549,6 +596,7 @@ fun AperireMenuGroup(
             tonalElevation = tonalElevation,
             shadowElevation = 0.dp,
             border = border,
+            contentPadding = AperireMenuDefaults.GroupContentPadding,
             content = content,
         )
     }
@@ -653,14 +701,25 @@ internal class AperireMenuPositionProvider(
     private val bleedHorizontalPx: Int,
     private val bleedTopPx: Int,
     private val bleedBottomPx: Int,
+    private val anchorOffsetProvider: () -> IntOffset? = { null },
+    private val anchorVerticalToBounds: Boolean = false,
     private val isFrozen: () -> Boolean = { false },
 ) : PopupPositionProvider {
     private var resolvedPlacement by mutableStateOf(
         if (direction == PopoverDirection.Above) ResolvedMenuPlacement.Above else ResolvedMenuPlacement.Below
     )
+    private var resolvedPivotX by mutableFloatStateOf(
+        when (alignment) {
+            PopoverAlignment.Start, PopoverAlignment.Auto -> POPOVER_PIVOT_NEAR
+            PopoverAlignment.Center -> POPOVER_PIVOT_CENTER
+            PopoverAlignment.End -> POPOVER_PIVOT_FAR
+        }
+    )
     private var frozenPosition: IntOffset? = null
 
     fun isAbove(): Boolean = resolvedPlacement == ResolvedMenuPlacement.Above
+
+    fun pivotX(): Float = resolvedPivotX
 
     fun reset() {
         frozenPosition = null
@@ -679,17 +738,55 @@ internal class AperireMenuPositionProvider(
         val cardWidth = (popupContentSize.width - bleedHorizontalPx * 2).coerceAtLeast(0)
         val cardHeight = (popupContentSize.height - bleedTopPx - bleedBottomPx).coerceAtLeast(0)
         val isRtl = layoutDirection == LayoutDirection.Rtl
+        val anchorOffset = anchorOffsetProvider()
+        val effectiveAnchor = if (anchorOffset != null) {
+            val px = (anchorBounds.left + anchorOffset.x).coerceIn(anchorBounds.left, anchorBounds.right)
+            if (anchorVerticalToBounds) {
+                IntRect(left = px, top = anchorBounds.top, right = px, bottom = anchorBounds.bottom)
+            } else {
+                val py = (anchorBounds.top + anchorOffset.y).coerceIn(anchorBounds.top, anchorBounds.bottom)
+                IntRect(left = px, top = py, right = px, bottom = py)
+            }
+        } else {
+            anchorBounds
+        }
 
         val desiredCardX = when (alignment) {
-            PopoverAlignment.Start -> if (isRtl) anchorBounds.right - cardWidth else anchorBounds.left
-            PopoverAlignment.Center -> anchorBounds.left + (anchorBounds.width - cardWidth) / 2
-            PopoverAlignment.End -> if (isRtl) anchorBounds.left else anchorBounds.right - cardWidth
+            PopoverAlignment.Start -> if (isRtl) effectiveAnchor.right - cardWidth else effectiveAnchor.left
+            PopoverAlignment.Center -> effectiveAnchor.left + (effectiveAnchor.width - cardWidth) / 2
+            PopoverAlignment.End -> if (isRtl) effectiveAnchor.left else effectiveAnchor.right - cardWidth
+            PopoverAlignment.Auto -> resolveAutoHorizontalX(
+                anchor = effectiveAnchor,
+                cardWidth = cardWidth,
+                windowWidth = windowSize.width,
+                isRtl = isRtl,
+            )
         }
         val x = (desiredCardX - bleedHorizontalPx)
             .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+        val cardLeft = x + bleedHorizontalPx
+        val fallbackPivotX = when (alignment) {
+            PopoverAlignment.Start, PopoverAlignment.Auto -> if (isRtl) POPOVER_PIVOT_FAR else POPOVER_PIVOT_NEAR
+            PopoverAlignment.Center -> POPOVER_PIVOT_CENTER
+            PopoverAlignment.End -> if (isRtl) POPOVER_PIVOT_NEAR else POPOVER_PIVOT_FAR
+        }
+        val nextPivotX = if (cardWidth > 0 && effectiveAnchor.width <= cardWidth) {
+            val anchorCenterX = (effectiveAnchor.left + effectiveAnchor.right) / 2f
+            val rawPivot = (anchorCenterX - cardLeft) / cardWidth.toFloat()
+            if (anchorOffset != null) {
+                rawPivot.coerceIn(0f, 1f)
+            } else {
+                rawPivot.coerceIn(POPOVER_PIVOT_MIN, POPOVER_PIVOT_MAX)
+            }
+        } else {
+            fallbackPivotX
+        }
+        if (resolvedPivotX != nextPivotX) {
+            resolvedPivotX = nextPivotX
+        }
 
-        val spaceAbove = (anchorBounds.top - gapPx).coerceAtLeast(0)
-        val spaceBelow = (windowSize.height - anchorBounds.bottom - gapPx).coerceAtLeast(0)
+        val spaceAbove = (effectiveAnchor.top - gapPx).coerceAtLeast(0)
+        val spaceBelow = (windowSize.height - effectiveAnchor.bottom - gapPx).coerceAtLeast(0)
         val fitsAbove = spaceAbove >= cardHeight + bleedTopPx
         val fitsBelow = spaceBelow >= cardHeight + bleedBottomPx
 
@@ -704,12 +801,33 @@ internal class AperireMenuPositionProvider(
         }
 
         val desiredCardY = when (placement) {
-            ResolvedMenuPlacement.Above -> anchorBounds.top - cardHeight - gapPx
-            ResolvedMenuPlacement.Below -> anchorBounds.bottom + gapPx
+            ResolvedMenuPlacement.Above -> effectiveAnchor.top - cardHeight - gapPx
+            ResolvedMenuPlacement.Below -> effectiveAnchor.bottom + gapPx
         }
         val y = (desiredCardY - bleedTopPx)
             .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
         return IntOffset(x, y).also { frozenPosition = it }
+    }
+
+    private fun resolveAutoHorizontalX(
+        anchor: IntRect,
+        cardWidth: Int,
+        windowWidth: Int,
+        isRtl: Boolean,
+    ): Int {
+        val startX = if (isRtl) anchor.right - cardWidth else anchor.left
+        val endX = if (isRtl) anchor.left else anchor.right - cardWidth
+        val startFits = startX >= bleedHorizontalPx && startX + cardWidth + bleedHorizontalPx <= windowWidth
+        val endFits = endX >= bleedHorizontalPx && endX + cardWidth + bleedHorizontalPx <= windowWidth
+        return when {
+            startFits -> startX
+            endFits -> endX
+            else -> {
+                val spaceRight = windowWidth - anchor.left
+                val spaceLeft = anchor.right
+                if (spaceRight >= spaceLeft) anchor.left else anchor.right - cardWidth
+            }
+        }
     }
 
     private fun resolvePlacement(

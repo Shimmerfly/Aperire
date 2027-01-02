@@ -64,10 +64,13 @@ import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyState
 import com.dollchestra.aperire.ui.designsystem.kit.AperireEmptyStateDecoration
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
+import com.dollchestra.aperire.ui.designsystem.kit.aperirePopoverTouchAnchor
 import com.dollchestra.aperire.ui.designsystem.kit.listItemShape
 import com.dollchestra.aperire.ui.designsystem.kit.rememberIsolatedNestedScrollConnection
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPopoverTouchAnchorState
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.AperireTheme
 import com.dollchestra.aperire.ui.designsystem.theme.MotionTokens
@@ -339,6 +342,7 @@ private fun BookmarkItemCard(
     val context = LocalContext.current
     val resources = LocalResources.current
     var menuExpanded by remember { mutableStateOf(false) }
+    val touchAnchor = rememberPopoverTouchAnchorState()
 
     val chapterHeading = bookmark.chapterTitle?.takeIf { it.isNotBlank() }
         ?: bookmark.title.takeIf { it.isNotBlank() }
@@ -357,18 +361,23 @@ private fun BookmarkItemCard(
         }
     )
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.combinedClickable(
-            onClick = onClick,
-            onLongClick = { menuExpanded = true },
-        )
+    Box(
+        modifier = modifier.aperirePopoverTouchAnchor(touchAnchor),
     ) {
-        Column(
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menuExpanded = true },
+                )
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -444,67 +453,70 @@ private fun BookmarkItemCard(
                     modifier = Modifier.size(15.dp)
                 )
             }
-
-            AperirePopoverMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                alignment = PopoverAlignment.End,
-                width = 188.dp,
-            ) {
-                AperireMenuActionGroup(
-                    actions = listOf(
-                        AperireMenuAction(
-                            label = stringResource(R.string.reader_bookmark_jump),
-                            onClick = {
-                                menuExpanded = false
-                                onClick()
-                            },
-                            icon = AperireIcons.MyLocation,
-                        ),
-                        AperireMenuAction(
-                            label = stringResource(
-                                if (bookmark.isPinned) R.string.reader_bookmark_unpin else R.string.reader_bookmark_pin
-                            ),
-                            onClick = {
-                                menuExpanded = false
-                                onTogglePin()
-                            },
-                            icon = if (bookmark.isPinned) AperireIcons.KeepOff else AperireIcons.Keep,
-                        ),
-                        AperireMenuAction(
-                            label = editLabel,
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            },
-                            icon = AperireIcons.Edit,
-                        ),
-                        AperireMenuAction(
-                            label = stringResource(
-                                if (bookmark.isPlainBookmark) R.string.reader_bookmark_copy_snippet else R.string.reader_notes_copy
-                            ),
-                            onClick = {
-                                menuExpanded = false
-                                context.copyTextToClipboard(
-                                    label = chapterHeading,
-                                    text = copyPayload,
-                                    toastMessage = resources.getString(R.string.reader_bookmark_copied_toast),
-                                )
-                            },
-                            icon = AperireIcons.ContentCopy,
-                        ),
-                        AperireMenuAction(
-                            label = stringResource(R.string.reader_bookmark_delete),
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                            icon = AperireIcons.Delete,
-                            destructive = true,
-                        ),
-                    ),
-                )
             }
+        }
+
+        AperirePopoverMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            alignment = if (touchAnchor.offset != null) PopoverAlignment.Auto else PopoverAlignment.End,
+            anchorOffset = touchAnchor.offset,
+            gap = if (touchAnchor.offset != null) AperireMenuDefaults.TouchAnchorSpacing else AperireMenuDefaults.AnchorSpacing,
+            width = 212.dp,
+        ) {
+            AperireMenuActionGroup(
+                actions = listOf(
+                    AperireMenuAction(
+                        label = stringResource(R.string.reader_bookmark_jump),
+                        onClick = {
+                            menuExpanded = false
+                            onClick()
+                        },
+                        icon = AperireIcons.MyLocation,
+                    ),
+                    AperireMenuAction(
+                        label = stringResource(
+                            if (bookmark.isPinned) R.string.reader_bookmark_unpin else R.string.reader_bookmark_pin
+                        ),
+                        onClick = {
+                            menuExpanded = false
+                            onTogglePin()
+                        },
+                        icon = if (bookmark.isPinned) AperireIcons.KeepOff else AperireIcons.Keep,
+                    ),
+                    AperireMenuAction(
+                        label = editLabel,
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        },
+                        icon = AperireIcons.Edit,
+                    ),
+                    AperireMenuAction(
+                        label = stringResource(
+                            if (bookmark.isPlainBookmark) R.string.reader_bookmark_copy_snippet else R.string.reader_notes_copy
+                        ),
+                        onClick = {
+                            menuExpanded = false
+                            context.copyTextToClipboard(
+                                label = chapterHeading,
+                                text = copyPayload,
+                                toastMessage = resources.getString(R.string.reader_bookmark_copied_toast),
+                            )
+                        },
+                        icon = AperireIcons.ContentCopy,
+                    ),
+                    AperireMenuAction(
+                        label = stringResource(R.string.reader_bookmark_delete),
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
+                        icon = AperireIcons.Delete,
+                        destructive = true,
+                    ),
+                ),
+            )
         }
     }
 }

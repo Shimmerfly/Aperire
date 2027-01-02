@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -584,5 +585,177 @@ class AperirePopoverMenuUiTest {
         )
         assertEquals(initialPosition, closingPosition)
         assertEquals(false, provider.isAbove())
+    }
+
+    @Test
+    fun menuPositionAnchorsToTouchOffsetAndTracksClampedPivotX() {
+        lateinit var touchProvider: AperireMenuPositionProvider
+        lateinit var startProvider: AperireMenuPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                touchProvider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.Center,
+                    anchorOffset = IntOffset(120, 80),
+                )
+                startProvider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.Start,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val spacing = with(composeRule.density) { AperireMenuDefaults.AnchorSpacing.roundToPx() }
+        val cardBounds = IntRect(40, 300, 1040, 700)
+        val menuSize = IntSize(400, 260)
+        val position = touchProvider.calculatePosition(
+            anchorBounds = cardBounds,
+            windowSize = IntSize(1080, 1920),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        // Touch point is (160, 380): menu clamps to x = 0 and opens directly below y = 380.
+        assertEquals(0, position.x)
+        assertEquals(380 + spacing, position.y)
+        assertEquals(160f / 400f, touchProvider.pivotX(), 0.01f)
+
+        // When a Start-aligned narrow chip is clamped near the right edge, pivotX follows the chip.
+        startProvider.calculatePosition(
+            anchorBounds = IntRect(880, 200, 1040, 280),
+            windowSize = IntSize(1080, 1920),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = IntSize(500, 260),
+        )
+        // Clamped card occupies x = [580, 1080]; anchor center is 960 -> (960 - 580) / 500 = 0.76f.
+        assertEquals(0.76f, startProvider.pivotX(), 0.01f)
+    }
+
+    @Test
+    fun menuPositionWithVerticalBoundsTracksTouchXWithoutCoveringRow() {
+        lateinit var rowProvider: AperireMenuPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                rowProvider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.Center,
+                    anchorOffset = IntOffset(360, 20),
+                    anchorVerticalToBounds = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val spacing = with(composeRule.density) { AperireMenuDefaults.AnchorSpacing.roundToPx() }
+        val rowBounds = IntRect(40, 300, 1040, 460)
+        val menuSize = IntSize(400, 260)
+        val position = rowProvider.calculatePosition(
+            anchorBounds = rowBounds,
+            windowSize = IntSize(1080, 1920),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        // Touch X is 400 (centered -> x = 200); vertically opens below rowBounds.bottom (460), not y = 320.
+        assertEquals(200, position.x)
+        assertEquals(rowBounds.bottom + spacing, position.y)
+        assertEquals(0.5f, rowProvider.pivotX(), 0.01f)
+    }
+
+    @Test
+    fun menuPositionAutoAlignmentOpensBottomRightOrFlipsBottomLeftAtTouchPoint() {
+        lateinit var leftTapProvider: AperireMenuPositionProvider
+        lateinit var rightTapProvider: AperireMenuPositionProvider
+
+        composeRule.setContent {
+            AperireTheme {
+                leftTapProvider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.Auto,
+                    anchorSpacing = AperireMenuDefaults.TouchAnchorSpacing,
+                    anchorOffset = IntOffset(160, 40),
+                )
+                rightTapProvider = rememberAperireMenuPositionProvider(
+                    direction = PopoverDirection.Auto,
+                    alignment = PopoverAlignment.Auto,
+                    anchorSpacing = AperireMenuDefaults.TouchAnchorSpacing,
+                    anchorOffset = IntOffset(860, 40),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rowBounds = IntRect(40, 300, 1040, 460)
+        val menuSize = IntSize(400, 260)
+        val windowSize = IntSize(1080, 1920)
+
+        // Tap at (200, 340): fits to the right -> opens bottom-right with left corner at x = 200.
+        val bottomRight = leftTapProvider.calculatePosition(
+            anchorBounds = rowBounds,
+            windowSize = windowSize,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        assertEquals(200, bottomRight.x)
+        assertEquals(340, bottomRight.y)
+        assertEquals(0f, leftTapProvider.pivotX(), 0.01f)
+
+        // Tap at (900, 340): overflows right -> flips to bottom-left with right corner at x = 900.
+        val bottomLeft = rightTapProvider.calculatePosition(
+            anchorBounds = rowBounds,
+            windowSize = windowSize,
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = menuSize,
+        )
+        assertEquals(500, bottomLeft.x)
+        assertEquals(340, bottomLeft.y)
+        assertEquals(1f, rightTapProvider.pivotX(), 0.01f)
+    }
+
+    @Test
+    fun actionMenuGroupKeepsBalancedTrailingPaddingWithLeadingIcons() {
+        composeRule.setContent {
+            AperireTheme {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                    AperirePopoverMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        width = 320.dp,
+                    ) {
+                        AperireMenuGroup(modifier = Modifier.testTag("action_menu_group")) {
+                            AperireSelectableMenuItem(
+                                selected = false,
+                                onClick = {},
+                                shapes = MenuDefaults.itemShape(index = 0, count = 1),
+                                leadingIcon = {
+                                    Box(modifier = Modifier.size(MenuDefaults.LeadingIconSize).testTag("menu_leading_icon"))
+                                },
+                                text = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 140.dp, height = 20.dp)
+                                            .testTag("menu_label_box"),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val groupBounds = composeRule.onNodeWithTag("action_menu_group", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val iconBounds = composeRule.onNodeWithTag("menu_leading_icon", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val textBounds = composeRule.onNodeWithTag("menu_label_box", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val leadingMarginPx = iconBounds.left - groupBounds.left
+        val trailingMarginPx = groupBounds.right - textBounds.right
+        val expectedOuterAndInnerPx = with(composeRule.density) { 20.dp.toPx() }
+        assertEquals(expectedOuterAndInnerPx, leadingMarginPx, 2f)
+        assertEquals(leadingMarginPx, trailingMarginPx, 2f)
     }
 }

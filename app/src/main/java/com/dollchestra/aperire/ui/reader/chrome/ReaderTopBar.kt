@@ -355,7 +355,7 @@ private fun ReaderTopBarOverflowMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         alignment = PopoverAlignment.End,
-        width = 168.dp,
+        width = 208.dp,
     ) {
         AperireMenuActionGroup(actions = menuActions)
     }

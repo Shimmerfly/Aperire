@@ -155,7 +155,6 @@ import com.dollchestra.aperire.ui.designsystem.kit.NavigationBackGestureHandler
 import com.dollchestra.aperire.ui.designsystem.kit.aperireSkeletonShimmer
 import com.dollchestra.aperire.ui.designsystem.kit.rememberAperireShimmerPhase
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
-import com.dollchestra.aperire.ui.designsystem.kit.PopoverDirection
 import com.dollchestra.aperire.ui.designsystem.theme.AperireHaptics
 import com.dollchestra.aperire.ui.designsystem.theme.BUNKOBON_ASPECT_RATIO
 import kotlinx.coroutines.CancellationException
@@ -1316,7 +1315,6 @@ private fun ViewerOverflowMenu(
         AperirePopoverMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
-            direction = PopoverDirection.Below,
             alignment = PopoverAlignment.End,
             width = ViewerMenuWidth,
         ) {

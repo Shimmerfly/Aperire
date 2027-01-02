@@ -4,10 +4,13 @@ package com.dollchestra.aperire.ui.reader.settings
 import com.dollchestra.aperire.ui.designsystem.icons.AperireIcons
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuAction
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuActionGroup
+import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuDefaults
 import com.dollchestra.aperire.ui.designsystem.kit.AperireMenuGroupDivider
 import com.dollchestra.aperire.ui.designsystem.kit.AperirePopoverMenu
 import com.dollchestra.aperire.ui.designsystem.kit.PopoverAlignment
 import com.dollchestra.aperire.ui.designsystem.kit.AperireScrollableMenuGroup
+import com.dollchestra.aperire.ui.designsystem.kit.aperirePopoverTouchAnchor
+import com.dollchestra.aperire.ui.designsystem.kit.rememberPopoverTouchAnchorState
 import com.dollchestra.aperire.ui.reader.newCustomPreset
 import com.dollchestra.aperire.ui.reader.rememberBuiltInReaderThemes
 import com.dollchestra.aperire.ui.reader.resolveColors
@@ -89,6 +92,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1748,11 +1752,14 @@ private fun SideEdgeSlotTargetBox(
         else -> Color.Transparent
     }
 
+    val touchAnchor = rememberPopoverTouchAnchorState()
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .width(40.dp)
             .fillMaxHeight()
+            .aperirePopoverTouchAnchor(touchAnchor)
     ) {
         Surface(
             shape = RoundedCornerShape(8.dp),
@@ -1785,16 +1792,16 @@ private fun SideEdgeSlotTargetBox(
             }
         }
 
-        if (isPickerActive) {
-            SideEdgeSlotPickerMenu(
-                slot = slot,
-                currentComponents = components,
-                oppositeComponents = oppositeComponents,
-                onDismiss = onDismissPicker,
-                onToggleComponent = onToggleComponent,
-                onClearSlot = onClearSlot
-            )
-        }
+        SideEdgeSlotPickerMenu(
+            expanded = isPickerActive,
+            slot = slot,
+            currentComponents = components,
+            oppositeComponents = oppositeComponents,
+            onDismiss = onDismissPicker,
+            onToggleComponent = onToggleComponent,
+            onClearSlot = onClearSlot,
+            anchorOffset = touchAnchor.offset,
+        )
     }
 }
 
@@ -1939,12 +1946,14 @@ private fun SideEdgeTrackMiniPreview(
 
 @Composable
 private fun SideEdgeSlotPickerMenu(
+    expanded: Boolean,
     slot: SideEdgeSlot,
     currentComponents: List<SideEdgeComponent>,
     oppositeComponents: List<SideEdgeComponent>,
     onDismiss: () -> Unit,
     onToggleComponent: (SideEdgeComponent) -> Unit,
-    onClearSlot: () -> Unit
+    onClearSlot: () -> Unit,
+    anchorOffset: IntOffset? = null,
 ) {
     val oppositeBadgeLabel = when (slot.opposite) {
         SideEdgeSlot.Left -> stringResource(R.string.status_bar_side_badge_left)
@@ -1952,6 +1961,7 @@ private fun SideEdgeSlotPickerMenu(
     }
 
     SlotMultiChoiceMenu(
+        expanded = expanded,
         items = AllSideEdgeComponents,
         currentItems = currentComponents,
         onToggleItem = onToggleComponent,
@@ -1961,6 +1971,7 @@ private fun SideEdgeSlotPickerMenu(
             SideEdgeSlot.Left -> PopoverAlignment.Start
             SideEdgeSlot.Right -> PopoverAlignment.End
         },
+        anchorOffset = anchorOffset,
         title = slot.displayName(),
         itemLabel = { it.displayName() },
         itemIcon = { it.icon() },
@@ -2037,9 +2048,13 @@ private fun SlotTargetBox(
         else -> Color.Transparent
     }
 
+    val touchAnchor = rememberPopoverTouchAnchorState()
+
     Box(
         contentAlignment = slotAlignment,
-        modifier = modifier.height(36.dp)
+        modifier = modifier
+            .height(36.dp)
+            .aperirePopoverTouchAnchor(touchAnchor)
     ) {
         Surface(
             shape = RoundedCornerShape(8.dp),
@@ -2074,27 +2089,30 @@ private fun SlotTargetBox(
             }
         }
 
-        if (isPickerActive) {
-            SlotPickerMenu(
-                slot = slot,
-                currentComponents = components,
-                onDismiss = onDismissPicker,
-                onToggleComponent = onTogglePickerComponent,
-                onClearSlot = onClearSlot
-            )
-        }
+        SlotPickerMenu(
+            expanded = isPickerActive,
+            slot = slot,
+            currentComponents = components,
+            onDismiss = onDismissPicker,
+            onToggleComponent = onTogglePickerComponent,
+            onClearSlot = onClearSlot,
+            anchorOffset = touchAnchor.offset,
+        )
     }
 }
 
 @Composable
 private fun SlotPickerMenu(
+    expanded: Boolean,
     slot: StatusBarSlot,
     currentComponents: List<StatusBarComponent>,
     onDismiss: () -> Unit,
     onToggleComponent: (StatusBarComponent) -> Unit,
-    onClearSlot: () -> Unit
+    onClearSlot: () -> Unit,
+    anchorOffset: IntOffset? = null,
 ) {
     SlotMultiChoiceMenu(
+        expanded = expanded,
         items = AllStatusBarComponents,
         currentItems = currentComponents,
         onToggleItem = onToggleComponent,
@@ -2105,6 +2123,8 @@ private fun SlotPickerMenu(
             StatusBarSlot.HeaderCenter, StatusBarSlot.FooterCenter -> PopoverAlignment.Center
             StatusBarSlot.HeaderRight, StatusBarSlot.FooterRight -> PopoverAlignment.End
         },
+        anchorOffset = anchorOffset,
+        anchorVerticalToBounds = true,
         title = stringResource(
             R.string.status_bar_slot_picker_title,
             slot.displayName(),
@@ -2120,6 +2140,7 @@ private fun SlotPickerMenu(
 
 @Composable
 private fun <T> SlotMultiChoiceMenu(
+    expanded: Boolean,
     items: List<T>,
     currentItems: List<T>,
     onToggleItem: (T) -> Unit,
@@ -2130,15 +2151,24 @@ private fun <T> SlotMultiChoiceMenu(
     itemLabel: @Composable (T) -> String,
     itemIcon: (T) -> ImageVector,
     width: Dp,
+    anchorOffset: IntOffset? = null,
+    anchorVerticalToBounds: Boolean = false,
     maxSelectableCount: Int = Int.MAX_VALUE,
     badgeLabel: (@Composable (T) -> String?)? = null,
 ) {
     val isFull = currentItems.size >= maxSelectableCount
     val groupCount = if (currentItems.isNotEmpty()) 2 else 1
     AperirePopoverMenu(
-        expanded = true,
+        expanded = expanded,
         onDismissRequest = onDismiss,
         alignment = alignment,
+        anchorOffset = anchorOffset,
+        anchorVerticalToBounds = anchorVerticalToBounds,
+        gap = if (anchorOffset != null && !anchorVerticalToBounds) {
+            AperireMenuDefaults.TouchAnchorSpacing
+        } else {
+            AperireMenuDefaults.AnchorSpacing
+        },
         width = width,
     ) {
         AperireScrollableMenuGroup(

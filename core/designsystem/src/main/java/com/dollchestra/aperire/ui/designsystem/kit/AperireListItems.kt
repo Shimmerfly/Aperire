@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -24,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,13 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -65,9 +59,6 @@ import com.dollchestra.aperire.ui.designsystem.theme.hapticClick
 
 private const val ExpandedChevronRotation = 180f
 private const val ExpandableDividerAlpha = 0.45f
-private val CheckboxMarkSize = 20.dp
-private val CheckboxMarkCorner = 4.dp
-private val CheckboxMarkStroke = 2.dp
 private val ListItemHorizontalPadding = 16.dp
 private val ListItemSlotSpacing = 12.dp
 val ListItemDefaultMinHeight: Dp = 60.dp
@@ -327,8 +318,13 @@ fun <T> AperireDropdownItem(
 ) {
     val effectiveEnabled = enabled && options.isNotEmpty()
     var expanded by remember { mutableStateOf(false) }
+    val touchAnchor = rememberPopoverTouchAnchorState()
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aperirePopoverTouchAnchor(touchAnchor),
+    ) {
         SettingsDropdownRow(
             title = title,
             subtitle = subtitle,
@@ -343,7 +339,9 @@ fun <T> AperireDropdownItem(
         AperirePopoverMenu(
             expanded = expanded && effectiveEnabled,
             onDismissRequest = { expanded = false },
-            alignment = PopoverAlignment.End,
+            alignment = if (touchAnchor.offset != null) PopoverAlignment.Auto else PopoverAlignment.End,
+            anchorOffset = touchAnchor.offset,
+            gap = if (touchAnchor.offset != null) AperireMenuDefaults.TouchAnchorSpacing else AperireMenuDefaults.AnchorSpacing,
             width = DefaultDropdownMenuWidth,
         ) {
             AperireSingleChoiceMenuGroup(
@@ -420,78 +418,17 @@ enum class AperireCheckboxPosition {
     Trailing,
 }
 
-/**
- * Zero-coroutine static checkbox mark drawn in the Draw phase so high-speed scrolling
- * and recycling across large selectable lists stay free of Material transition allocations.
- */
 @Composable
 fun AperireCheckboxMark(
     state: ToggleableState,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isFilled = state != ToggleableState.Off
-    val boxColor = when {
-        !enabled -> colors.onSurface.copy(alpha = ListDisabledAlpha)
-        isFilled -> colors.primary
-        else -> colors.onSurfaceVariant
-    }
-    val glyphColor = if (enabled) colors.onPrimary else colors.surface
-
-    Spacer(
-        modifier = modifier
-            .size(CheckboxMarkSize)
-            .drawBehind {
-                val strokePx = CheckboxMarkStroke.toPx()
-                val cornerPx = CheckboxMarkCorner.toPx()
-                val cornerRadius = CornerRadius(cornerPx, cornerPx)
-                if (isFilled) {
-                    drawRoundRect(
-                        color = boxColor,
-                        cornerRadius = cornerRadius,
-                    )
-                    if (state == ToggleableState.On) {
-                        val w = size.width
-                        val h = size.height
-                        val p1 = Offset(w * 0.22f, h * 0.52f)
-                        val p2 = Offset(w * 0.42f, h * 0.72f)
-                        val p3 = Offset(w * 0.78f, h * 0.30f)
-                        drawLine(
-                            color = glyphColor,
-                            start = p1,
-                            end = p2,
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = glyphColor,
-                            start = p2,
-                            end = p3,
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                    } else {
-                        val y = size.height * 0.5f
-                        drawLine(
-                            color = glyphColor,
-                            start = Offset(size.width * 0.24f, y),
-                            end = Offset(size.width * 0.76f, y),
-                            strokeWidth = strokePx,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                } else {
-                    val halfStroke = strokePx * 0.5f
-                    drawRoundRect(
-                        color = boxColor,
-                        topLeft = Offset(halfStroke, halfStroke),
-                        size = Size(size.width - strokePx, size.height - strokePx),
-                        cornerRadius = cornerRadius,
-                        style = Stroke(width = strokePx),
-                    )
-                }
-            },
+    TriStateCheckbox(
+        state = state,
+        onClick = null,
+        enabled = enabled,
+        modifier = modifier,
     )
 }
 
