@@ -66,7 +66,7 @@ Local-first, extensible Android e-book reader (`EPUB`, `MOBI`, `AZW3`, `AZW`, `F
   - Push an isolated commit containing **only the current task's changes** (via temporary Git index/tree or a dedicated worktree—never sweep other agents' uncommitted files into `main` or switch `HEAD`) to `ci/verify-<slug>`. Watch in the background with `gh run watch --exit-status`, fix and re-push to the same branch on failure, and delete the temporary remote branch when green.
   - `agent-verify.yml` runs `android-targeted` (`compileAllDebugKotlin` + `compileAllDebugUnitTestKotlin` + `detektDiff -PdetektBase=HEAD~1` + auto-mapped tests, plus `icons.ts check` on icon changes), and `web-reader` / `extensions` jobs when their paths change. Note local `detektDiff` without `-PdetektBase` scans working-tree dirty files only.
   - Commit trailers override auto-mapping: `Verify-Tests: *Pattern*` (supports globs and `.method` suffix; `none` for compile/detekt-only; `all` only when explicitly requested) and `Verify-Lint: true` (only when explicitly requested or touching lint-critical manifest/resources; `lintDebug` is otherwise owned by `nightly.yml` and `main` CI).
-- **Device & Previews**: Use `android preview render` for fast `@Preview` inspection; `./scripts/gradlew-serial.sh runDebug` for delta-install and launch (package `com.dollchestra.aperire.debug`; Nightly is `.nightly`); `android` CLI (`screen`, `layout`, `input`, `device hub`, `analyze`) for screenshots, UI hierarchy, and interaction. Kernel-level `sched` ftrace/Perfetto tracing is strictly forbidden on development devices—use `.agents/skills/runtime-debugger/configs/safe_jank_config.pftxt`.
+- **Device & Previews**: Use `android preview render` for fast `@Preview` inspection; `./scripts/gradlew-serial.sh runDebug` for delta-install and launch (package `com.dollchestra.aperire.debug`; Nightly is `.nightly`); `android` CLI (`screen`, `layout`, `input`, `device hub`, `analyze`) for screenshots, UI hierarchy, and interaction. Kernel-level `sched` ftrace/Perfetto tracing is strictly forbidden on development devices—use `.agents/skills/runtime-debugger/configs/safe_jank_config.pftxt`. Compilation, Detekt, and Robolectric tests verify logic/semantics only—never claim UI layout, motion, or interaction is verified from them; when no device/emulator is available for a UI change, explicitly state `Device verification: not run` instead of reporting it as tested.
 
 ## 4. Skill & Documentation Routing
 
@@ -85,6 +85,7 @@ Read the matching skill or reference doc **when working in that specific domain*
 | Extension SDK & repository security | [`extensions.md`](docs/architecture/extensions.md) · [`docs/guides/extension-development.md`](docs/guides/extension-development.md) |
 | Runtime logs, CDP DOM & Perfetto jank | [`runtime-debugger/SKILL.md`](.agents/skills/runtime-debugger/SKILL.md) |
 | R8 / ProGuard keep rules | [`r8-analyzer/SKILL.md`](.agents/skills/r8-analyzer/SKILL.md) |
+| PR preparation, submission, UI evidence, or responding to PR review | [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) — **read before any PR work** |
 
 ## 5. Coding & Testing Conventions
 

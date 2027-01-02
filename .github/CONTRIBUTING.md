@@ -37,6 +37,13 @@ sdk.dir=/path/to/your/Android/sdk
 - `refactor/<name>` — Code cleanup and architectural alignment without functional change.
 - `docs/<name>` — Documentation updates and additions.
 
+### Starting Clean
+
+Create a topic branch from the latest `origin/main` (`git fetch origin && git checkout -b bugfix/<name> origin/main`).
+
+- PRs from a branch named `main` (e.g. on a fork) are also accepted—diffs and squash merges are computed against `main` cleanly regardless of the source branch name.
+- **Do not stack unrelated work onto a branch that already has an open PR.** Each open PR should focus on a single concern; new tasks go in a separate branch.
+
 ---
 
 ## 3. Developer Commands
@@ -121,14 +128,79 @@ Aperire follows the [Conventional Commits](https://www.conventionalcommits.org/)
 
 ## 6. Pull Request Process
 
-1. **Create a Topic Branch**: Branch off `main` with an appropriate prefix (`feature/`, `bugfix/`).
-2. **Implement & Validate**:
-   - Run `./scripts/gradlew-serial.sh compileAllDebugKotlin` (plus `compileAllDebugUnitTestKotlin` when tests changed) to verify static compilation across all modules.
-   - Run `bun run --cwd web-reader typecheck` and `bun test --cwd web-reader` if modifying `web-reader/`.
-   - Run `bun run --cwd extensions typecheck` and `bun test --cwd extensions` if modifying `extensions/`.
-   - Run `:core:domain:test` locally and targeted JVM tests via `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"`; full multi-module test suites and `lintDebug` run automatically in PR/main CI (`ci.yml`)—no need to run them locally.
-3. **Ensure Clean History**: Rebase against the latest `main`. Squash noisy checkpoint commits into logical, well-described commits.
-4. **Submit PR**: Provide a clear summary of changes, rationale, and manual test steps completed.
+This document is the single source of truth for PR scope, evidence, and review expectations.
+
+### 6.1 Scope & Direction
+
+- **One concern per PR**: Keep fixes and visual changes focused. Do not bundle UI styling changes with unrelated navigation rewrites, state-management rewrites, file renaming sweeps, or repo-wide formatting. Standalone bug fixes should be submitted as their own small PRs—if a bundled visual change has to be reverted later, everything mixed into it gets reverted too.
+- **Directional UI / interaction changes require prior alignment**: Changes that replace the project's established visual language or interaction model must be discussed in an issue or discussion first and agreed on by a maintainer **before** implementation. This covers:
+  - Global theme tokens (`Type.kt` font families / type scale, `Color.kt`, `Motion.kt` spring curves, shapes);
+  - Kit container & layout contracts (`AperireList*` items and groups, `AperirePopoverMenu` positioning/sizing/animation, `AperireSwitch`, `AperireDock`, `AperireScaffold`, `AperireModalBottomSheet`);
+  - Main navigation shell structure, and reader text-selection or page-turn architecture (`PageTurnMath`, `usesNativeSnapshot`).
+- **No unmotivated replacements**: "Matches Material Guidelines" or "another app does it this way" is not by itself a reason to replace existing Kit components or override project defaults. Refactors that preserve behavior should use the `refactor` type and keep visual contracts intact. PRs that replace working custom components with stock/other-app styles without a user-facing benefit or maintainer agreement may be closed without line-by-line code review.
+- **Local validation before submission**:
+  - Run `./scripts/gradlew-serial.sh compileAllDebugKotlin` (plus `compileAllDebugUnitTestKotlin` when tests change).
+  - Run `bun run --cwd web-reader typecheck` and `bun test --cwd web-reader` if modifying `web-reader/`; `bun run --cwd extensions typecheck` and `bun test --cwd extensions` if modifying `extensions/`.
+  - Run targeted JVM tests via `./scripts/gradlew-serial.sh :<module>:<testTask> --tests "*<Name>*"` and pure JVM `:core:domain:test` where relevant. Full multi-module suites and `lintDebug` run in `ci.yml`.
+
+### 6.2 PR Description, Commits & Verification
+
+- **Fill the PR template**: Keep all six headings from `.github/PULL_REQUEST_TEMPLATE.md`. Fill `Summary` and `Verification` with real content (do not leave them containing only HTML template comments). Do not delete checklist items.
+- **Honest, specific titles and summaries**:
+  - PR titles must follow Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`) and accurately describe the net change. PRs are squash-merged using the PR title as the commit subject, so vague titles like `small update`, `misc`, or `fix` on a large redesign pollute `main`.
+  - `Summary` must list **all user-perceivable behavior changes and removals** (e.g., removed custom toolbars or settings options, changed navigation flow), not just abstract goals like "improve menu experience".
+- **Real `Verification` entries**: Fill in the exact local commands you ran, the physical device or emulator model + Android API level, and the concrete manual steps you executed. **Compilation, Detekt, and Robolectric tests do not prove visual or motion correctness.** If you could not run the app on a device or emulator, state `Device verification: not run` explicitly in `Verification`—never report untested behavior as tested.
+- **i18n parity**: When editing `app/src/main/res/values/strings*.xml`, apply the matching key changes to `values-zh-rCN`, `values-zh-rTW`, and `values-ja` in the same file (and vice versa for design-system strings in `core/designsystem/src/main/res/values*/strings.xml`). CI enforces file-level locale parity on `app` string files.
+- **Feature issue links**: PRs with a `feat` title must reference an existing issue number or URL in `Related Issues` (verified by CI).
+- **Do not carry ghost commits from previously squash-merged PRs**: Because `main` uses squash merges, continuing on a branch after its previous PR was squash-merged leaves your old commit SHAs in `origin/main..HEAD` ancestry. GitHub then lists all those old commits on your new PR page even though their code is already in `main`. `PR Policy` detects and blocks this ancestry-only residue (`git fetch`/`merge` does not remove it). Clean it without losing any code, closing the PR, or losing review comments:
+  ```bash
+  git fetch origin main
+  git reset --soft $(git merge-base origin/main HEAD)
+  git commit -m "<accurate commit message for net change>"
+  git push <your-remote> <your-branch> --force-with-lease
+  ```
+- **Test preservation**: Do not delete existing test files or weaken assertions to make CI pass. When a change intentionally alters an established contract, update the affected assertions and explain in the PR body which test changed and why the old contract changed.
+
+### 6.3 UI Evidence Standard
+
+The `UI Evidence` section must clearly show (or justify the absence of) visual impact. CI checks for media links on visual changes; a maintainer's review approval is required when media is omitted on visual/motion diffs or when non-test diff churn exceeds **3,000 lines** (generated icons, lockfiles, fonts, and Room schemas excluded).
+
+**When evidence is NOT required (`N/A`)**:
+- Pure string copy edits, translations, or wording refinements in `strings*.xml`;
+- Pure business, data, parser, sync, or algorithm logic changes with no visual change;
+- Test-only, build, CI, script, or documentation changes.
+
+**When screenshots ARE required (Before / After)**:
+- Changes to visible color, typography (font family / weight / size), shapes, icons, component appearance, or layout spacing/structure.
+- For global theme tokens or core Kit component changes, include **light and dark** Before/After screenshots showing the affected components and any new/changed strings.
+
+**When screen recordings (video / GIF) ARE required**:
+- Changes to open/close animations, spring motion, gestures, drag-following, page turns, transitions, anchor placement/follow, or touch interruption.
+- Static start/end screenshots cannot prove an animation does not flicker or fail to interrupt. Use `adb shell screenrecord` (or screen capture tools) and include rapid interaction tests in the recording, such as rapid open/close taps and mid-gesture reversal/cancellation.
+
+**Capturing reliable evidence**:
+- Build and install with `./scripts/gradlew-serial.sh runDebug`.
+- Use `android screen` for screenshots and `android layout` to verify exact anchor and spacing bounds (coordinates beat eyeballing pixels for alignment checks).
+- Verify touch interactions and rapid gestures on device using `android input` or `adb shell input`.
+- **Never commit screenshots, screen recordings, `.png`, `.gif`, or `.mp4` files into a git branch.** Keep capture files outside the repository (e.g. `/tmp`) and attach them to the PR by uploading them into the GitHub web comment/editor so they become `https://github.com/user-attachments/assets/...` links in `UI Evidence`. Never paste local filesystem paths (such as `/Users/...`) into a PR body as evidence.
+
+### 6.4 Review Etiquette & Resolution
+
+- **Reproduce before disagreeing**: When a reviewer reports an on-device visual or interaction defect, reproduce it on a device or emulator and find the root cause before responding. Do not dismiss feedback as "expected behavior under Material Guidelines" without testing it yourself—if a genuine spec trade-off exists, present the evidence and leave the product decision to the maintainer.
+- **Verify before claiming "fixed"**: Only reply that an issue is fixed after re-running the exact reproduction path that failed (e.g. rapid open/close toggling or boundary drags, not just a single static tap), and state how you re-tested.
+- **Minimal-scope review changes**: Fix the review finding and its direct root cause only. Do not bundle unrelated file reformatting, symbol renames, or opportunistic style rewrites into review commits.
+- **Incremental commits during review**: Push new commits addressing review feedback rather than repeatedly force-pushing rewritten history, so reviewers can use incremental `Compare` views. Do not worry about internal PR commit titles during iteration—merges into `main` use squash merge.
+- **Do not grow PR scope mid-review**: Once a PR is in review, new commits should address review feedback or resolve conflicts with `main`. Do not append unrelated new features, module rewrites, or new visual directions to an in-progress PR; propose them in a separate issue and PR.
+
+### 6.5 Maintainer Close Conditions
+
+Review bandwidth is finite. A maintainer may close a PR—stating the reason and next steps, without line-by-line review—when any of the following applies:
+
+1. **Unaligned directional UI rewrite**: It rewrites established visual or interaction contracts without prior maintainer agreement, and the author declines to reduce scope or open an alignment issue first.
+2. **Missing or mismatched UI evidence**: Required screenshots/recordings or device verification are missing or clearly unrelated to the diff, and the author does not supply them after a maintainer request.
+3. **Mixed-concern bundle**: The PR bundles bug fixes, visual rewrites, and unrelated module refactors, and the author declines to split them into separate reviewable PRs.
+4. **Misrepresented scope or unverified claims**: The PR title or summary materially misstates the diff (e.g. labeling thousands of lines of cross-module changes as `small update`), claims device verification that cannot be reproduced, or fails basic startup on current `main` data.
+5. **Unbounded rolling PR**: The author continues stacking new unagreed changes onto an open PR after the maintainer asks to land the agreed scope first. In that case the maintainer may close the rolling PR and ask for a fresh PR containing only the agreed change.
 
 ---
 
